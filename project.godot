@@ -16,3 +16,13 @@ window/stretch/aspect="expand"
 [rendering]
 
 renderer/rendering_method="gl_compatibility"
+lights_and_shadows/directional_shadow/size=2048
+limits/opengl/max_lights_per_object=12
+limits/opengl/max_renderable_lights=64
+
+[shader_globals]
+
+night={
+"type": "float",
+"value": 0.0
+}

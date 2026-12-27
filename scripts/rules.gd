@@ -4,36 +4,124 @@ class_name Rules
 const PORT := 24565
 const MAX_PLAYERS := 4
 const WIN_MONEY := 1000
+const MATCH_SECONDS := 900.0
 
-const SUPPLY_PER_RESTOCK := 10
-const GRILL_SLOTS := 3
-const COOK_PERFECT_FROM := 6.0
-const COOK_PERFECT_TO := 9.0
-const COOK_BURNT_AT := 14.0
-const PRICE_PERFECT := 15
-const PRICE_BAD := 8  # undercooked or overcooked
+# Ingredient tiers: 0 = none, 1 = scraps, 2 = fresh, 3 = premium, 4 = "mystery meat" (Lee only).
+const TIER_NAMES: Array[String] = ["nothing", "scraps", "fresh", "PREMIUM", "mystery meat"]
+const TIER_PRICE: Array[float] = [0.0, 1.0, 1.4, 1.9, 2.2]
+const TIER_COLORS: Array[Color] = [Color.WHITE, Color(0.62, 0.55, 0.42), Color(0.45, 0.75, 0.35), Color(1.0, 0.78, 0.2), Color(0.8, 0.3, 0.35)]
+const CRATE_SERVINGS := 10
+const SUPPLY_MAX := 20
+const STORAGE_BONUS := 5
+const BIN_COOLDOWN := 25.0
+const GRAB_SECONDS := 1.0
 
-const CUSTOMER_POOL := 12
-const CUSTOMER_EVERY := 3.0
-const CUSTOMER_SPEED := 3.0
-const CUSTOMER_PATIENCE := 25.0
-const QUEUE_MAX := 3
-const HOTSPOT_MOVES_EVERY := 45.0
+const SLOTS := 3
+const TRAY_MAX := 4
+const TOP_NONE := 0
+const WRONG_ORDER := 0.65
+const RIGHT_ORDER_TIP := 2
+const FAST_BONUS := 0.25
+const PRICE_BONUS := 0.12
+const POWERUP_MAX := 3
 
-const REACH := 3.0
-const ARENA := 23.0  # half-width of the walkable square
+const CUSTOMERS_DAY := 34
+const CUSTOMERS_NIGHT := 18
+const NPC_POOL := 42
+const CUSTOMER_SPEED := 2.3
+const CUSTOMER_PATIENCE := 32.0
+const QUEUE_MAX := 4
+const HUNGRY_RANGE := 20.0
+const HOTSPOT_SECONDS := 70.0
+const POISON_FINE := 20
+const MURDER_FINE := 15
 
-const COLORS: Array[Color] = [
-	Color(0.85, 0.2, 0.2), Color(0.2, 0.4, 0.9),
-	Color(0.2, 0.7, 0.3), Color(0.9, 0.7, 0.1),
+const HP := 100.0
+const MELEE_DAMAGE := 18.0
+const MELEE_RANGE := 2.3
+const MELEE_COOLDOWN := 0.5
+const RESPAWN_BASE := 3.0
+const RESPAWN_STEP := 2.0
+const RESPAWN_MAX := 15.0
+const SABOTAGE_SECONDS := 3.0
+const DUMP_SECONDS := 1.2
+const REACH := 2.6
+
+const DAY_SECONDS := 240.0
+const START_HOUR := 9.0
+const TRUCK_EVERY := 80.0
+const INSPECTOR_EVERY := 95.0
+const BOMBER_EVERY := 130.0
+const PICKUP_EVERY := 9.0
+const PICKUP_MAX := 12
+const BAN_SECONDS := 18.0
+const BRIBE := 40
+
+const COLORS: Array[Color] = [Color(0.87, 0.24, 0.2), Color(0.25, 0.5, 0.95), Color(0.3, 0.75, 0.35), Color(0.95, 0.72, 0.15)]
+
+enum { FRANK, LEE, RAJ, FIZZ }
+
+## from/to: the perfect window in seconds. burnt: when it is ruined.
+## prep: hold the button to stretch or pour, and let go inside prep_from..prep_to.
+const CHARS: Array[Dictionary] = [
+	{"name": "FRANK", "food": "hot dog", "raw": "sausage", "price": 10, "tops": ["ketchup", "mustard"], "flip": true, "prep": false,
+		"from": 2.6, "to": 4.6, "burnt": 7.5, "ability": "BIG FLOPPY SAUSAGE", "cooldown": 3.5,
+		"how": "Click to grill, flip halfway, take it off golden", "power": "Right click: swing the sausage and launch people",
+		"passive": "Noon and midnight: a plane comes down on the richest rival"},
+	{"name": "LEE", "food": "noodles", "raw": "noodle bundle", "price": 7, "tops": ["scallion", "egg"], "flip": false, "prep": false,
+		"from": 3.6, "to": 5.4, "burnt": 8.0, "ability": "NOODLE WHIP", "cooldown": 4.0,
+		"how": "Dunk noodles, pull them out before they turn to mush", "power": "Right click: long whip. From behind it ties people up",
+		"passive": "Bodies make a very popular broth"},
+	{"name": "RAJ", "food": "naan", "raw": "dough ball", "price": 9, "tops": ["curry", "chutney"], "flip": false, "prep": true,
+		"prep_seconds": 1.1, "prep_from": 0.62, "prep_to": 0.9, "from": 3.0, "to": 5.0, "burnt": 7.5, "ability": "GAS TRAIL", "cooldown": 0.0,
+		"how": "Hold to stretch the dough, then slap it on the griddle", "power": "Hold right click: leave a cloud that clears queues and knocks people out",
+		"passive": "Smear curry on a poisoned body and it gets back up"},
+	{"name": "FIZZ", "food": "drink", "raw": "leftover drink", "price": 5, "tops": ["ice", "lemon"], "flip": false, "prep": true,
+		"prep_seconds": 1.5, "prep_from": 0.74, "prep_to": 0.93, "from": 0.0, "to": 999.0, "burnt": 999.0, "ability": "SHAKEN CAN", "cooldown": 2.5,
+		"how": "Hold to pour, let go just under the rim", "power": "Hold right click to shake, let go to blast people away",
+		"passive": "Nothing to burn, but drinks sell for less"},
+]
+
+enum { W_NONE, W_PISTOL, W_ROCKET, W_MINE }
+const WEAPON_NAMES: Array[String] = ["", "PISTOL", "ROCKET LAUNCHER", "LANDMINES"]
+const WEAPON_AMMO: Array[int] = [0, 8, 2, 2]
+const WEAPON_COOLDOWN: Array[float] = [0.0, 0.28, 1.1, 0.6]
+
+const BOT_LEVELS: Array[Dictionary] = [
+	{"name": "EASY", "think": 0.9, "slop": 1.6, "aggression": 0.12, "notice": 0.15, "speed": 0.8, "aim": 0.5},
+	{"name": "NORMAL", "think": 0.45, "slop": 0.8, "aggression": 0.35, "notice": 0.5, "speed": 0.92, "aim": 0.75},
+	{"name": "HARD", "think": 0.2, "slop": 0.25, "aggression": 0.6, "notice": 0.9, "speed": 1.0, "aim": 0.95},
 ]
 
 
-static func quality(cook_time: float) -> String:
-	if cook_time >= COOK_BURNT_AT:
-		return "burnt"
-	if cook_time > COOK_PERFECT_TO:
-		return "over"
-	if cook_time >= COOK_PERFECT_FROM:
-		return "perfect"
-	return "under"
+## How good a cooked item is, 0..1. `first` is the time on the other side, for food that gets flipped.
+static func cook_quality(who: int, time: float, first: float, prep: float) -> float:
+	var c := CHARS[who]
+	var q := _window(time, c)
+	if c.flip:
+		q = (q + (_window(first, c) if first >= 0.0 else 0.0)) / 2.0
+	return clampf(q * (0.4 + 0.6 * prep), 0.0, 1.0)
+
+
+static func _window(time: float, c: Dictionary) -> float:
+	if time < c.from:
+		return 0.25 + 0.6 * time / maxf(c.from, 0.01)
+	if time <= c.to:
+		return 1.0
+	return lerpf(0.85, 0.1, clampf((time - c.to) / (c.burnt - c.to), 0.0, 1.0))
+
+
+static func prep_quality(who: int, amount: float) -> float:
+	var c := CHARS[who]
+	if not c.prep or (amount >= c.prep_from and amount <= c.prep_to):
+		return 1.0
+	return 0.6 if amount > c.prep_to else clampf(amount / c.prep_from, 0.1, 0.9)
+
+
+static func quality_name(q: float) -> String:
+	return "PERFECT" if q > 0.95 else ("good" if q > 0.7 else ("meh" if q > 0.45 else "awful"))
+
+
+static func price(who: int, tier: int, quality: float, right: bool, price_ups: int) -> int:
+	var p: float = CHARS[who].price * TIER_PRICE[tier] * lerpf(0.35, 1.0, quality) * (1.0 + PRICE_BONUS * price_ups)
+	return roundi(p) + RIGHT_ORDER_TIP if right else maxi(1, roundi(p * WRONG_ORDER))

@@ -1,0 +1,47 @@
+extends Node3D
+## Saves pictures of the models and town to a folder: godot --path . res://tests/gallery.tscn -- <folder>
+
+var out := "user://"
+
+
+func _ready() -> void:
+	out = OS.get_cmdline_user_args()[0]
+	get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_NEAREST
+	get_viewport().scaling_3d_scale = 0.6
+	var town := Town.new()
+	add_child(town)
+	var people: Array[Person] = []
+	var looks: Array = Person.CHARS + [Person.INSPECTOR, Person.BOMBER, Person.ZOMBIE, Person.customer(1), Person.customer(4), Person.customer(5)]
+	for i in looks.size():
+		var holder := Node3D.new()
+		add_child(holder)
+		holder.position = Vector3(-4.5 + i, 0, 9)
+		var p := Person.new()
+		holder.add_child(p)
+		p.build(looks[i])
+		p.pose = [Person.WALK, Person.CARRY, Person.WALK, Person.COOK, Person.WALK, Person.WALK, Person.ZOMBIE_WALK, Person.WALK, Person.VOMIT, Person.SCARED][i]
+		p.speed = 3.0 if i in [0, 7] else 0.0
+		people.append(p)
+	for i in 4:
+		Geo.put(self, Props.cart(i, Rules.COLORS[i]), Vector3(-4.8 + 3.2 * i, 0, 5))
+	Geo.put(self, Props.mesh("truck"), Vector3(15, 0, -8))
+	var cam := Camera3D.new()
+	add_child(cam)
+	cam.current = true
+	cam.fov = 75
+	for i in 40:
+		for p in people:
+			p.animate(0.03)
+		await get_tree().process_frame
+	var shots := [["people", Vector3(0, 1.4, 5.7), Vector3(0, 1.0, 9), 11.0], ["carts", Vector3(0, 1.9, 0.2), Vector3(0, 1.3, 5), 14.0], ["cook", Vector3(-4.8, 1.65, 6.3), Vector3(-4.8, 1.05, 4.8), 12.0], ["cook2", Vector3(-1.6, 1.65, 6.3), Vector3(-1.6, 1.05, 4.8), 12.0],
+		["street", Vector3(-15, 1.7, 10), Vector3(-15, 2.2, -30), 10.0], ["hall", Vector3(6, 1.7, -12), Vector3(-2, 5, -31), 15.0], ["bazaar", Vector3(0.5, 1.7, 16), Vector3(0, 2.2, 40), 13.0], ["park", Vector3(-17, 1.8, -5), Vector3(-34, 1.8, 4), 17.7],
+		["petrol_night", Vector3(16, 1.8, 9), Vector3(28, 1.8, -2), 23.0], ["plaza_night", Vector3(-11, 2.0, 12), Vector3(3, 1.8, -5), 22.0], ["above", Vector3(-50, 55, 60), Vector3(0, 0, 4), 11.0], ["truck", Vector3(10, 1.8, -13), Vector3(15, 1.6, -8), 10.0]]
+	for s: Array in shots:
+		cam.look_at_from_position(s[1], s[2])
+		cam.far = 300
+		town.set_hour(s[3])
+		for i in 4:
+			await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("%s/g_%s.png" % [out, s[0]])
+	get_tree().quit()
