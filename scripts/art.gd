@@ -1,41 +1,93 @@
 class_name Art
 ## A mid-2000s shooter look: full resolution, smooth filtered textures with fine detail up close, and soft shine.
 
-const WORLD := """
-shader_type spatial;
+const WORLD := "shader_type spatial;\n" + SURFACE  # one texture, for things that change colour on their own
+const PACKED := "shader_type spatial;\n#define PACKED\n" + SURFACE  # all of them, see `everything`
+const CROWD := "#define CROWD\n"  # for customers, who bend; see Person
+const PAGES := 512  # room for textures and skins; the last 64 are for signs, which are wider
+const SIGNS := 448
 
+const SURFACE := """
 global uniform float night;
-uniform sampler2D tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D detail : filter_linear_mipmap, repeat_enable;
+#ifdef PACKED
+uniform sampler2DArray pages : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2DArray signs : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform vec4 looks[512];
+varying flat float page;
+#else
+uniform sampler2D tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec4 tint : source_color = vec4(1.0);
 uniform float glow = 0.0;
 uniform float grime = 0.0;
 uniform float shine = 0.0;
 uniform float panes = 0.0;
+uniform float plain = 0.0;  // 1 = show the picture as it is, without the model's own paint
+#endif
+#ifdef CROWD
+uniform sampler2D crowd : filter_nearest, repeat_disable;  // a line per person, three pixels per bone
+instance uniform float line = 0.0;
+#endif
+varying flat vec4 look;  // shine, panes, plain, glow
+varying flat float dirt;
 varying float height;
 varying float upward;
 
 void vertex() {
-	COLOR.rgb = pow(COLOR.rgb, vec3(1.7));
+#ifdef CROWD
+	vec4 a = vec4(0.0);
+	vec4 b = vec4(0.0);
+	vec4 c = vec4(0.0);
+	for (int i = 0; i < 4; i++) {
+		int bone = int(CUSTOM0[i] + 0.5) * 3;
+		a += texelFetch(crowd, ivec2(bone, int(line + 0.5)), 0) * CUSTOM1[i];
+		b += texelFetch(crowd, ivec2(bone + 1, int(line + 0.5)), 0) * CUSTOM1[i];
+		c += texelFetch(crowd, ivec2(bone + 2, int(line + 0.5)), 0) * CUSTOM1[i];
+	}
+	vec4 at = vec4(VERTEX, 1.0);
+	VERTEX = vec3(dot(a, at), dot(b, at), dot(c, at));
+	NORMAL = normalize(vec3(dot(a.xyz, NORMAL), dot(b.xyz, NORMAL), dot(c.xyz, NORMAL)));
+#endif
+#ifdef PACKED
+	page = UV2.x;
+	look = looks[int(UV2.x + 0.5)];
+	look.w = floor(UV2.y / 128.0) / 50.0;
+	dirt = mod(UV2.y, 128.0) / 100.0;
+#else
+	look = vec4(shine, panes, plain, glow);
+	dirt = grime;
+#endif
+	COLOR.rgb = mix(pow(COLOR.rgb, vec3(1.7)), vec3(1.0), look.z);
 	height = (MODEL_MATRIX * vec4(VERTEX, 1.0)).y;
 	upward = normalize(mat3(MODEL_MATRIX) * NORMAL).y;
 }
 
 void fragment() {
+#ifdef PACKED
+	vec2 dx = dFdx(UV);
+	vec2 dy = dFdy(UV);
+	vec4 t = page < 447.5 ? textureGrad(pages, vec3(UV, page), dx, dy) : textureGrad(signs, vec3(UV, page - 448.0), dx, dy);
+#else
 	vec4 t = texture(tex, UV);
+#endif
+#ifndef PACKED  // merely mentioning this makes every shadow several times slower to draw
 	if (t.a < 0.4) {
 		discard;
 	}
-	vec3 c = t.rgb * COLOR.rgb * tint.rgb;
+#endif
+	vec3 c = t.rgb * COLOR.rgb;
+#ifndef PACKED
+	c *= tint.rgb;
+#endif
 	c *= 0.72 + 0.56 * texture(detail, UV * 5.3).g;
 	// Fake baked light: undersides are darker, and walls get dirtier where they meet the ground.
 	c *= 0.86 + 0.14 * upward;
-	c *= mix(1.0, mix(0.55, 1.0, smoothstep(-0.1, 1.5, height)), grime);
-	float pane = panes * (1.0 - smoothstep(0.55, 0.9, t.a));
+	c *= mix(1.0, mix(0.55, 1.0, smoothstep(-0.1, 1.5, height)), dirt);
+	float pane = look.y * (1.0 - smoothstep(0.55, 0.9, t.a));
 	ALBEDO = c;
-	ROUGHNESS = mix(0.95, 0.28, max(shine, pane * 0.8));
-	SPECULAR = 0.5 * max(shine, pane);
-	EMISSION = c * glow + pane * night * (t.rgb * 1.6 + 0.12) * vec3(1.0, 0.68, 0.3) * 2.0;
+	ROUGHNESS = mix(0.95, 0.28, max(look.x, pane * 0.8));
+	SPECULAR = 0.5 * max(look.x, pane);
+	EMISSION = c * look.w + pane * night * (t.rgb * 1.6 + 0.12) * vec3(1.0, 0.68, 0.3) * 2.0;
 }
 """
 
@@ -101,6 +153,15 @@ const SHINE := {"metal": 0.55, "corrugated": 0.35, "food": 0.45, "broth": 0.95, 
 static var _shaders := {}
 static var _materials := {}
 static var _textures := {}
+static var _paint := {}  # skinned texture -> keep the model's own colours?
+static var _pages := {}  # name -> its place in the one material
+static var _everything: ShaderMaterial
+static var _everybody: ShaderMaterial
+static var packed := true  # the skin editor turns this off
+static var skins_at := ""  # tests keep their skins elsewhere
+
+## Surfaces shared by many things that only differ in paint. Skins for these keep the paint unless told otherwise.
+const PAINTED: Array[String] = ["cloth", "food", "skin", "grain", "metal", "rubber", "broth", "stripes", "wood", "corrugated", "splat0", "splat1", "splat2", "splat3", "puff"]
 
 
 static func shader(code: String) -> Shader:
@@ -111,10 +172,191 @@ static func shader(code: String) -> Shader:
 	return _shaders[code]
 
 
+## Names are either a texture, "metal", or that texture on one kind of thing only, "truck.metal".
+static func base(name: String) -> String:
+	return name.get_slice(".", 1) if "." in name else name
+
+
 static func tex(name: String) -> Texture2D:
 	if not _textures.has(name):  # held on to, or it would be freed before it is drawn
-		_textures[name] = load("res://assets/textures/%s.webp" % name)
+		var skin := _load_skin(name)
+		_textures[name] = skin if skin else (original(name) if name == base(name) else tex(base(name)))
 	return _textures[name]
+
+
+static func original(name: String) -> Texture2D:
+	return load("res://assets/textures/%s.webp" % base(name))
+
+
+# --- Every texture in one material ---
+
+## Used on models, as opposed to icons, smoke and stains.
+static func on_models(name: String) -> bool:
+	return not (name.begins_with("icon_") or name.begins_with("splat") or name in ["puff", "blob", "detail"])
+
+
+## Has holes in it, so it cannot go in with the rest.
+static func holes(name: String) -> bool:
+	return base(name.trim_suffix(".webp")) == "leaf"
+
+
+## The one material nearly everything is drawn with.
+static func everything() -> ShaderMaterial:
+	if _everything == null:
+		_pack()
+	return _everything
+
+
+## The same, for customers.
+static func everybody() -> ShaderMaterial:
+	if _everybody == null:
+		_everybody = everything().duplicate()
+		_everybody.shader = shader(PACKED.replace("#define PACKED\n", "#define PACKED\n" + CROWD))
+		_everybody.set_shader_parameter("crowd", Person.crowd())
+	return _everybody
+
+
+static func page(name: String) -> int:
+	everything()
+	return _pages.get(name, _pages[base(name)])
+
+
+static func _pack() -> void:
+	var names: Array[String] = []
+	for file in ResourceLoader.list_directory("res://assets/textures"):
+		if file.ends_with(".webp") and on_models(file.get_basename()) and not holes(file):
+			names.append(file.get_basename())
+	for file in DirAccess.get_files_at(skins()) if DirAccess.dir_exists_absolute(skins()) else PackedStringArray():
+		var name := file.get_basename()
+		if file.ends_with(".png") and "." in name and base(name) in names:
+			names.append(name)
+	var looks := PackedVector4Array()
+	looks.resize(PAGES)
+	var square: Array[Image] = []
+	var wide: Array[Image] = []
+	for name in names:
+		var sign := base(name).begins_with("sign_")
+		var list := wide if sign else square
+		if list.size() >= (PAGES - SIGNS if sign else SIGNS):
+			push_warning("Too many skins, leaving out " + name)
+			continue
+		var skin := _skin_image(name)
+		var img := skin if skin else original(name).get_image()
+		if img.is_compressed():
+			img.decompress()
+		img.convert(Image.FORMAT_RGBA8)
+		var size := Vector2i(1024, 256) if sign else Vector2i(512, 512)
+		if img.get_size() != size:
+			img.resize(size.x, size.y, Image.INTERPOLATE_BILINEAR)
+		img.generate_mipmaps()
+		_pages[name] = list.size() + (SIGNS if sign else 0)
+		looks[_pages[name]] = Vector4(_shine(name), _panes(name), _plain(name), 0.0)
+		list.append(img)
+	_everything = ShaderMaterial.new()
+	_everything.shader = shader(PACKED)
+	_everything.set_shader_parameter("detail", tex("detail"))
+	_everything.set_shader_parameter("looks", looks)
+	for set: Array in [["pages", square], ["signs", wide]]:
+		var pages := Texture2DArray.new()
+		pages.create_from_images(set[1])
+		_everything.set_shader_parameter(set[0], pages)
+
+
+static func _shine(name: String) -> float:
+	if name.begins_with("model_") and ResourceLoader.exists("res://assets/models/%s.res" % name.trim_prefix("model_")):
+		return load("res://assets/models/%s.res" % name.trim_prefix("model_")).get_meta("shine", 0.0)
+	return 0.25 if base(name).begins_with("head_") else SHINE.get(base(name), 0.0)
+
+
+static func _panes(name: String) -> float:
+	return 1.0 if base(name).begins_with("window_") or base(name) == "shopfront" else 0.0
+
+
+static func _plain(name: String) -> float:
+	return 0.0 if _paint.get(name, _paint.get(base(name), true)) else 1.0
+
+
+# --- Skins: a PNG named after a texture replaces it. Made with tools/skin_editor, or by hand. ---
+
+static func skins() -> String:
+	return skins_at if skins_at else ProjectSettings.globalize_path("res://skins")
+
+
+static func has_skin(name: String) -> bool:
+	return FileAccess.file_exists(skins().path_join(name + ".png"))
+
+
+static func _skin_image(name: String) -> Image:
+	if not has_skin(name):
+		return null
+	var img := Image.load_from_file(skins().path_join(name + ".png"))
+	if img == null or img.is_empty():
+		push_warning("Could not read the skin for " + name)
+		return null
+	_paint[name] = skin_settings(name).get("paint", base(name) in PAINTED)
+	return img
+
+
+static func _load_skin(name: String) -> Texture2D:
+	var img := _skin_image(name)
+	if img == null:
+		return null
+	# The same size as the texture it replaces, since icons and faces are measured in pixels.
+	var size := Vector2i(original(name).get_size())
+	if img.get_size() != size:
+		img.resize(size.x, size.y, Image.INTERPOLATE_LANCZOS)
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
+
+
+## The recipe the editor saved next to a skin, if there is one.
+static func skin_settings(name: String) -> Dictionary:
+	var path := skins().path_join(name + ".json")
+	if not FileAccess.file_exists(path):
+		return {}
+	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	return data if data is Dictionary else {}
+
+
+## Drops everything built so far, so that changed skins are picked up.
+static func forget() -> void:
+	_textures.clear()
+	_materials.clear()
+	_paint.clear()
+	_pages.clear()
+	_everything = null
+	_everybody = null
+	Props._cache.clear()
+	Person._meshes.clear()
+
+
+## Shows an unsaved picture in place of a texture, on everything that is already standing. The skin editor only.
+static func try_on(name: String, texture: Texture2D, paint: bool) -> void:
+	_textures[name] = texture
+	_paint[name] = paint
+	_redress(name)
+
+
+## Forgets what was tried on and goes back to what is saved.
+static func take_off(name: String) -> void:
+	_textures.erase(name)
+	_paint.erase(name)
+	tex(name)
+	_redress(name)
+
+
+static func _redress(name: String) -> void:
+	for m: Material in _materials.values():
+		var wears: String = m.get_meta("wears")
+		if wears != name and not (base(wears) == name and not has_skin(wears)):
+			continue
+		if wears != name:
+			_textures[wears] = tex(name)
+		if m is ShaderMaterial:
+			m.set_shader_parameter("tex", tex(wears))
+			m.set_shader_parameter("plain", _plain(wears))
+		else:
+			(m as StandardMaterial3D).albedo_texture = tex(wears)
 
 
 ## Shared material. Use `unique` for things that change colour on their own.
@@ -122,6 +364,19 @@ static func mat(texture: String, grime := 0.0, glow := 0.0) -> ShaderMaterial:
 	var key := "%s/%s/%s" % [texture, grime, glow]
 	if not _materials.has(key):
 		_materials[key] = unique(texture, grime, glow)
+		_materials[key].set_meta("wears", texture)
+	return _materials[key]
+
+
+## For the skin editor, where every texture is on its own.
+static func body(texture: String) -> ShaderMaterial:
+	var key := "body/" + texture
+	if not _materials.has(key):
+		var m := unique(texture)
+		m.shader = shader(WORLD.replace("spatial;\n", "spatial;\n" + CROWD))
+		m.set_shader_parameter("crowd", Person.crowd())
+		m.set_meta("wears", texture)
+		_materials[key] = m
 	return _materials[key]
 
 
@@ -130,8 +385,9 @@ static func unique(texture: String, grime := 0.0, glow := 0.0) -> ShaderMaterial
 	m.shader = shader(WORLD)
 	m.set_shader_parameter("tex", tex(texture))
 	m.set_shader_parameter("detail", tex("detail"))
-	m.set_shader_parameter("shine", 0.25 if texture.begins_with("head_") else SHINE.get(texture, 0.0))
-	m.set_shader_parameter("panes", 1.0 if texture.begins_with("window_") or texture == "shopfront" else 0.0)
+	m.set_shader_parameter("plain", _plain(texture))
+	m.set_shader_parameter("shine", _shine(texture))
+	m.set_shader_parameter("panes", _panes(texture))
 	m.set_shader_parameter("grime", grime)
 	m.set_shader_parameter("glow", glow)
 	return m
@@ -151,5 +407,6 @@ static func sprite(texture: String, color := Color.WHITE, billboard := false) ->
 		if billboard:
 			m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 			m.billboard_keep_scale = true
+		m.set_meta("wears", texture)
 		_materials[key] = m
 	return _materials[key]

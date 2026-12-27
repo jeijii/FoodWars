@@ -1,31 +1,47 @@
 extends Node
 ## Measures frame time in a busy match with vsync off: godot --path . res://tests/speed.tscn
+## The view, the crowd and the random numbers are the same every run, so that runs can be compared.
 
 func _ready() -> void:
+	seed(1)
 	var game: Node = load("res://main.tscn").instantiate()
 	Online.wanted = false
 	get_tree().root.add_child.call_deferred(game)
 	await get_tree().create_timer(0.5).timeout
+	seed(1)
 	game.start_solo(0, 3, 1)
+	game._chaos_timer = 9999.0  # no tornado in the middle of this
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = 0
+	var screen := get_viewport().get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(screen, true)
 	await get_tree().create_timer(3.0).timeout
-	for view: Array in [["plaza", 0.0], ["street", PI / 2], ["night", 0.0]]:
-		game.players[0].rotation.y += view[1]
-		if view[0] == "night":
-			game.clock = 130.0
-			await get_tree().create_timer(1.0).timeout
-		var frames := 0
-		var worst := 0.0
-		var process := 0.0
+	var me: Player = game.players[0]
+	print("window %s, drawn at %d%%" % [get_window().size, roundi(get_viewport().scaling_3d_scale * 100)])
+	for view: Array in [["plaza", Vector3(-9, 0, 11), -PI / 4, 0.0], ["street", Vector3(-15, 0, 20), 0.0, 0.0], ["corner", Vector3(-24, 0, -20), PI, 0.0], ["night", Vector3(-9, 0, 11), -PI / 4, 185.0]]:
+		me.place(view[1])
+		me.rotation.y = view[2]
+		me.pitch = 0.0
+		if view[3] > 0.0:
+			game.clock = view[3]
+		await get_tree().create_timer(1.0).timeout
+		var times: Array[float] = []
+		var cpu := 0.0
+		var gpu := 0.0
+		var scripts := 0.0
 		var start := Time.get_ticks_usec()
 		var last := start
-		while Time.get_ticks_usec() - start < 4000000:
+		while Time.get_ticks_usec() - start < 5000000:
 			await get_tree().process_frame
-			frames += 1
 			var now := Time.get_ticks_usec()
-			worst = maxf(worst, (now - last) / 1000.0)
+			times.append((now - last) / 1000.0)
 			last = now
-		print("%-7s %.2f ms average (%d fps), worst %.1f ms, physics %.2f ms, %d draw calls" % [view[0], 4000.0 / frames, frames / 4, worst, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0, Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)])
+			cpu += RenderingServer.viewport_get_measured_render_time_cpu(screen) + RenderingServer.get_frame_setup_time_cpu()
+			gpu += RenderingServer.viewport_get_measured_render_time_gpu(screen)
+			scripts += Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
+		times.sort()
+		var n := times.size()
+		print("%-7s %.2f ms average (%d fps), slowest 1%% %.1f ms, worst %.1f ms | draw cpu %.2f gpu %.2f, process %.2f, physics %.2f | %d draw calls, %dk triangles" % [view[0], 5000.0 / n, n / 5, times[int(n * 0.99)], times[-1],
+			cpu / n, gpu / n, scripts / n, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0, Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000])
 	get_tree().quit()

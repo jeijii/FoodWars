@@ -10,7 +10,62 @@ Open the folder in Godot 4.8 and press F5. On Windows, `play.cmd` does it for yo
     godot --path .
 
 Your cart starts empty, so dig in a trash bin first. The pot at the bottom right, and the food on the cart itself, show what is left.
-Ruined food looks normal: if your customers start exploding, hold X and restock.
+Ruined food looks normal: if your customers start exploding, look at your food, hold R and restock.
+
+Each district gets tired of your food and pays less, so push the cart (G) somewhere hungrier. Tab shows the map and what each place pays.
+Bins far from the middle hold more scraps.
+
+The town is open from 9:00 to 21:00. After that the customers go home, and the night is for stocking up and visiting your rivals.
+The clock at the top shows the time and how long until it opens or closes. Nights go by faster than days.
+
+You have four slots: 1 is your own tool, and 2, 3 and 4 hold crates and weapons. Q drops whatever is in your hand. Dying drops everything.
+
+Every so often something goes wrong: a tornado that throws people and carts across town, an earthquake, rocket rain, a pile of guns,
+zombies at night, or a payday when everyone pays double.
+
+Every character has an ultimate (V). It fills up by itself in two and a half minutes, and faster by serving and hitting people.
+
+Fresh food sells for nearly double, and there is only one way to get it: jack the food truck. Walk up to it and hold E to throw
+the driver out, drive it (WASD) to your cart, get out (E) and unload it crate by crate (hold E). Anyone can take it from you,
+and it gets towed away after 100 seconds.
+
+## Skinning the game
+
+The skin editor is a separate tool for whoever is making the game. It is not part of the game itself.
+Double-click `tools/skin_editor/skin_editor.command` (Mac) or `tools/skin_editor/skin_editor.cmd` (Windows).
+
+1. Pick a group at the top left, then a part, such as "Truck: metal" or "House: window, green". Every asset in the game is listed.
+   The groups that start with **Everywhere** change a texture on everything that uses it at once.
+2. Drop an image file on the window, press **Load picture**, or copy an image in your browser and press **Paste picture**.
+3. Drag it into place and scroll to resize. The 3D view shows it on the asset; drag there to look around.
+   Customers are one picture each: "Customer, man 03", for example.
+4. On the right you can lower the resolution, reduce the colours, remove a background colour, fix the joins of repeating pictures, and add grime.
+   Untick **Let the game tint it** to see your picture in its own colours.
+5. Press **Save**. Work is also saved when you pick something else or close the window. **Remove skin** brings the original back.
+6. **Save and start the game** shows it in play.
+
+Skins are PNG files in `skins/`, and are part of the game: commit them, and everyone who pulls the project sees them.
+You can also put a PNG there by hand: `metal.png` for every metal thing, `truck.metal.png` for the truck only.
+Anything without a skin keeps its built-in texture. If you ever export the game, leave out `tools/*` and `tests/*`.
+
+## Making models from photos
+
+`tools/model_maker` lets Claude make models in the style of the customers (low-poly, painted with real photos) and put them in the
+place of the bins, benches, food, weapons and so on. It is an MCP server. Start Claude Code in this folder, say yes when it asks
+about `food-wars-models` (it reads `.mcp.json`; `/mcp` shows whether it is running), and ask for what you want:
+
+> Make a trash bin from ~/Desktop/bin.jpg and use it in the game
+
+- **One to a few photos:** Claude looks at them, builds the shape, cuts the pictures out of the photos, checks the result from all sides
+  and adjusts it. One straight from the front, one from the side and one from above is best. No strong shadows.
+- **20 to 100 photos all the way round one thing (Mac only):** ask Claude to scan the folder. Walk round it at two or three heights, with
+  lots of overlap. This uses the scanner built into macOS and takes a minute or more. Plain, shiny and see-through things do not scan well.
+- **Blender, if you like:** it is not needed, but every model is also saved as `models/<name>/model.glb` to open there, and Claude can
+  bring a `.glb` or `.obj` back in.
+
+Every model has a folder in `models/`. The ones in use are copied to `assets/models/` and `assets/textures/model_*.webp`; commit those too.
+Say "bring back the original bin" to undo one. Everyone who pulls the project sees the new models.
+It needs Python 3.9 and Godot. On Windows, change `python3` to `python` in `.mcp.json` if that is what yours is called.
 
 ## Play together on Steam
 
@@ -32,20 +87,27 @@ Raise `VERSION` in the same file whenever network messages change.
 
 | Key | Does |
 | --- | --- |
-| WASD, Shift, Space | Move, sprint, jump. Mash Space when tied up |
+| WASD, Shift, Space | Move, sprint, jump, or drive the truck. Mash Space when tied up |
 | Left click | Use whatever part of your cart you aim at; anywhere else, hit or shoot |
 | Right click | Your character's power |
-| E | Serve, load, pick up. Hold to dig in bins |
+| V | Your ultimate, when the bar is full |
+| 1 2 3 4, mouse wheel | Your tool, and three pockets for crates and weapons |
+| E | Serve, load, pick up. Hold to dig in bins, throw the truck driver out, or unload the truck. While driving: get out |
+| F (hold) | At a parked truck: drive it |
 | E or F (hold) | At a rival's cart: pee or poo in the food. F takes longer, but costs them double |
 | G | Push the cart, or park it |
-| X (hold) | Throw out all your stock |
-| Q, M, H, Esc | Drop, music, help, menu |
+| R (hold) | Looking at your food: throw the batch away, or swap it for the crate you are holding |
+| Tab | Map of the town, with what each district pays |
+| Q, M, H, Esc | Drop what is in your hand, music, help, menu |
 
 ## Code
 
 `rules.gd` has every number worth tuning. `main.gd` is the host's simulation and the networking. `props.gd`, `person.gd`
 and `town.gd` build all the models in code through `geo.gd`. `tools/` paints the textures and synthesises the sounds
 (`python tools/make_textures.py`, needs numpy and pillow).
+
+The customers are downloaded models. They are CC0 (public domain). `tools/make_people.gd` turns the ones listed in it into `assets/people` and
+`assets/textures/body_*.webp`, which is all the game needs. The downloads themselves stay in `online_resources/`, which git and Godot ignore.
 
 ## Tests
 
@@ -56,6 +118,10 @@ and `town.gd` build all the models in code through `geo.gd`. `tools/` paints the
     godot --path . res://tests/steam_test.tscn                       opens a real Steam lobby
     godot --path . res://tests/stock_test.tscn -- <folder>           empty start and stock levels, with pictures
     godot --path . res://tests/sabotage_test.tscn -- <folder>        both ways to ruin food, with pictures
+    godot --path . res://tests/skins_test.tscn -- <folder>           the skin editor (keeps its files in that folder)
+    godot --path . res://tests/truck_test.tscn -- <folder>           jacking, driving and unloading the food truck
+    godot --path . res://tests/chaos_test.tscn -- <folder>           pockets, opening hours, ultimates and disasters
+    python3 tests/models_test.py                                     the model maker
     godot --path . res://tests/speed.tscn                            frame times
     godot --path . res://tests/playtest.tscn -- <folder> <0-3>       pictures of each character's game
 

@@ -43,7 +43,7 @@ func _ready() -> void:
 	_key(KEY_E, true)
 	await _wait(1.3)
 	_key(KEY_E, false)
-	_check("digging finds scraps", me.carry == 1)
+	_check("digging finds food", me.carry == Rules.T_SCRAPS)
 	me.place(cart.station())
 	_aim(cart.to_global(Vector3(0, 0.9, 0)))
 	await _wait(0.2)
@@ -83,9 +83,40 @@ func _ready() -> void:
 				await _wait(0.2)
 				_click()
 				await _wait(0.1)
+		var rate: float = game.going_rate(Town.district(cart.position))
+		var due := roundi(Rules.price(Rules.FRANK, cart.tray[0][1], cart.tray[0][0], true, 0) * rate)
+		var hungry: float = game.appetite[Town.district(cart.position)]
 		await _tap(KEY_E)
 		await _wait(0.2)
-		_check("E serves and earns $12", cart.money == 12)
+		_check("E serves and earns $%d at %d%%" % [due, roundi(rate * 100)], cart.money == due)
+		_check("the locals are a little less hungry", game.appetite[Town.district(cart.position)] < hungry)
+	# Do not trust the food? Look at it and hold R.
+	cart.filth = 1
+	_aim(cart.to_global(Vector3(0.76, 1.03, 0.33)))
+	await _wait(0.2)
+	_check("looking at the food offers to replace it", game.replacing != "")
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png("%s/l_replace.png" % out)
+	_key(KEY_R, true)
+	await _wait(Rules.DUMP_SECONDS + 0.3)
+	_key(KEY_R, false)
+	_check("holding R throws the batch away", cart.total() == 0 and cart.filth == 0 and cart.tray.is_empty())
+	_check("and then there is nothing to replace", game.replacing == "")
+	cart.supply[1] = 6
+	cart.filth = 2
+	me.carry = Rules.T_FRESH
+	me.carry_count = 10
+	await _wait(0.2)
+	_key(KEY_R, true)
+	await _wait(Rules.DUMP_SECONDS + 0.3)
+	_key(KEY_R, false)
+	_check("with a crate in hand, R swaps the food", cart.supply[1] == 0 and cart.supply[2] == 10 and cart.filth == 0 and me.carry == 0)
+	await _tap(KEY_TAB)
+	await _wait(0.2)
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png("%s/l_map.png" % out)
+	_check("Tab opens the map", game.hud.show_map)
+	await _tap(KEY_TAB)
 	await _tap(KEY_G)
 	await _wait(0.2)
 	_check("G picks up the cart", cart.carried)
@@ -107,7 +138,7 @@ func _ready() -> void:
 	_key(KEY_E, true)
 	await _wait(1.3)
 	_key(KEY_E, false)
-	_check("holding E digs up a crate", me.carry == 1)
+	_check("holding E digs up a crate", me.carry == Rules.T_SCRAPS)
 	await _tap(KEY_Q)
 	await _wait(0.2)
 	_check("Q drops it", me.carry == 0)

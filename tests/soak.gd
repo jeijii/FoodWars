@@ -21,17 +21,31 @@ func _ready() -> void:
 	Engine.max_physics_steps_per_frame = 64
 	var next := 60.0
 	var jobs := {}
+	var moves := [0, 0, 0, 0]
+	var parked := [-1, -1, -1, -1]
+	var fresh := 0  # crates the bots got out of the truck
+	var crates := 0
 	var started := Time.get_ticks_msec()
 	while game.clock < seconds and game.winner < 0:
 		await get_tree().physics_frame
 		for slot: int in game.bots:
 			var key: String = "%s %s" % [Rules.CHARS[game.players[slot].who].name, game.bots[slot]._job]
 			jobs[key] = jobs.get(key, 0) + 1
+		for s: Stall in game.stalls:
+			var place := Town.district(s.position)
+			if not s.carried and not s.flying and place != parked[s.slot]:
+				moves[s.slot] += int(parked[s.slot] >= 0)
+				parked[s.slot] = place
+		if game.truck.crates < crates:
+			fresh += crates - int(game.truck.crates)
+		crates = game.truck.crates
 		if game.clock > next:
 			next += 60.0
 			print("%4ds  %s   deaths %s  stock %s" % [int(game.clock), ", ".join(game.stalls.map(func(s: Stall) -> String: return "%s $%d" % [Rules.CHARS[s.who].name, s.money])),
 				game.players.map(func(p: Player) -> int: return p.deaths), game.stalls.map(func(s: Stall) -> int: return s.total())])
 	print("finished at %ds, winner %s, %.1f s real" % [int(game.clock), game.winner, (Time.get_ticks_msec() - started) / 1000.0])
+	print("crates unloaded from the truck: %d" % fresh)
+	print("districts changed %s, appetites %s" % [moves, game.appetite.map(func(a: float) -> float: return snappedf(a, 0.1))])
 	var keys := jobs.keys()
 	keys.sort()
 	var ticks := 0

@@ -22,7 +22,19 @@ func _ready() -> void:
 		# Stand still next to the client's cart so that there is somebody to hit.
 		while not game.peers.values().has(2):
 			await get_tree().create_timer(0.1).timeout
-		await get_tree().create_timer(55.0).timeout
+		game._truck_timer = 8.0
+		game._chaos_timer = 9999.0
+		var me: Player = game.players[2]
+		var left := 80.0
+		while left > 0.0 and game.peers.values().has(2):
+			await get_tree().create_timer(0.1).timeout
+			left -= 0.1
+			if me.driving:
+				me.ult = 100.0
+			if me.ult_time > 0.0 and me.ult_time < 6.0 and not game.tornado.on and me.state == Player.OK and game._last_chaos.is_empty():
+				game.start_chaos("tornado")
+				game.tornado.at = me.position + Vector3(6, 0, 0)
+				game.tornado.goal = me.position
 	else:
 		game.menu.pick(Rules.FRANK)
 		game.join("127.0.0.1")
@@ -52,7 +64,7 @@ func _play() -> void:
 	me.place(Town.BINS[2] + Vector3(0, 0, -1.6))
 	await get_tree().create_timer(0.4).timeout
 	game.send("hold", 2, 0.0, "bin")
-	await _wait_for("dug up a crate", func() -> bool: return me.carry == 1, 5.0)
+	await _wait_for("dug up a crate", func() -> bool: return me.carry == Rules.T_SCRAPS, 5.0)
 	me.place(stall.station())
 	await get_tree().create_timer(0.4).timeout
 	var before := stall.total()
@@ -92,3 +104,47 @@ func _play() -> void:
 	await get_tree().create_timer(0.4).timeout
 	game.send("cart")
 	await _wait_for("pushing the cart", func() -> bool: return stall.carried and me.pushing, 3.0)
+	# Steal the food truck and drive it, with the host watching.
+	game.send("cart")
+	await _wait_for("parked the cart", func() -> bool: return not stall.carried, 3.0)
+	await _wait_for("the food truck is in town", func() -> bool: return game.truck.on, 20.0)
+	me.place(game.truck.at + Vector3(-1.8, 0, 0).rotated(Vector3.UP, game.truck.yaw))
+	await get_tree().create_timer(0.2).timeout
+	game.send("hold", 0, 0.0, "jack")
+	await _wait_for("jacked it", func() -> bool: return me.driving and game.truck.driver == 2, 4.0)
+	await get_tree().create_timer(0.3).timeout
+	var from: Vector3 = game.truck.at
+	for i in 60:
+		me.drive_speed = 8.0
+		await get_tree().physics_frame
+	await _wait_for("the host sees it drive", func() -> bool: return from.distance_to(game.truck.at) > 4.0, 2.0)
+	game.send("exit")
+	await _wait_for("got out", func() -> bool: return not me.driving and game.truck.driver == game.NOBODY and game.truck_gap(me.position) < 2.5, 3.0)
+	await get_tree().create_timer(0.3).timeout
+	game.send("hold", 0, 0.0, "unload")
+	await _wait_for("unloaded fresh food", func() -> bool: return me.carry == Rules.T_FRESH and game.truck.crates == Rules.TRUCK_CRATES - 1, 3.0)
+
+	# Pockets, the ultimate, and a tornado.
+	game.send("select", 0)
+	await _wait_for("put it away", func() -> bool: return me.carry == 0 and me.bag[1] == [Player.CRATE, Rules.T_FRESH, Rules.CRATE_SERVINGS], 2.0)
+	game.send("select", 1)
+	await _wait_for("took it out again", func() -> bool: return me.carry == Rules.T_FRESH, 2.0)
+	var lying: int = game.pickups.size()
+	game.send("drop")
+	await _wait_for("dropped it", func() -> bool: return me.carry == 0 and me.crates() == 0 and game.pickups.size() == lying + 1, 2.0)
+	await _wait_for("ultimate ready", func() -> bool: return me.ult >= 100.0, 2.0)
+	game.send("ult")
+	await _wait_for("ultimate running", func() -> bool: return me.ult_time > 0.0, 2.0)
+	await _wait_for("the tornado takes us", func() -> bool: return game.tornado.on and me.state == Player.SWEPT, 12.0)
+	var taken := me.position
+	await _wait_for("up in the air", func() -> bool: return me.position.y > 3.0, 3.0)
+	await _wait_for("down somewhere else", func() -> bool: return me.state == Player.OK and me.position.y < 0.3 and me.position.distance_to(taken) > 12.0, 8.0)
+	print("landed at %s, taken at %s, state %d" % [me.position, taken, me.state])
+	await get_tree().create_timer(0.5).timeout
+	_check_still(me)
+
+
+func _check_still(me: Player) -> void:
+	var ok: bool = me.state == Player.DEAD or game.town.is_free(me.position)
+	failed = failed or not ok
+	print("%s: standing on free ground" % ("PASS" if ok else "FAIL"))

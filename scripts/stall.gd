@@ -9,7 +9,7 @@ var who := 0
 var in_use := false
 var carried := false
 var money := 0
-var supply: Array[int] = [0, 0, 0, 0, 0]  # servings by ingredient tier
+var supply: Array[int] = [0, 0, 0, 0]  # servings by ingredient tier
 var filth := 0  # 1 = somebody peed in it, 2 = worse. Nothing may show this: exploding customers are the only sign
 var poisoned: bool:
 	get: return filth > 0
@@ -21,8 +21,11 @@ var cook: Array = []
 var tray: Array = []  # finished food: [quality, tier, toppings bitmask, filth]
 var velocity := Vector3.ZERO
 var flying := false
+var swept := 0.0  # seconds left in the tornado; below zero it is left alone for a while
 var net_position := Vector3.ZERO
 var net_yaw := 0.0
+var _pace := 0.0
+var _glide := Glide.new()
 var idle := 0.0
 
 var _model: Node3D
@@ -105,12 +108,13 @@ func reset(character: int) -> void:
 	in_use = false
 	carried = false
 	flying = false
+	swept = 0.0
 	velocity = Vector3.ZERO
 	money = 0
 	poisoned = false
 	ban = 0.0
 	idle = 0.0
-	supply.assign([0, 0, 0, 0, 0])
+	supply.assign([0, 0, 0, 0])
 	ups.assign([0, 0, 0])
 	tray.clear()
 	cook.clear()
@@ -119,7 +123,7 @@ func reset(character: int) -> void:
 
 
 func total() -> int:
-	return supply[1] + supply[2] + supply[3] + supply[4]
+	return supply[1] + supply[2] + supply[3]
 
 
 ## How full the cart is, 0..1.
@@ -132,7 +136,7 @@ func capacity() -> int:
 
 
 func best_tier() -> int:
-	for t: int in [4, 3, 2, 1]:
+	for t: int in [3, 2, 1]:
 		if supply[t] > 0:
 			return t
 	return 0
@@ -142,9 +146,9 @@ func usable() -> bool:
 	return in_use and not carried and not flying and ban <= 0.0
 
 
-## Serves anything but premium? That is what the health inspector is looking for.
+## Serves anything but fresh food? That is what the health inspector is looking for.
 func is_dirty() -> bool:
-	return supply[1] + supply[2] + supply[4] > 0 or tray.any(func(d: Array) -> bool: return d[1] != 3)
+	return total() > supply[Rules.T_FRESH] or tray.any(func(d: Array) -> bool: return d[1] != Rules.T_FRESH)
 
 
 # --- Host rules ----------------------------------------------------------
@@ -156,7 +160,7 @@ func tick(delta: float, town: Town) -> void:
 	for c: Array in cook:
 		if c[0] >= 0.0:
 			c[0] = minf(c[0] + delta * rate, burnt)
-	if flying:
+	if flying and swept <= 0.0:
 		velocity.y -= GRAVITY * delta
 		var next := position + velocity * delta
 		if not town.is_free(Vector3(next.x, 0, position.z)):
@@ -236,7 +240,7 @@ func toggle_top(i: int) -> bool:
 
 
 func dump() -> void:
-	supply.assign([0, 0, 0, 0, 0])
+	supply.assign([0, 0, 0, 0])
 	tray.clear()
 	poisoned = false
 	for c: Array in cook:
@@ -247,7 +251,7 @@ func dump() -> void:
 
 func pack() -> PackedFloat32Array:
 	var out := PackedFloat32Array([in_use, who, carried, flying, position.x, position.y, position.z, rotation.y, money, filth, ban,
-		supply[1], supply[2], supply[3], supply[4], ups[0], ups[1], ups[2]])
+		supply[1], supply[2], supply[3], ups[0], ups[1], ups[2]])
 	for c: Array in cook:
 		out.append_array(PackedFloat32Array(c))
 	for d: Array in tray:
@@ -261,18 +265,19 @@ func unpack(d: PackedFloat32Array) -> void:
 	carried = d[2] > 0.5
 	flying = d[3] > 0.5
 	net_position = Vector3(d[4], d[5], d[6])
+	_pace = position.distance_to(net_position) * Player.CATCH_UP
 	net_yaw = d[7]
 	money = int(d[8])
 	filth = int(d[9])
 	ban = d[10]
-	for i in 4:
+	for i in 3:
 		supply[i + 1] = int(d[11 + i])
 	for i in 3:
-		ups[i] = int(d[15 + i])
+		ups[i] = int(d[14 + i])
 	for i in Rules.SLOTS:
-		cook[i] = [d[18 + i * 4], d[19 + i * 4], d[20 + i * 4], int(d[21 + i * 4])]
+		cook[i] = [d[17 + i * 4], d[18 + i * 4], d[19 + i * 4], int(d[20 + i * 4])]
 	tray.clear()
-	var k := 18 + Rules.SLOTS * 4
+	var k := 17 + Rules.SLOTS * 4
 	while k + 3 < d.size():
 		tray.append([d[k], int(d[k + 1]), int(d[k + 2]), int(d[k + 3])])
 		k += 4
@@ -281,7 +286,7 @@ func unpack(d: PackedFloat32Array) -> void:
 func follow(delta: float) -> void:
 	if position.distance_to(net_position) > 6.0:
 		position = net_position
-	position = position.lerp(net_position, 1.0 - exp(-delta * 18.0))
+	position = position.move_toward(net_position, _pace * delta)
 	rotation.y = lerp_angle(rotation.y, net_yaw, 1.0 - exp(-delta * 18.0))
 
 
@@ -298,6 +303,15 @@ static func cooked_color(who_: int, t: float) -> Color:
 	return done.lerp(Color(0.1, 0.08, 0.07), clampf((t - c.to) / (c.burnt - c.to), 0.0, 1.0))
 
 
+## Draws the cart somewhere slightly else than it is: between two steps, or right in front of whoever is looking.
+func show_at(where: Transform3D) -> void:
+	_model.transform = transform.affine_inverse() * where
+
+
+func between() -> Transform3D:
+	return _glide.between(position, rotation.y)
+
+
 func refresh(delta: float) -> void:
 	visible = in_use
 	_collider.disabled = not in_use or carried or flying
@@ -312,6 +326,7 @@ func refresh(delta: float) -> void:
 			_items[i].mesh = Props.slot_mesh(who)
 			if who != Rules.FIZZ:
 				_items[i].set_surface_override_material(0, _item_mats[i])
+				_item_mats[i].set_shader_parameter("tex", Art.tex(Props.slot_picture(who)))
 		_fill_tub()
 		for k in 2:
 			var old := _model.get_node_or_null("Top%d" % k)
@@ -375,8 +390,8 @@ func _fill_tub() -> void:
 
 static func stock_color(who_: int, tier: int) -> Color:
 	var best: Color = [Color(0.93, 0.5, 0.42), Color(0.92, 0.66, 0.34), Color(1.0, 0.93, 0.8), Color(0.62, 0.27, 0.12)][who_]
-	# Scraps look like scraps, premium practically glows, and nobody asks about the red one.
-	return [best, best.lerp(Color(0.42, 0.38, 0.24), 0.6), best, best.lightened(0.18), Color(0.62, 0.16, 0.12)][tier]
+	# Scraps look like scraps, fresh food practically glows, and nobody asks about the red one.
+	return [best, best.lerp(Color(0.42, 0.38, 0.24), 0.6), best.lightened(0.12), Color(0.62, 0.16, 0.12)][tier]
 
 
 ## The tub empties piece by piece, best food on top. The pots sink towards the red line.
@@ -389,14 +404,14 @@ func _draw_stock(delta: float) -> void:
 		_pile.multimesh.visible_instance_count = shown
 		var below := 0.0
 		var i := 0
-		for t: int in [1, 2, 3, 4]:
+		for t: int in [1, 2, 3]:
 			below += float(supply[t]) / capacity() * PILE
 			while i < mini(ceili(below), shown):
 				var c := stock_color(who, t).darkened(0.12 * absf(sin(i * 7.3)))
 				_pile.multimesh.set_instance_color(i, c)
 				i += 1
 	var mixed := Color(0, 0, 0)
-	for t: int in [1, 2, 3, 4]:
+	for t: int in [1, 2, 3]:
 		mixed += stock_color(who, t) * (float(supply[t]) / maxi(total(), 1))
 	if total() > 0:
 		for m: ShaderMaterial in [_liquid, _fill]:

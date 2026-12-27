@@ -656,25 +656,13 @@ def people():
     head("noodle", "tan", (26, 22, 22), "short")
     head("naan", "brown", (24, 18, 16), "short", stache=True)
     head("fizz", "olive", (186, 142, 62), "buzz")
-    head("a", "pale", (92, 60, 34), "short")
-    head("b", "dark", (22, 18, 18), "buzz")
-    head("c", "tan", (58, 36, 24), "long")
-    head("d", "pale", (164, 158, 150), "short", age=True, stache=True)
-    head("e", "brown", (30, 22, 20), "long")
-    head("f", "olive", (40, 28, 22), "short", beard=True)
-    head("g", "pale", (166, 82, 34), "long")
     head("inspector", "pale", (64, 58, 54), "short", age=True)
     head("bomber", "pale", (30, 26, 28), "short", beard=True)
-    head("zombie", "dead", (54, 50, 36), "short", dead=True)
     torso("frank", (196, 44, 36), "apron", (236, 230, 214), 0.35)
     torso("noodle", (232, 228, 216), "apron", (44, 104, 84), 0.2)
     torso("naan", (70, 92, 138), "apron", (222, 146, 48), 0.5)
     torso("fizz", (44, 96, 178), "tank", (246, 236, 210))
-    torso("a", (92, 118, 146), "shirt"); torso("b", (176, 64, 50), "tee"); torso("c", (72, 86, 120), "stripes", (222, 216, 200))
-    torso("d", (138, 126, 96), "plaid", (196, 70, 50)); torso("e", (206, 172, 84), "tee"); torso("f", (86, 110, 74), "shirt"); torso("g", (150, 92, 132), "tee")
-    torso("h", (226, 130, 42), "hivis")
     torso("inspector", (62, 64, 74), "suit", (158, 32, 36)); torso("bomber", (52, 46, 44), "bomb")
-    torso("zombie", (104, 112, 82), "tee", dirt=0.8)
     for name, c in (("denim", (66, 84, 118)), ("khaki", (150, 128, 90)), ("black", (54, 52, 56)), ("brown", (98, 72, 50))):
         w, h = 64 * U, 128 * U
         y, x = np.mgrid[0:h, 0:w] / U
@@ -700,7 +688,7 @@ def people():
 def icons():
     def icon(name, draw, bubble=True):
         im = Image.new("RGBA", (384, 384), (0, 0, 0, 0)); d = Brush(im, 8)
-        if bubble: d.ellipse((1, 1, 46, 46), fill=(250, 246, 232, 255), outline=(30, 26, 24, 255), width=2)
+        if bubble: d.rectangle((2, 2, 45, 45), fill=(250, 246, 232, 255), outline=(30, 26, 24, 255), width=2)
         draw(d); im.resize((96, 96), Image.LANCZOS).save(os.path.join(OUT, "icon_%s.webp" % name), lossless=True)
     K = (30, 26, 24)
     def bottle(c): return lambda d: (d.polygon([(18, 18), (30, 18), (33, 40), (15, 40)], fill=c, outline=K), d.polygon([(21, 18), (24, 7), (27, 18)], fill=c, outline=K), d.rectangle((17, 26, 31, 33), fill=(250, 246, 232)))
@@ -712,7 +700,7 @@ def icons():
     icon("ice", lambda d: (d.rectangle((10, 18, 25, 34), fill=(176, 220, 244), outline=K), d.rectangle((23, 12, 37, 26), fill=(206, 236, 252), outline=K)))
     icon("lemon", lambda d: (d.ellipse((10, 10, 38, 38), fill=(246, 212, 40), outline=K), d.ellipse((14, 14, 34, 34), fill=(252, 238, 140)), [d.line((24, 24, 24 + int(11 * np.cos(a)), 24 + int(11 * np.sin(a))), fill=(246, 212, 40), width=2) for a in np.arange(0, 6.28, 1.047)]))
     icon("plain", lambda d: (d.line((14, 24, 34, 24), fill=(120, 110, 100), width=4)))
-    def face(c, mouth, brow=0): return lambda d: (d.ellipse((3, 3, 44, 44), fill=c, outline=K, width=2), d.ellipse((14, 16, 19, 23), fill=K), d.ellipse((29, 16, 34, 23), fill=K), brow and (d.line((11, 10, 20, 15), fill=K, width=3), d.line((37, 10, 28, 15), fill=K, width=3)), mouth(d))
+    def face(c, mouth, brow=0): return lambda d: (d.polygon([(8, 3), (39, 3), (44, 8), (44, 39), (39, 44), (8, 44), (3, 39), (3, 8)], fill=c, outline=K, width=2), d.ellipse((14, 16, 19, 23), fill=K), d.ellipse((29, 16, 34, 23), fill=K), brow and (d.line((11, 10, 20, 15), fill=K, width=3), d.line((37, 10, 28, 15), fill=K, width=3)), mouth(d))
     icon("happy", face((250, 206, 60), lambda d: d.chord((13, 20, 35, 38), 0, 180, fill=K)), False)
     icon("meh", face((236, 206, 130), lambda d: d.line((15, 32, 33, 32), fill=K, width=3)), False)
     icon("angry", face((226, 82, 48), lambda d: d.arc((14, 28, 34, 42), 200, 340, fill=K, width=3), 1), False)

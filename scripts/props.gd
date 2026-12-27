@@ -5,16 +5,28 @@ const STEEL := Color(0.75, 0.76, 0.78)
 const DARK := Color(0.25, 0.25, 0.27)
 const WOODY := Color(0.85, 0.72, 0.58)
 
+const OWNERS: Array[String] = ["frank", "lee", "raj", "fizz"]
+
 static var _cache := {}
 
 
 static func mesh(name: String) -> ArrayMesh:
 	if not _cache.has(name):
-		var g := Geo.new()
-		var parts := name.split(":")
-		_build(g, parts[0], int(parts[1]) if parts.size() > 1 else 0)
-		_cache[name] = g.build()
+		_cache[name] = model(name).build()
 	return _cache[name]
+
+
+static func model(name: String) -> Geo:
+	var g := Geo.new()
+	var parts := name.split(":")
+	var n := int(parts[1]) if parts.size() > 1 else 0
+	for called: String in ["dish_" + OWNERS[mini(n, 3)] if parts[0] == "dish" else name.replace(":", "_"), parts[0]]:
+		var made := Geo.made(called)
+		if made:
+			return made
+	g.asset = "dish_" + OWNERS[n] if parts[0] == "dish" else parts[0]
+	_build(g, parts[0], n)
+	return g
 
 
 static func _build(g: Geo, name: String, n: int) -> void:
@@ -30,8 +42,11 @@ static func _build(g: Geo, name: String, n: int) -> void:
 				g.box("trash", Vector3(0.47, 0.14, 0.35), Vector3(0, 0.22, 0), Color(1.2, 1.2, 1.1), 2.0, Vector3(0.05, 0, 0.08), Vector2(0.8, 0.8))
 			for i in (9 if n > 1 else 3):
 				var at := Vector3(-0.16 + 0.16 * (i % 3), 0.27 + 0.03 * (i % 2), -0.11 + 0.11 * (i / 3))
-				var c: Color = [Color(0.6, 0.5, 0.35), Color(0.5, 0.42, 0.3), [Color(0.4, 0.7, 0.25), Color(0.85, 0.3, 0.2), Color(0.9, 0.75, 0.4)][i % 3], [Color(1.0, 0.5, 0.35), Color(1.0, 0.85, 0.35), Color(0.55, 0.85, 0.3)][i % 3], Color(0.7, 0.2, 0.2)][n]
-				g.ball("food", Vector3(0.09, 0.075, 0.075), at, c, 6)
+				var c: Color = [Color(0.6, 0.5, 0.35), Color(0.5, 0.42, 0.3), [Color(1.0, 0.5, 0.35), Color(1.0, 0.85, 0.35), Color(0.55, 0.85, 0.3)][i % 3], Color(0.7, 0.2, 0.2)][n]
+				if i % 3 == 1:
+					g.box("food", Vector3(0.13, 0.15, 0.08), at, c, 3.0, Vector3(0.2, i, 0.25))
+				else:
+					g.ball("food", Vector3(0.09, 0.075, 0.075), at, c, 6)
 		"sausage":
 			g.loft("food", [[-0.2, 0.014, 0.014], [-0.17, 0.042, 0.042], [0.0, 0.05, 0.05], [0.17, 0.042, 0.042], [0.2, 0.014, 0.014]], 7, Vector3.ZERO, Color.WHITE, Vector2(1, 3), Vector3(PI / 2, 0, 0))
 		"noodles":
@@ -42,20 +57,14 @@ static func _build(g: Geo, name: String, n: int) -> void:
 		"ball":
 			g.ball("food", Vector3(0.056, 0.044, 0.056), Vector3.ZERO, Color.WHITE, 7)
 		"log":  # you know what this is
-			g.soft = true
+			g.crease = 1.0; g.boxy = 0.45
 			g.loft("food", [[-0.1, 0.008, 0.008], [-0.085, 0.024, 0.026], [-0.05, 0.032, 0.03, 0.004], [-0.01, 0.028, 0.03], [0.03, 0.034, 0.032, -0.003], [0.075, 0.026, 0.026], [0.1, 0.009, 0.009, 0.006]], 6, Vector3.ZERO, Color(0.42, 0.25, 0.12))
-		"turd":
-			for i in 26:
-				var u := i / 25.0
-				var a := u * TAU * 2.6
-				var r := 0.075 * (1.0 - u)
-				g.ball("food", Vector3.ONE * lerpf(0.034, 0.012, u), Vector3(cos(a) * r, 0.025 + 0.12 * u, sin(a) * r), Color(0.42, 0.25, 0.12).lightened(0.04 * (i % 2)), 5)
 		"bead":
 			g.ball("grain", Vector3(1, 1, 1), Vector3.ZERO, Color.WHITE, 4)
 		"fill":
 			g.box("broth", Vector3(1, 1, 1), Vector3(0, 0.5, 0), Color.WHITE)
 		"liquid":
-			g.cylinder("broth", 1.0, 0.004, Vector3.ZERO, Color.WHITE, 14)
+			g.box("broth", Vector3(2, 0.004, 2), Vector3.ZERO, Color.WHITE, 0.5)
 		"cup":
 			g.loft("cloth", [[0.0, 0.038, 0.038], [0.15, 0.055, 0.055]], 9, Vector3.ZERO, Color(0.95, 0.95, 1.0), Vector2(2, 1))
 			g.loft("cloth", [[0.05, 0.047, 0.047], [0.1, 0.052, 0.052]], 9, Vector3.ZERO, Color(0.85, 0.25, 0.2), Vector2(2, 1), Vector3.ZERO, false)
@@ -89,6 +98,8 @@ static func _build(g: Geo, name: String, n: int) -> void:
 			g.loft("cloth", [[-0.03, 0.037, 0.037], [0.035, 0.037, 0.037]], 9, Vector3.ZERO, Color(0.95, 0.35, 0.2), Vector2(2, 1), Vector3.ZERO, false)
 		"bigsausage":  # one link of the floppy sword
 			g.loft("food", [[0.0, 0.05, 0.05], [0.06, 0.062, 0.062], [0.2, 0.066, 0.066], [0.24, 0.055, 0.055]], 8, Vector3.ZERO, Color(0.85, 0.32, 0.18), Vector2(1, 2), Vector3(-PI / 2, 0, 0))
+		"longsausage":  # the same as others see it
+			g.loft("food", [[0.0, 0.05, 0.05], [0.08, 0.066, 0.066], [0.7, 0.07, 0.07, 0.05], [1.3, 0.066, 0.066, 0.16], [1.45, 0.03, 0.03, 0.2]], 8, Vector3.ZERO, Color(0.85, 0.32, 0.18), Vector2(1, 6), Vector3(-PI / 2, 0, 0))
 		"noodlelink":
 			g.loft("food", [[0.0, 0.018, 0.018], [0.26, 0.018, 0.018]], 6, Vector3.ZERO, Color(1.0, 0.88, 0.55), Vector2(1, 3), Vector3(-PI / 2, 0, 0))
 		"gaspipe":
@@ -213,6 +224,7 @@ static func topping(who: int, which: int) -> ArrayMesh:
 	if _cache.has(key):
 		return _cache[key]
 	var g := Geo.new()
+	g.asset = "dish_" + OWNERS[who]
 	var i := who * 2 + which
 	match i:
 		0, 1:
@@ -282,6 +294,7 @@ static func cart(who: int, team: Color) -> ArrayMesh:
 	if _cache.has(key):
 		return _cache[key]
 	var g := Geo.new()
+	g.asset = "cart_" + OWNERS[who]
 	var paint: Color = [Color(0.86, 0.26, 0.2), Color(0.26, 0.52, 0.42), Color(0.92, 0.56, 0.2), Color(0.28, 0.46, 0.82)][who]
 	# Planked body with a painted frame and skirting.
 	g.box("wood", Vector3(2.0, 0.5, 0.92), Vector3(0, 0.67, 0), paint.lightened(0.15), 1.0)
@@ -339,7 +352,9 @@ static func cart(who: int, team: Color) -> ArrayMesh:
 				var at := slot_pos(i)
 				_sight_glass(g, sight_glass(who, i))
 				_pot(g, at, [[-0.13, 0.15, 0.15], [0.09, 0.17, 0.17]], -0.075)
-				g.loft("metal", [[0.08, 0.185, 0.185], [0.1, 0.185, 0.185]], 10, at, STEEL, Vector2.ONE, Vector3.ZERO, false)
+				for side: float in [-1.0, 1.0]:
+					g.box("metal", Vector3(0.36, 0.02, 0.02), at + Vector3(0, 0.09, side * 0.175), STEEL)
+					g.box("metal", Vector3(0.02, 0.02, 0.36), at + Vector3(side * 0.175, 0.09, 0), STEEL)
 			for i in 3:
 				g.loft("grain", [[0, 0.05, 0.05], [0.05, 0.1, 0.1], [0.07, 0.11, 0.11]], 9, Vector3(0.72, 0.99 + 0.045 * i, 0.34), Color(0.95, 0.96, 1.0))
 		Rules.RAJ:
@@ -360,16 +375,18 @@ static func cart(who: int, team: Color) -> ArrayMesh:
 
 ## A pot you can see into, with a red line where it is time to fetch more.
 static func _pot(g: Geo, at: Vector3, rings: Array, floor_y: float) -> void:
-	g.loft("metal", rings, 10, at, Color(0.62, 0.62, 0.66), Vector2(2, 1), Vector3.ZERO, false)
+	g.boxy = 1.0
+	g.loft("metal", rings, 8, at, Color(0.62, 0.62, 0.66), Vector2(2, 1), Vector3.ZERO, false)
 	var last: Array = rings[-1]
 	var top: float = last[0]
 	var x: float = last[1] - 0.008
 	var z: float = last[2] - 0.008
 	g.inward = true
-	g.loft("metal", [[floor_y, x * 0.88, z * 0.86], [top, x, z]], 10, at, Color(0.5, 0.49, 0.5), Vector2(2, 1))
+	g.loft("metal", [[floor_y, x * 0.88, z * 0.86], [top, x, z]], 8, at, Color(0.5, 0.49, 0.5), Vector2(2, 1))
 	var line := lerpf(floor_y, top, 0.27)
-	g.loft("grain", [[line, x * 0.905, z * 0.89], [line + 0.012, x * 0.912, z * 0.895]], 10, at, Color(0.95, 0.12, 0.08), Vector2(2, 1), Vector3.ZERO, false)
+	g.loft("grain", [[line, x * 0.905, z * 0.89], [line + 0.012, x * 0.912, z * 0.895]], 8, at, Color(0.95, 0.12, 0.08), Vector2(2, 1), Vector3.ZERO, false)
 	g.inward = false
+	g.boxy = 0.0
 
 
 ## An open steel tub that raw food is piled into.
@@ -435,6 +452,12 @@ static func top_pos(i: int) -> Vector3:
 
 static func tray_pos(i: int) -> Vector3:
 	return Vector3(-0.6 + 0.38 * i, 1.15, -0.46)
+
+
+## What the food on the heat is painted with, which changes colour as it cooks.
+static func slot_picture(who: int) -> String:
+	var name: String = ["sausage", "noodles", "dough", "cup"][who]
+	return "model_" + name if Geo.made(name) else "food"
 
 
 static func slot_mesh(who: int) -> ArrayMesh:

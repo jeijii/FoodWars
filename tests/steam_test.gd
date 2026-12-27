@@ -45,6 +45,7 @@ func _ready() -> void:
 		var game: Node = get_tree().current_scene
 		game.host_steam()
 		game.start_solo(0, 3, 1)
+		game._chaos_timer = 9999.0  # no tornado in the middle of this
 		await _wait(4.0)
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		_check("a late lobby does not disturb a solo game", game.playing and game.online.lobby == 0 and game.multiplayer.multiplayer_peer is OfflineMultiplayerPeer and game.clock > 3.0)

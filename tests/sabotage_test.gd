@@ -14,6 +14,7 @@ func _ready() -> void:
 	get_tree().root.add_child.call_deferred(game)
 	await _wait(0.6)
 	game.start_solo(0, 3, 1)
+	game._chaos_timer = 9999.0  # no tornado in the middle of this
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	game.bots.clear()
 	for i in [1, 2, 3]:

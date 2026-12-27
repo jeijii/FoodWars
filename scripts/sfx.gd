@@ -102,6 +102,49 @@ static func smoke(parent: Node3D, at: Vector3, color: Color, size := 0.16, rise 
 	return p
 
 
+## A dirty funnel, drawn as rings that turn at different speeds.
+static func tornado(parent: Node3D) -> Node3D:
+	var node := Node3D.new()
+	node.visible = false
+	parent.add_child(node)
+	for i in 9:
+		var g := Geo.new()
+		var low := pow(i / 9.0, 1.5) * 5.0 + 0.5
+		var high := pow((i + 1.6) / 9.0, 1.5) * 5.0 + 0.5
+		for inside: bool in [false, true]:
+			g.inward = inside
+			g.loft("grain", [[i * 2.0, low, low], [i * 2.0 + 3.0, high, high]], 9, Vector3.ZERO, Color.WHITE, Vector2(5, 1), Vector3.ZERO, false)
+		var ring := g.attach(node)
+		ring.material_override = Art.sprite("puff", Color(0.46, 0.41, 0.34, 0.85).lightened(0.12 * (i % 2)))
+		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for i in 14:
+		var junk := put_junk(node, i)
+		junk.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var dust := smoke(node, Vector3(0, 0.4, 0), Color(0.55, 0.48, 0.38, 0.8), 2.2, 1.6, 26, 1.3)
+	dust.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	dust.emission_sphere_radius = 2.6
+	dust.emitting = true
+	return node
+
+
+static func put_junk(node: Node3D, i: int) -> MeshInstance3D:
+	return Geo.put(node, Props.mesh(["crate:1", "sausage", "mine", "giblet:5", "bowl:0", "clipboard", "can"][i % 7]))
+
+
+static func spin(node: Node3D) -> void:
+	var now := Time.get_ticks_msec() / 1000.0
+	for i in 9:
+		var ring: Node3D = node.get_child(i)
+		ring.rotation.y = -now * (7.0 - i * 0.45)
+		ring.position = Vector3(sin(now * 1.7 + i * 0.5), 0, cos(now * 1.3 + i * 0.5)) * 0.12 * i
+	for i in 14:
+		var junk: Node3D = node.get_child(9 + i)
+		var up := fposmod(now * 0.35 + i / 14.0, 1.0)
+		var turn := -now * 5.0 + i * 2.1
+		junk.position = Vector3(cos(turn), 0, sin(turn)) * (1.2 + 5.0 * up) + Vector3(0, 0.5 + 15.0 * up, 0)
+		junk.rotation = Vector3(now * 4.0 + i, now * 3.0, 0)
+
+
 func text(at: Vector3, words: String, color: Color) -> void:
 	var l := Label3D.new()
 	l.text = words

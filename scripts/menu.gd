@@ -384,7 +384,7 @@ func _fill_sheet(who: int) -> void:
 	_label(_sheet, c.name, 46, Hud.GOLD)
 	_label(_sheet, "%s        $%d a plate" % [guide.trade, c.price], 22)
 	var recharge: String = "" if c.cooldown <= 0.0 else "   (every %s s)" % str(c.cooldown).trim_suffix(".0")
-	for part: Array in [["COOKING", guide.cook], ["RIGHT CLICK: %s%s" % [c.ability, recharge], guide.power], ["ALWAYS", guide.passive],
+	for part: Array in [["COOKING", guide.cook], ["RIGHT CLICK: %s%s" % [c.ability, recharge], guide.power], ["ULTIMATE (V): %s" % c.ult, guide.ult], ["ALWAYS", guide.passive],
 			["TOPPINGS", "%s and %s" % [c.tops[0].capitalize(), c.tops[1]]]]:
 		var head := _label(_sheet, part[0], 19, Color(1.0, 0.62, 0.35))
 		head.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

@@ -150,4 +150,8 @@ x = voice(1.0, 105, 165, ((420, 1), (900, .5), (2300, .15)), .7) * np.sin(np.pi 
 save("strain", x * (.75 + .25 * np.sin(2 * np.pi * 13 * t(1.0))), .75)
 x = voice(.9, 170, 95, ((560, 1), (1000, .6)), .1) * np.sin(np.pi * t(.9)) ** .6
 save("relief", x + band(white(.9), 600, 3000) * .12 * np.sin(np.pi * t(.9)), .6)
+# Chaos
+x = band(white(4.0), 60, 480) * (1 + .45 * np.sin(2 * np.pi * .5 * t(4.0))) + band(white(4.0), 500, 1500) * .28 * (1 + .7 * np.sin(2 * np.pi * .75 * t(4.0)))
+save("wind_loop", x, .8)
+save("quake", np.tanh(2.5 * band(white(1.2), 22, 130)) * np.sin(np.pi * t(1.2) / 1.2) ** .5 + band(white(1.2), 200, 1500) * .12 * env(1.2, 3), .9)
 print(len(os.listdir(OUT)), "sounds")

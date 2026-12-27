@@ -1,6 +1,8 @@
 class_name Person
 extends Node3D
 ## A jointed human, facing -Z with feet at the origin, animated in code.
+## Players, the inspector and the bomber are built out of shapes. Customers are real models from assets/people
+## (made by tools/make_people.gd), whose bones follow the same joints.
 
 const SKIN := {"pale": Color(1.0, 0.83, 0.69), "tan": Color(0.9, 0.67, 0.49), "olive": Color(0.81, 0.61, 0.43),
 	"brown": Color(0.62, 0.42, 0.28), "dark": Color(0.43, 0.29, 0.2), "dead": Color(0.58, 0.69, 0.49)}
@@ -12,7 +14,12 @@ const CHARS: Array[Dictionary] = [
 ]
 const INSPECTOR := {"head": "inspector", "skin": "pale", "torso": "inspector", "pants": "black", "sleeve": Color(0.25, 0.26, 0.3), "short": false, "hat": "fedora", "bulk": 1.0}
 const BOMBER := {"head": "bomber", "skin": "pale", "torso": "bomber", "pants": "black", "sleeve": Color(0.21, 0.19, 0.18), "short": false, "hat": "top", "bulk": 1.15}
-const ZOMBIE := {"head": "zombie", "skin": "dead", "torso": "zombie", "pants": "brown", "sleeve": Color(0.42, 0.45, 0.33), "short": true, "hat": "", "bulk": 0.95}
+const MEN := 17
+const WOMEN := 19
+const LOOKS := MEN + WOMEN
+## The bones of a customer, in the order they are in the file. Legs are not attached to the hips, as on everyone else.
+const BONES: Array[String] = ["hips", "chest", "head", "arm_l", "elbow_l", "arm_r", "elbow_r", "leg_l", "knee_l", "foot_l", "leg_r", "knee_r", "foot_r"]
+const ROT := Color(0.78, 1.0, 0.62)  # the risen dead
 
 enum { WALK, CARRY, PUSH, COOK, STUN, TIED, DEAD, VOMIT, ZOMBIE_WALK, SCARED, SQUAT, PEE, POO }
 
@@ -35,18 +42,22 @@ var _blob: MeshInstance3D
 var _parts_now := {}
 var _undone := false
 var _near := true
+var _joints := PackedVector3Array()  # customers only: where the bones start
+var _frame: Node3D  # customers only: holds the joints outside the scene, where nothing has to keep track of them
+var _line := -1  # customers only: whose bones these are in the crowd
 
 static var _meshes := {}
+## Bones of every customer, sent to the graphics card in one go. Godot's own skeletons cost several times as much here.
+const CROWD := 128
+static var _crowd := PackedFloat32Array()
+static var _crowd_picture: ImageTexture
+static var _crowd_moved := false
+static var _lines: Array[int] = []  # the free ones
 
 
-static func customer(id: int) -> Dictionary:
-	var heads := [["a", "pale"], ["b", "dark"], ["c", "tan"], ["d", "pale"], ["e", "brown"], ["f", "olive"], ["g", "pale"]]
-	var torsos := [["a", Color(0.36, 0.46, 0.57), false], ["b", Color(0.69, 0.25, 0.2), true], ["c", Color(0.85, 0.82, 0.76), true], ["d", Color(0.54, 0.49, 0.38), false],
-		["e", Color(0.81, 0.67, 0.33), true], ["f", Color(0.34, 0.43, 0.29), false], ["g", Color(0.59, 0.36, 0.52), true], ["h", Color(0.89, 0.51, 0.16), false]]
-	var h: Array = heads[id % heads.size()]
-	var t: Array = torsos[(id * 5 + 2) % torsos.size()]
-	return {"head": h[0], "skin": h[1], "torso": t[0], "sleeve": t[1], "short": t[2], "pants": ["denim", "khaki", "black", "brown"][(id * 3) % 4],
-		"hat": ["", "", "", "cap", "", "sun"][id % 6], "bulk": 0.85 + 0.09 * ((id * 7) % 5)}
+static func customer(id: int, risen := false) -> Dictionary:
+	id %= LOOKS
+	return {"head": "man_%02d" % (id + 1) if id < MEN else "woman_%02d" % (id - MEN + 1), "body": true, "risen": risen}
 
 
 func build(look: Dictionary) -> void:
@@ -58,24 +69,33 @@ func build(look: Dictionary) -> void:
 	_parts_now = parts
 	_undone = false
 	_near = true
-	_hips = _joint(self, Vector3(0, 0.94, 0))
-	Geo.put(_hips, parts.torso)
+	_joints = PackedVector3Array()
+	if _frame:
+		_frame.free()
+	_frame = Node3D.new() if look.has("body") else null
+	var root: Node3D = _frame if _frame else self
+	_hips = _joint(root, Vector3(0, 0.94, 0))
+	var real: bool = look.has("body")
+	if not real:
+		Geo.put(_hips, parts.torso)
 	_head = _joint(_hips, Vector3(0, 0.56, -0.01))
-	Geo.put(_head, parts.head)
-	var bulk: float = look.bulk
+	if not real:
+		Geo.put(_head, parts.head)
+	var bulk: float = look.get("bulk", 1.0)
 	for side: float in [-1.0, 1.0]:
 		var arm := _joint(_hips, Vector3(side * (0.135 + 0.075 * bulk), 0.45, 0))
-		Geo.put(arm, parts.upper_arm)
 		var elbow := _joint(arm, Vector3(0, -0.29, 0))
-		Geo.put(elbow, parts.lower_arm)
 		_arms.append(arm)
 		_elbows.append(elbow)
-		var leg := _joint(self, Vector3(side * 0.095 * lerpf(1.0, bulk, 0.5), 0.92, 0))
-		Geo.put(leg, parts.upper_leg)
+		var leg := _joint(root, Vector3(side * 0.095 * lerpf(1.0, bulk, 0.5), 0.92, 0))
 		var knee := _joint(leg, Vector3(0, -0.44, 0))
-		Geo.put(knee, parts.lower_leg)
 		_legs.append(leg)
 		_knees.append(knee)
+		if not real:  # first, before the next joint: see drop_trousers
+			for pair: Array in [[arm, parts.upper_arm], [elbow, parts.lower_arm], [leg, parts.upper_leg], [knee, parts.lower_leg]]:
+				pair[0].move_child(Geo.put(pair[0], pair[1]), 0)
+	if real:
+		_flesh_out(parts.body)
 	hand = _joint(_elbows[1], Vector3(0, -0.3, -0.02))
 	var plane := QuadMesh.new()
 	plane.size = Vector2(1.1, 1.1)
@@ -83,6 +103,75 @@ func build(look: Dictionary) -> void:
 	plane.material = Art.sprite("blob")
 	_blob = Geo.put(self, plane, Vector3(0, 0.03, 0))
 	_blob.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+static func crowd() -> ImageTexture:
+	if _crowd_picture == null:
+		_crowd.resize(CROWD * BONES.size() * 12)
+		_crowd_picture = ImageTexture.create_from_image(_crowd_image())
+		_lines.assign(range(CROWD - 1, -1, -1))
+		RenderingServer.frame_pre_draw.connect(func() -> void:
+			if _crowd_moved:
+				_crowd_moved = false
+				_crowd_picture.update(_crowd_image()))
+	return _crowd_picture
+
+
+static func _crowd_image() -> Image:
+	return Image.create_from_data(BONES.size() * 3, CROWD, false, Image.FORMAT_RGBAF, _crowd.to_byte_array())
+
+
+func _flesh_out(mesh: Mesh) -> void:
+	crowd()
+	_joints = mesh.get_meta("joints")
+	if _line < 0:
+		if _lines.is_empty():
+			push_warning("More customers than there is room for")
+		else:
+			_line = _lines.pop_back()
+	var body := Geo.put(self, mesh)
+	body.set_instance_shader_parameter("line", float(maxi(_line, 0)))
+	body.extra_cull_margin = 0.6  # arms in the air
+	_follow_joints()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		if _line >= 0:
+			_lines.append(_line)
+		if is_instance_valid(_frame):
+			_frame.free()
+
+
+## Bends the bones of a customer the way the joints are bent.
+func _follow_joints() -> void:
+	var size := _joints[0].y / 0.94
+	var lean := _hips.basis
+	var hips := Transform3D(Basis(Quaternion.IDENTITY.slerp(_hips.quaternion, 0.4)), _joints[0] + Vector3(0, (_hips.position.y - 0.94) * size, 0))  # the back bends, not just the hips
+	var chest := Transform3D(lean, hips * (_joints[1] - _joints[0]))
+	_send(0, hips)
+	_send(1, chest)
+	_send(2, chest * Transform3D(_head.basis, _joints[2] - _joints[1]))
+	for i in 2:
+		var arm := chest * Transform3D(_arms[i].basis, _joints[3 + i * 2] - _joints[1])
+		_send(3 + i * 2, arm)
+		_send(4 + i * 2, arm * Transform3D(_elbows[i].basis, _joints[4 + i * 2] - _joints[3 + i * 2]))
+		var k := 7 + i * 3
+		var leg := Transform3D(_legs[i].basis, _joints[k] + Vector3(0, (_legs[i].position.y - 0.92) * size, 0))
+		var shin := leg * Transform3D(_knees[i].basis, _joints[k + 1] - _joints[k])
+		_send(k, leg)
+		_send(k + 1, shin)
+		_send(k + 2, shin * Transform3D(Basis(Vector3.RIGHT, clampf(-_legs[i].rotation.x - _knees[i].rotation.x, -0.35, 0.65)), _joints[k + 2] - _joints[k + 1]))
+	_crowd_moved = true
+
+
+func _send(bone: int, t: Transform3D) -> void:
+	var i := (maxi(_line, 0) * BONES.size() + bone) * 12
+	var b := t.basis
+	var o := t.origin - b * _joints[bone]
+	_crowd[i] = b.x.x; _crowd[i + 1] = b.y.x; _crowd[i + 2] = b.z.x; _crowd[i + 3] = o.x
+	_crowd[i + 4] = b.x.y; _crowd[i + 5] = b.y.y; _crowd[i + 6] = b.z.y; _crowd[i + 7] = o.y
+	_crowd[i + 8] = b.x.z; _crowd[i + 9] = b.y.z; _crowd[i + 10] = b.z.z; _crowd[i + 11] = o.z
 
 
 static func _joint(parent: Node3D, pos: Vector3) -> Node3D:
@@ -96,23 +185,27 @@ static func _parts(look: Dictionary) -> Dictionary:
 	var key := str(look)
 	if _meshes.has(key):
 		return _meshes[key]
+	if look.has("body"):
+		_meshes[key] = {"body": _body(look)}
+		return _meshes[key]
 	var skin: Color = SKIN[look.skin]
 	var b: float = look.bulk
 	var belly := maxf(b - 1.0, 0.0)
 	var pants: String = "pants_" + look.pants
+	var who: String = "person_" + look.head
 	var g := Geo.new()
-	g.soft = true
+	g.asset = who; g.crease = 1.0; g.boxy = 0.45
 	g.loft("torso_" + look.torso, [[-0.1, 0.178 * b, 0.125 * b], [0.02, 0.17 * b + belly * 0.12, 0.12 * b + belly * 0.22, -belly * 0.12], [0.17, 0.165 * b + belly * 0.1, 0.12 * b + belly * 0.2, -belly * 0.12],
-		[0.33, 0.2 * b, 0.135 * b, -0.01], [0.44, 0.2 * b, 0.118 * b], [0.5, 0.14 * b, 0.09 * b], [0.545, 0.06, 0.06]], 10)
+		[0.33, 0.2 * b, 0.135 * b, -0.01], [0.44, 0.2 * b, 0.118 * b], [0.5, 0.14 * b, 0.09 * b], [0.545, 0.06, 0.06]], 8)
 	g.loft("skin", [[0.5, 0.062, 0.066], [0.62, 0.056, 0.062]], 8, Vector3.ZERO, skin.darkened(0.1))
 	var torso := g.build()
 	g = Geo.new()
-	g.soft = true
+	g.asset = who; g.crease = 1.0; g.boxy = 0.45
 	# Chin, jaw, cheeks, brow, crown.
-	g.loft("head_" + look.head, [[-0.005, 0.045, 0.05, -0.035], [0.03, 0.07, 0.085, -0.02], [0.1, 0.089, 0.108, -0.005], [0.17, 0.095, 0.112], [0.23, 0.09, 0.108, 0.004], [0.275, 0.062, 0.078, 0.008], [0.29, 0.01, 0.015, 0.008]], 10)
+	g.loft("head_" + look.head, [[-0.005, 0.045, 0.05, -0.035], [0.03, 0.07, 0.085, -0.02], [0.1, 0.089, 0.108, -0.005], [0.17, 0.095, 0.112], [0.23, 0.09, 0.108, 0.004], [0.275, 0.062, 0.078, 0.008], [0.285, 0.04, 0.05, 0.008]], 12)
 	g.loft("skin", [[-0.03, 0.004, 0.004, 0.004], [-0.022, 0.017, 0.015], [-0.006, 0.016, 0.018], [0.02, 0.009, 0.013, 0.006], [0.036, 0.006, 0.006, 0.01]], 5, Vector3(0, 0.118, -0.114), skin, Vector2(0.4, 0.4), Vector3(0.12, 0, 0))
 	for s: float in [-1.0, 1.0]:
-		g.ball("skin", Vector3(0.012, 0.031, 0.02), Vector3(s * 0.096, 0.135, 0.005), skin.darkened(0.06), 5)
+		g.box("skin", Vector3(0.018, 0.06, 0.036), Vector3(s * 0.1, 0.135, 0.005), skin.darkened(0.06), 4.0, Vector3(0, s * 0.35, 0), Vector2(1.0, 1.25))
 	match look.hat:
 		"paper":
 			g.box("stripes", Vector3(0.19, 0.1, 0.27), Vector3(0, 0.3, 0), Color(1.0, 0.95, 0.9), 4.0, Vector3.ZERO, Vector2(0.55, 1.05))
@@ -127,50 +220,76 @@ static func _parts(look: Dictionary) -> Dictionary:
 		"fedora", "top":
 			var tall := 0.1 if look.hat == "fedora" else 0.22
 			g.cylinder("cloth", 0.19, 0.014, Vector3(0, 0.235, 0), Color(0.22, 0.2, 0.2), 10)
-			g.cylinder("cloth", 0.108, tall, Vector3(0, 0.235 + tall / 2, 0), Color(0.24, 0.22, 0.22), 10, 0.098)
+			g.cylinder("cloth", 0.108, tall, Vector3(0, 0.235 + tall / 2, 0), Color(0.24, 0.22, 0.22), 8, 0.098)
 			g.cylinder("cloth", 0.111, 0.03, Vector3(0, 0.255, 0), Color(0.55, 0.12, 0.12), 10)
-		"sun":
-			g.cylinder("wood", 0.21, 0.012, Vector3(0, 0.225, 0), Color(1.25, 1.1, 0.75), 10)
-			g.cylinder("wood", 0.105, 0.09, Vector3(0, 0.27, 0), Color(1.25, 1.1, 0.75), 10, 0.08)
 	var head := g.build()
 	var sleeve: Color = look.sleeve
 	var fat := lerpf(1.0, b, 0.6)
 	g = Geo.new()
-	g.soft = true
-	g.loft("cloth", [[-0.3, 0.044 * fat, 0.046 * fat], [-0.14, 0.054 * fat, 0.058 * fat], [-0.02, 0.061 * fat, 0.066 * fat], [0.03, 0.045 * fat, 0.052 * fat], [0.052, 0.012, 0.02]], 7, Vector3.ZERO, sleeve)
+	g.asset = who; g.crease = 1.0; g.boxy = 0.45
+	g.loft("cloth", [[-0.3, 0.044 * fat, 0.046 * fat], [-0.14, 0.054 * fat, 0.058 * fat], [-0.02, 0.061 * fat, 0.066 * fat], [0.03, 0.045 * fat, 0.052 * fat], [0.052, 0.012, 0.02]], 8, Vector3.ZERO, sleeve)
 	var upper_arm := g.build()
 	g = Geo.new()
-	g.soft = true
-	g.loft("skin" if look.short else "cloth", [[-0.24, 0.03 * fat, 0.032 * fat], [-0.08, 0.046 * fat, 0.046 * fat], [0.02, 0.043 * fat, 0.045 * fat]], 7, Vector3.ZERO, skin if look.short else sleeve.darkened(0.08))
-	g.ball("skin", Vector3(0.022, 0.05, 0.04), Vector3(0, -0.275, 0), skin, 5)
+	g.asset = who; g.crease = 1.0; g.boxy = 0.45
+	g.loft("skin" if look.short else "cloth", [[-0.24, 0.03 * fat, 0.032 * fat], [-0.08, 0.046 * fat, 0.046 * fat], [0.02, 0.043 * fat, 0.045 * fat]], 8, Vector3.ZERO, skin if look.short else sleeve.darkened(0.08))
+	g.box("skin", Vector3(0.036, 0.09, 0.078), Vector3(0, -0.275, 0), skin, 4.0, Vector3.ZERO, Vector2(0.9, 0.75))
 	for i in 4:
-		g.capsule("skin", 0.0105, 0.075, Vector3(0, -0.335 + 0.006 * absf(i - 1.4), -0.028 + 0.019 * i), skin, Vector3(0.06 * (i - 1.5), 0, 0.12))
-	g.capsule("skin", 0.012, 0.06, Vector3(0, -0.285, -0.048), skin, Vector3(0.6, 0, 0))
+		g.box("skin", Vector3(0.02, 0.075, 0.0175), Vector3(0, -0.335 + 0.006 * absf(i - 1.4), -0.028 + 0.019 * i), skin.darkened(0.04 * (i % 2)), 4.0, Vector3(0.06 * (i - 1.5), 0, 0.12))
+	g.box("skin", Vector3(0.022, 0.06, 0.022), Vector3(0, -0.285, -0.048), skin, 4.0, Vector3(0.6, 0, 0))
 	var lower_arm := g.build()
 	g = Geo.new()
-	g.soft = true
-	g.loft(pants, [[-0.46, 0.058, 0.062], [-0.2, 0.074 * fat, 0.08 * fat], [0.02, 0.084 * fat, 0.094 * fat]], 7)
+	g.asset = who; g.crease = 1.0; g.boxy = 0.45
+	g.loft(pants, [[-0.46, 0.058, 0.062], [-0.2, 0.074 * fat, 0.08 * fat], [0.02, 0.084 * fat, 0.094 * fat]], 8)
 	var upper_leg := g.build()
 	g = Geo.new()
-	g.soft = true
-	g.loft(pants, [[-0.42, 0.05, 0.056], [-0.16, 0.06, 0.068, 0.01], [0.02, 0.058, 0.062]], 7)
-	g.loft("rubber", [[-0.475, 0.05, 0.13, -0.045], [-0.45, 0.054, 0.134, -0.045], [-0.425, 0.048, 0.115, -0.035], [-0.4, 0.045, 0.07, 0.0], [-0.36, 0.05, 0.056, 0.004]], 7, Vector3.ZERO, Color(1.35, 1.0, 0.85))
+	g.asset = who; g.crease = 1.0; g.boxy = 0.45
+	g.loft(pants, [[-0.42, 0.05, 0.056], [-0.16, 0.06, 0.068, 0.01], [0.02, 0.058, 0.062]], 8)
+	g.loft("rubber", [[-0.475, 0.05, 0.13, -0.045], [-0.45, 0.054, 0.134, -0.045], [-0.425, 0.048, 0.115, -0.035], [-0.4, 0.045, 0.07, 0.0], [-0.36, 0.05, 0.056, 0.004]], 8, Vector3.ZERO, Color(1.35, 1.0, 0.85))
 	g.box("grain", Vector3(0.1, 0.022, 0.26), Vector3(0, -0.473, -0.045), Color(0.12, 0.1, 0.1), 2.0)
 	var lower_leg := g.build()
 	var boot := [[-0.475, 0.05, 0.13, -0.045], [-0.45, 0.054, 0.134, -0.045], [-0.425, 0.048, 0.115, -0.035], [-0.4, 0.045, 0.07, 0.0], [-0.36, 0.05, 0.056, 0.004]]
 	g = Geo.new()
-	g.soft = true
-	g.loft("skin", [[-0.46, 0.05, 0.054], [-0.2, 0.066 * fat, 0.07 * fat], [0.02, 0.078 * fat, 0.088 * fat]], 7, Vector3.ZERO, skin)
-	g.loft("boxers", [[-0.25, 0.094 * fat, 0.1 * fat], [-0.12, 0.09 * fat, 0.1 * fat], [0.0, 0.095 * fat, 0.108 * fat], [0.06, 0.08 * fat, 0.09 * fat]], 7, Vector3.ZERO, Color.WHITE, Vector2(2, 1))
+	g.asset = who; g.crease = 1.0; g.boxy = 0.45
+	g.loft("skin", [[-0.46, 0.05, 0.054], [-0.2, 0.066 * fat, 0.07 * fat], [0.02, 0.078 * fat, 0.088 * fat]], 8, Vector3.ZERO, skin)
+	g.loft("boxers", [[-0.25, 0.094 * fat, 0.1 * fat], [-0.12, 0.09 * fat, 0.1 * fat], [0.0, 0.095 * fat, 0.108 * fat], [0.06, 0.08 * fat, 0.09 * fat]], 8, Vector3.ZERO, Color.WHITE, Vector2(2, 1))
 	var bare_upper := g.build()
 	g = Geo.new()
-	g.soft = true
-	g.loft("skin", [[-0.42, 0.036, 0.04], [-0.16, 0.052, 0.06, 0.01], [0.02, 0.05, 0.054]], 7, Vector3.ZERO, skin)
+	g.asset = who; g.crease = 1.0; g.boxy = 0.45
+	g.loft("skin", [[-0.42, 0.036, 0.04], [-0.16, 0.052, 0.06, 0.01], [0.02, 0.05, 0.054]], 8, Vector3.ZERO, skin)
 	g.loft(pants, [[-0.43, 0.075, 0.09], [-0.4, 0.098, 0.115], [-0.36, 0.08, 0.095], [-0.32, 0.1, 0.112], [-0.28, 0.076, 0.085], [-0.265, 0.05, 0.055]], 8, Vector3.ZERO, Color.WHITE, Vector2(1, 0.4))
 	g.loft("rubber", boot, 7, Vector3.ZERO, Color(1.35, 1.0, 0.85))
 	var bare_lower := g.build()
 	_meshes[key] = {"bare_upper": bare_upper, "bare_lower": bare_lower, "torso": torso, "head": head, "upper_arm": upper_arm, "lower_arm": lower_arm, "upper_leg": upper_leg, "lower_leg": lower_leg}
 	return _meshes[key]
+
+
+## Dresses the bare mesh from the file in the shared material, the same way Geo does.
+static func _body(look: Dictionary) -> ArrayMesh:
+	var bare: ArrayMesh = load("res://assets/people/%s.res" % look.head)
+	var arrays := bare.surface_get_arrays(0)
+	var wears := "person_%s.body_%s" % [look.head, look.head]
+	var colors := PackedColorArray()
+	colors.resize(arrays[Mesh.ARRAY_VERTEX].size())
+	colors.fill(ROT if look.risen else Color.WHITE)
+	arrays[Mesh.ARRAY_COLOR] = colors
+	if Art.packed:
+		var page := PackedVector2Array()
+		page.resize(colors.size())
+		page.fill(Vector2(Art.page(wears), 0))
+		arrays[Mesh.ARRAY_TEX_UV2] = page
+	# Godot must not bend these itself, so the bones travel as plain numbers.
+	var bones := PackedFloat32Array()
+	for bone: int in arrays[Mesh.ARRAY_BONES]:
+		bones.append(bone)
+	arrays[Mesh.ARRAY_CUSTOM0] = bones
+	arrays[Mesh.ARRAY_CUSTOM1] = PackedFloat32Array(Array(arrays[Mesh.ARRAY_WEIGHTS]))
+	arrays[Mesh.ARRAY_BONES] = null
+	arrays[Mesh.ARRAY_WEIGHTS] = null
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT | Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT)
+	mesh.surface_set_material(0, Art.everybody() if Art.packed else Art.body(wears))
+	mesh.set_meta("joints", bare.get_meta("joints"))
+	return mesh
 
 
 ## Far away people keep only their painted blob for a shadow.
@@ -184,7 +303,7 @@ func set_detail(near: bool) -> void:
 
 ## Trousers round the ankles, or back up.
 func drop_trousers(down: bool) -> void:
-	if down == _undone:
+	if down == _undone or _joints:
 		return
 	_undone = down
 	for i in 2:
@@ -205,7 +324,7 @@ func animate(delta: float) -> void:
 		return
 	var eye := get_viewport().get_camera_3d()
 	if eye:
-		set_detail(eye.global_position.distance_squared_to(global_position) < 324.0)
+		set_detail(eye.global_position.distance_squared_to(global_position) < (400.0 if _near else 324.0))  # or the shadow would flicker at the limit
 	_time += delta
 	_phase += delta * speed * 2.9
 	_swing = maxf(_swing - delta * 3.2, 0.0)
@@ -278,3 +397,5 @@ func animate(delta: float) -> void:
 		_arms[0].rotation = Vector3(0.5, 0, -1.2 * fall)
 		_arms[1].rotation = Vector3(-0.2, 0, 1.4 * fall)
 		_legs[0].rotation.x = 0.25 * fall
+	if _joints:
+		_follow_joints()

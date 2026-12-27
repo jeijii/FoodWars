@@ -45,18 +45,19 @@ func _arm(look: Dictionary) -> Node3D:
 	var arm := Node3D.new()
 	add_child(arm)
 	var g := Geo.new()
-	g.soft = true
+	g.asset = "person_" + look.head
+	g.crease = 1.0; g.boxy = 0.45
 	var skin: Color = Person.SKIN[look.skin]
 	var sleeve: Color = look.sleeve
 	var fat := lerpf(1.0, look.bulk, 0.5)
 	# Forearm runs back towards the elbow; fist at the origin with fingers wrapped round.
 	g.loft("skin" if look.short else "cloth", [[0.04, 0.032 * fat, 0.03 * fat], [0.2, 0.046 * fat, 0.044 * fat], [0.95, 0.066 * fat, 0.064 * fat]], 8, Vector3.ZERO, skin if look.short else sleeve, Vector2.ONE, Vector3(PI / 2, 0, 0))
-	g.ball("skin", Vector3(0.043, 0.032, 0.056), Vector3(0, -0.004, 0.004), skin, 8)
+	g.box("skin", Vector3(0.082, 0.055, 0.1), Vector3(0, -0.002, 0.004), skin, 4.0, Vector3.ZERO, Vector2(0.82, 0.9))
 	for i in 4:  # each finger curls over whatever is held: knuckle, then tip
 		var z := -0.038 + 0.023 * i
-		g.capsule("skin", 0.0135, 0.05, Vector3(-0.018, 0.024, z), skin, Vector3(0, 0, PI / 2 - 0.25))
-		g.capsule("skin", 0.0125, 0.046, Vector3(-0.045, 0.006, z), skin.darkened(0.03), Vector3(0, 0, 0.12))
-	g.capsule("skin", 0.0145, 0.075, Vector3(-0.034, 0.036, -0.03), skin.lightened(0.03), Vector3(PI / 2 - 0.1, -0.5, 0))
+		g.box("skin", Vector3(0.024, 0.05, 0.021), Vector3(-0.018, 0.024, z), skin, 4.0, Vector3(0, 0, PI / 2 - 0.25))
+		g.box("skin", Vector3(0.022, 0.046, 0.0205), Vector3(-0.045, 0.006, z), skin.darkened(0.05), 4.0, Vector3(0, 0, 0.12))
+	g.box("skin", Vector3(0.026, 0.075, 0.026), Vector3(-0.034, 0.036, -0.03), skin.lightened(0.03), 4.0, Vector3(PI / 2 - 0.1, -0.5, 0))
 	g.attach(arm)
 	return arm
 
@@ -104,7 +105,7 @@ func refresh(delta: float, p: Player, bob: float, amount: float) -> void:
 	elif not p.hold_kind.is_empty():
 		var t := Time.get_ticks_msec() * 0.014
 		right = Vector3(0.16 + sin(t) * 0.05, -0.3 + cos(t) * 0.03, -0.55); left = Vector3(-0.16 - cos(t) * 0.05, -0.3 + sin(t) * 0.03, -0.55)
-	var sausage := _who == Rules.FRANK and (_ability > 0.0)
+	var sausage := _who == Rules.FRANK and p.ult_time > 0.0
 	var whip := _who == Rules.LEE and _ability > 0.0
 	for i in LINKS:
 		_links[i].visible = sausage or whip
@@ -123,7 +124,7 @@ func refresh(delta: float, p: Player, bob: float, amount: float) -> void:
 		else:
 			right += Vector3(-0.34 * k, 0.12 * k, -0.24 * k)
 			right_turn += Vector3(-0.5 * k, 0.9 * k, 0.4 * k)
-	if sausage:
+	if sausage and _ability > 0.0:
 		var u := 1.0 - _ability
 		right = Vector3(lerpf(0.55, -0.45, smoothstep(0.1, 0.75, u)), -0.16, -0.55)
 		right_turn = Vector3(0.1, lerpf(-1.1, 1.2, smoothstep(0.1, 0.75, u)), 0)

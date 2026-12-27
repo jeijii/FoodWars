@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "food-wars-models": {
+      "command": "python3",
+      "args": ["tools/model_maker/server.py"]
+    }
+  }
+}

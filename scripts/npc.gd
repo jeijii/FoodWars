@@ -30,6 +30,11 @@ var fuse := -1.0
 var net_position := Vector3.ZERO
 var net_yaw := 0.0
 
+var _pace := 0.0
+var _unseen := 0.0  # how long nobody has looked: people behind the camera do not move their arms and legs
+var _glide := Glide.new()
+var _seen: Node3D  # everything there is to see, drawn between two steps
+
 var _path := PackedVector3Array()
 var _step := 0
 var _goal := Vector3.INF
@@ -45,22 +50,24 @@ var _last := Vector3.ZERO
 
 func setup(i: int) -> void:
 	index = i
+	_seen = Node3D.new()
+	add_child(_seen)
 	_person = Person.new()
-	add_child(_person)
+	_seen.add_child(_person)
 	for k in 3:
 		var s := Sprite3D.new()
 		s.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		s.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		s.pixel_size = 0.00425
 		s.position.y = 2.2
-		add_child(s)
+		_seen.add_child(s)
 		_icons.append(s)
 	var g := Geo.new()
 	g.box("grain", Vector3(0.7, 0.06, 0.02), Vector3.ZERO)
-	_bar = g.attach(self, Vector3(0, 2.0, 0))
+	_bar = g.attach(_seen, Vector3(0, 2.0, 0))
 	_bar.set_surface_override_material(0, Art.unique("grain", 0.0, 0.8))
-	_bomb = Geo.put(self, Props.mesh("bomb"), Vector3(0, 1.15, -0.42))
-	_heap = Geo.put(self, Props.mesh("heap"))
+	_bomb = Geo.put(_seen, Props.mesh("bomb"), Vector3(0, 1.15, -0.42))
+	_heap = Geo.put(_seen, Props.mesh("heap"))
 	visible = false
 
 
@@ -129,7 +136,7 @@ func pack_into(out: PackedFloat32Array) -> void:
 	if state == OFF:
 		return
 	# Small whole numbers are folded together to keep each update inside one network packet.
-	out.append_array(PackedFloat32Array([index + kind * 64 + state * 256, look + order * 16 + emote * 64 + int(fuse >= 0.0) * 1024 + int(state == DEAD and poison) * 2048, position.x, position.z, rotation.y, patience if state == QUEUE else (timer if state == SICK else 0.0)]))
+	out.append_array(PackedFloat32Array([index + kind * 64 + state * 256, look + order * 64 + emote * 256 + int(fuse >= 0.0) * 4096 + int(state == DEAD and poison) * 8192, position.x, position.z, rotation.y, patience if state == QUEUE else (timer if state == SICK else 0.0)]))
 
 
 func unpack(d: PackedFloat32Array, k: int) -> void:
@@ -140,35 +147,40 @@ func unpack(d: PackedFloat32Array, k: int) -> void:
 		_last = position
 	kind = (a / 64) % 4
 	state = a / 256
-	look = b % 16
-	order = (b / 16) % 4
-	emote = (b / 64) % 16
-	fuse = 1.0 if (b / 1024) % 2 == 1 else -1.0
+	look = b % 64
+	order = (b / 64) % 4
+	emote = (b / 256) % 16
+	fuse = 1.0 if (b / 4096) % 2 == 1 else -1.0
 	net_position = Vector3(d[k + 2], 0, d[k + 3])
+	_pace = position.distance_to(net_position) * Player.CATCH_UP
 	net_yaw = d[k + 4]
 	patience = d[k + 5]
 	timer = d[k + 5]
-	poison = a / 256 == DEAD and b >= 2048
+	poison = a / 256 == DEAD and b >= 8192
 
 
 func follow(delta: float) -> void:
-	position = position.lerp(net_position, 1.0 - exp(-delta * 14.0))
+	if position.distance_squared_to(net_position) > 64.0:
+		position = net_position
+	position = position.move_toward(net_position, _pace * delta)
 	rotation.y = lerp_angle(rotation.y, net_yaw, 1.0 - exp(-delta * 14.0))
 
 
-func refresh(delta: float, server: Stall) -> void:
+func refresh(delta: float, server: Stall, host_side := true) -> void:
 	visible = state != OFF
 	if not visible:
 		return
 	var wanted := "%d/%d" % [kind, look]
 	if wanted != _built:
 		_built = wanted
-		_person.build([Person.customer(look), Person.INSPECTOR, Person.BOMBER, Person.ZOMBIE][kind])
+		_person.build([Person.customer(look), Person.INSPECTOR, Person.BOMBER, Person.customer(look, true)][kind])
 		if kind == INSPECTOR:
 			Geo.put(_person.hand, Props.mesh("clipboard"))
-	var moved := Vector2(position.x - _last.x, position.z - _last.z).length()
-	_last = position
-	_person.speed = lerpf(_person.speed, moved / maxf(delta, 0.001), 0.25)
+	var here := _glide.between(position, rotation.y) if host_side else transform
+	_seen.transform = transform.affine_inverse() * here
+	var moved := Vector2(here.origin.x - _last.x, here.origin.z - _last.z).length()
+	_last = here.origin
+	_person.speed = lerpf(_person.speed, minf(moved / maxf(delta, 0.001), 9.0), 1.0 - exp(-delta * 12.0))
 	_person.pose = Person.WALK
 	match state:
 		DEAD: _person.pose = Person.DEAD
@@ -178,7 +190,11 @@ func refresh(delta: float, server: Stall) -> void:
 		EAT: _person.pose = Person.CARRY
 	if kind == ZOMBIE and state != DEAD:
 		_person.pose = Person.ZOMBIE_WALK
-	_person.animate(delta)
+	_unseen += delta
+	var eye := get_viewport().get_camera_3d()
+	if eye == null or not eye.is_position_behind(here.origin + Vector3.UP) or eye.global_position.distance_squared_to(here.origin) < 64.0:
+		_person.animate(_unseen)
+		_unseen = 0.0
 	# Swell up before bursting. What is left afterwards is a heap, not a body.
 	var swell := clampf(1.0 - timer / SICK_SWELL, 0.0, 1.0) if state == SICK else 0.0
 	var wobble := swell * 0.09 * sin(Time.get_ticks_msec() * 0.05)
@@ -210,6 +226,3 @@ func refresh(delta: float, server: Stall) -> void:
 	_bomb.visible = fuse >= 0.0
 	_bomb.scale = Vector3.ONE * (1.0 + 0.12 * sin(Time.get_ticks_msec() * 0.03))
 
-
-func flinch() -> void:
-	_person.swing()

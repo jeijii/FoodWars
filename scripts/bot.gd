@@ -40,12 +40,21 @@ func tick(delta: float) -> void:
 	_errand -= delta
 	_until -= delta
 	_parked += delta
+	if me.driving:  # they only want what is in the back
+		game.act(slot, "exit")
+		return
 	_quiet = 0.0 if not game.queue(slot).is_empty() else _quiet + delta
 	if me.state != Player.OK:
 		_job = ""
 		if me.state == Player.TIED and randf() < delta * (3.0 + 5.0 * level.speed):
 			game.act(slot, "struggle")
 		return
+	if me.ult >= 100.0 and randf() < delta * level.aggression * 2.0:
+		var close := 0
+		for p: Player in game.players:
+			close += int(p.active and p.slot != slot and p.state != Player.DEAD and p.position.distance_to(me.position) < 7.0)
+		if close > 0 or (me.who == Rules.FIZZ and not game.queue(slot).is_empty()):
+			game.act(slot, "ult")
 	if not stall.poisoned:
 		_noticed = false
 	if _job.is_empty() or _until <= 0.0:
@@ -72,6 +81,8 @@ func _start(job: String, seconds: float, index := -1, spot := Vector3.INF) -> vo
 
 func _choose(me: Player, stall: Stall) -> void:
 	var cooking := stall.cook.any(func(c: Array) -> bool: return c[0] >= 0.0)
+	if me.carry == 0 and me.find(Player.CRATE):
+		me.held = me.find(Player.CRATE)
 	if stall.carried:
 		_start("park", 25.0, -1, _spot if _job == "park" and _spot != Vector3.INF else _pitch(stall))
 		return
@@ -92,11 +103,28 @@ func _choose(me: Player, stall: Stall) -> void:
 	if stall.total() == 0 and stall.tray.is_empty() and not cooking:
 		_source(me)
 		return
+	if not Rules.is_open(game.hour_now()) and not cooking:  # nobody to sell to: fetch food, or make trouble
+		if stall.total() + Rules.CRATE_SERVINGS <= stall.capacity():
+			_source(me)
+		elif randf() < level.aggression + 0.2:
+			_start_mischief(me)
+		else:
+			_start("cook", 4.0)
+		return
+	var rate: float = game.going_rate(Town.district(stall.position))
+	if _parked > 25.0 and stall.usable() and not cooking and rate < 0.8 and randf() < 0.35:
+		var better := _pitch(stall)
+		if game.going_rate(Town.district(better)) > rate + 0.2:
+			_start("park", 45.0, -1, better)
+			return
 	if stall.usable() and (not game.queue(slot).is_empty() or cooking):
 		_start("cook", 2.5)
 		return
 	if stall.total() <= 4:
 		_source(me)
+		return
+	if stall.total() + Rules.CRATE_SERVINGS <= stall.capacity() and _truck_worth(me) > 0.0 and randf() < level.aggression * 0.3:
+		_start("truck", 30.0)
 		return
 	if _errand <= 0.0:
 		_errand = randf_range(10, 26) / (0.6 + level.aggression)
@@ -107,7 +135,7 @@ func _choose(me: Player, stall: Stall) -> void:
 		if loot >= 0:
 			_start("loot", 14.0, loot)
 			return
-	if _quiet > 14.0 and _parked > 30.0 and not game.near_hotspot(stall.position):
+	if _quiet > 16.0 and _parked > 30.0:
 		_start("park", 45.0, -1, _pitch(stall))
 		return
 	_start("cook", 1.5)
@@ -119,7 +147,7 @@ func _source(me: Player) -> void:
 	for i: int in game.pickups.size():
 		var p: Dictionary = game.pickups[i]
 		if p.kind == "crate":
-			var score: float = p.arg * 14.0 - me.position.distance_to(p.at) + randf() * 6.0
+			var score: float = [0.0, 14.0, 42.0, 14.0][p.arg] - me.position.distance_to(p.at) + randf() * 6.0
 			if score > best_score:
 				best_score = score
 				best = i
@@ -129,7 +157,9 @@ func _source(me: Player) -> void:
 		if game.bin_cooldowns[i] <= 0.0 and score > best_score:
 			best_score = score
 			bin = i
-	if bin >= 0:
+	if _truck_worth(me) + randf() * 6.0 > best_score:
+		_start("truck", 30.0)
+	elif bin >= 0:
 		_start("grab", 25.0, bin)
 	elif best >= 0:
 		_start("loot", 20.0, best)
@@ -137,11 +167,18 @@ func _source(me: Player) -> void:
 		_start("cook", 1.0)
 
 
+## Worth a long walk, if there is something in it and nobody is at the wheel.
+func _truck_worth(me: Player) -> float:
+	if not game.truck.on or game.truck.driver >= 0 or game.truck.crates == 0:
+		return -INF
+	return 22.0 + 20.0 * float(level.aggression) - me.position.distance_to(game.truck.at)
+
+
 func _nearest_pickup(me: Player, reach: float) -> int:
 	var best := -1
 	for i: int in game.pickups.size():
 		var p: Dictionary = game.pickups[i]
-		if p.kind == "mine" or p.kind == "crate" or (p.kind == "weapon" and me.weapon > 0):
+		if p.kind == "mine" or p.kind == "crate" or (p.kind == "weapon" and not me.has_room()):
 			continue
 		var d: float = p.at.distance_to(me.position)
 		if d < reach:
@@ -170,14 +207,15 @@ func _start_mischief(me: Player) -> void:
 		_start("fight", 15.0, best)
 
 
-## Somewhere by a busy spot that no rival has taken.
+## Somewhere hungry, not too far, that no rival has taken.
 func _pitch(stall: Stall) -> Vector3:
 	var best := stall.position
 	var best_score := -INF
-	for k in 14:
-		var h: Vector3 = game.hotspots[randi() % game.hotspots.size()]
-		var at: Vector3 = game.town.nearest_free(h + Vector3(randf_range(-7, 7), 0, randf_range(-7, 7)))
-		var score := -at.distance_to(stall.position) * 0.25 - at.distance_to(h) * 0.6
+	for k in Town.HOTSPOTS.size() * 2:
+		var place := k % Town.HOTSPOTS.size()
+		var h: Vector3 = Town.HOTSPOTS[place].at
+		var at: Vector3 = game.town.nearest_free(h + Vector3(randf_range(-5, 5), 0, randf_range(-5, 5)))
+		var score := 30.0 * float(game.going_rate(place)) - at.distance_to(stall.position) * 0.3 - at.distance_to(h) * 0.6
 		if not game.cart_fits(at):
 			score -= 100.0
 		for i in Rules.MAX_PLAYERS:
@@ -324,6 +362,17 @@ func _do_grab(me: Player, _stall: Stall, delta: float) -> void:
 			game.act(slot, "hold", _index, 0.0, "bin")
 
 
+func _do_truck(me: Player, _stall: Stall, delta: float) -> void:
+	if me.carry > 0 or _truck_worth(me) == -INF:
+		_job = ""
+	elif game.truck_gap(me.position) < 1.5:
+		_look(me, game.truck.at - me.position, delta)
+		if me.hold_kind.is_empty():
+			game.act(slot, "hold", 0, 0.0, "jack" if game.truck.driver == game.DELIVERY else "unload")
+	else:
+		_go(me, game.truck.at, delta)
+
+
 func _do_loot(me: Player, _stall: Stall, delta: float) -> void:
 	if _index >= game.pickups.size() or me.carry > 0:
 		_job = ""
@@ -375,6 +424,8 @@ func _do_fight(me: Player, _stall: Stall, delta: float) -> void:
 	if not foe.active or foe.state == Player.DEAD:
 		_job = ""
 		return
+	if me.weapon == 0 and me.carry == 0 and me.ult_time <= 0.0:
+		me.held = me.find(Player.WEAPON)
 	var to := foe.position - me.position
 	var d := to.length()
 	var reach := 1.7

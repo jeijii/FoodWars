@@ -20,6 +20,7 @@ func _ready() -> void:
 	await _wait(0.6)
 	await _shot("menu")
 	game.start_solo(who, 3, 1)
+	game._chaos_timer = 9999.0  # no tornado in the middle of this
 	me = game.players[0]
 	cart = game.stalls[0]
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -123,7 +124,7 @@ func _ready() -> void:
 	await _wait(0.1)
 	await _shot("help")
 	game.hud.show_help = false
-	game.clock = Rules.DAY_SECONDS * 12.5 / 24.0
+	game.clock = Rules.clock_at(21.5)
 	cart.poisoned = true
 	cart.supply[1] = 5
 	me.place(cart.station())
