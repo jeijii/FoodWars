@@ -30,7 +30,7 @@ The objective is to run a food stall, and the first to reach a certain dollar am
 
 * Minigame: serve simple soft drinks, or mixed drinks. start of by collecting used drinks for scraps to make drinks. have to pour drinks into a cup from a cauldron of collected drinks
 * Ability: Spray - Shake a canned soft drink and spray on enemy. the longer you shake the further they fly away.
-* Ways to get sabotaged: you can piss in his drinks to poison customers, causing them to vomit -> die and lose money. There will be a visual cue so the player wont know, no big alerts. Player as to remove its current supply and source for new supply to fix this
+* Ways to get sabotaged: you can piss in his drinks to poison customers, causing them to vomit -> die and lose money. No cue at all: the only sign is customers exploding. Player has to remove its current supply and source for new supply to fix this
 * Uses a push cart
 * Special passive: wont over or undercook food cuz theres no food to do that, earns less money in return
 
@@ -40,7 +40,7 @@ The objective is to run a food stall, and the first to reach a certain dollar am
 
 * Minigame: serve simple noodles, dip noodle in boiling water, when done pour to bowl and add simple ingredients. Ingredients are initially scraps from the wastebin
 * Ability: noodle as a rope to slap people around, mini knockback and cancels current animation.  if behind someone, can use noodles to tie player, bounding them. they have to spam space to unbind themselves
-* Ways to get sabotaged: piss in the water used for boiling noodles. visual cue to player wont know, players has to replace boiling water and source for new supply
+* Ways to get sabotaged: piss in the water used for boiling noodles. no cue, the only sign is customers exploding. players have to replace boiling water and source for new supply
 * uses a push cart
 * Special Passive: can collect bodies to make food for a special boost in sales
 
@@ -84,7 +84,7 @@ The objective is to run a food stall, and the first to reach a certain dollar am
 
 \## Styling:
 
-psx ps1 style low poly, reminiscent of like goldsrc/counter strike de\_rats style of look.  
+mid-2000s shooter look, like Postal 2: full resolution, smooth detailed textures, sunny and grubby. (was PS1 / GoldSrc, dropped)  
 
 
 
@@ -100,25 +100,28 @@ psx ps1 style low poly, reminiscent of like goldsrc/counter strike de\_rats styl
 ## Decisions (2026-12-27)
 
 * Match: 2–4 players, about 15 minutes, first to $1000 wins
-* Economy: 3 ingredient quality tiers, 10 servings per restock
+* Economy: 3 ingredient quality tiers, 10 servings per restock. Everyone starts with an empty cart and has to dig for scraps first
 * Core loop: 5–10 second cooking minigame, players can be attacked while cooking
 * Combat: 100 HP, weak melee, dying drops carried ingredients
 * Cart: owner pushes it, no serving while moving, others can only knock it around
 * Powerups: faster cooking, bigger storage, better price
-* Sabotage: 3 second action at the cart, owner fixes it by dumping supply. Cue is subtle, seen only if you look
+* Sabotage: done in person, animated for everyone to see. Pee (E, 3 s) or poo (F, 4.2 s, double fine per victim). Owner fixes it by dumping supply
+* Ruined food looks completely normal. No tint, smell, flies, stains or message: the only indicator is customers exploding. Bots only suspect after one does
+* Stock is visible on the cart: sausages and dough run out of the tub, broth and drink levels sink in the pots (sight glass on the side), same level on the HUD pot
 * Multiplayer: Steam lobbies through GodotSteam, test app 480 with our own lobby key, join by 5-letter code
 * Plane passive moved from 9:11 to 12:00
-* Look: old GoldSrc / Counter-Strike era, PS1 low poly, normal-sized people (not tiny, unlike de_rats)
+* Look: Postal 2 era, normal-sized people
 
 * Map: one small town, 96 m across, with a plaza, park, petrol station, bazaar, warehouse yard and alleys
 * Orders: every cart has two toppings, customers want none, either or both. Wrong order pays 65%
 * Drink Guy: sells for about half as much; pouring over the rim spills the serving
-* Poisoned customers vomit and poop, swell up and explode. The mess stays all match. Owner is fined $20
+* Poisoned customers vomit and poop, swell up and explode. The mess stays all match. Owner is fined $20, or $40 if it was poo
 * Killing a customer costs $15. Everyone nearby runs away
 * Noodle Guy bodies: 8 servings that sell for 2.2x scraps
 * Hot Dog plane: at 12:00 and 00:00 it crashes on the richest rival's cart
 * Inspector: shuts any cart with non-premium stock for 18 s. $40 bribe sends him to the leader
 * Bomber: only the person who served him is told whose side he is on
+* Lobby before every game, solo too: four seats, character cards with an ability sheet, ready-up, bot settings. One player per character. Late joiners pick first, then replace a bot
 * Day lasts 4 minutes; about half as many customers at night
 * Models, textures and sounds are generated by code in this repo
 

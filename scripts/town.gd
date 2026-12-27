@@ -153,7 +153,7 @@ func _sky() -> void:
 	sun = DirectionalLight3D.new()
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-	sun.directional_shadow_max_distance = 38.0
+	sun.directional_shadow_max_distance = 46.0
 	sun.shadow_bias = 0.06
 	sun.shadow_normal_bias = 1.2
 	add_child(sun)
@@ -167,7 +167,7 @@ func _sky() -> void:
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	env.fog_enabled = true
-	env.fog_density = 0.007
+	env.fog_density = 0.0045
 	env.fog_sky_affect = 0.0
 	var world := WorldEnvironment.new()
 	world.environment = env
@@ -185,11 +185,11 @@ func set_hour(hour: float) -> void:
 	var arc := (hour - 6.0) / 12.5 * PI if night < 0.99 else 1.1
 	sun.rotation = Vector3(-clampf(sin(arc), 0.28, 0.92) * 1.15, lerpf(1.5, -1.0, clampf((hour - 6.0) / 12.5, 0.0, 1.0)) if night < 0.99 else 0.6, 0)
 	sun.light_color = Color(1.0, 0.93, 0.78).lerp(Color(1.0, 0.6, 0.32), minf(golden, 1.0)).lerp(Color(0.5, 0.62, 1.0), night)
-	sun.light_energy = lerpf(1.12, 0.3, night)
-	env.ambient_light_color = Color(0.62, 0.66, 0.78).lerp(Color(0.68, 0.52, 0.5), minf(golden, 1.0) * 0.6).lerp(Color(0.34, 0.38, 0.58), night)
-	env.ambient_light_energy = lerpf(0.62, 0.55, night)
-	var horizon := Color(0.83, 0.79, 0.68).lerp(Color(0.96, 0.6, 0.34), minf(golden, 1.0)).lerp(Color(0.1, 0.12, 0.22), night)
-	var top := Color(0.22, 0.44, 0.72).lerp(Color(0.32, 0.32, 0.55), minf(golden, 1.0)).lerp(Color(0.02, 0.03, 0.09), night)
+	sun.light_energy = lerpf(1.18, 0.3, night)
+	env.ambient_light_color = Color(0.64, 0.69, 0.8).lerp(Color(0.68, 0.52, 0.5), minf(golden, 1.0) * 0.6).lerp(Color(0.34, 0.38, 0.58), night)
+	env.ambient_light_energy = lerpf(0.76, 0.6, night)
+	var horizon := Color(0.8, 0.82, 0.8).lerp(Color(0.96, 0.6, 0.34), minf(golden, 1.0)).lerp(Color(0.1, 0.12, 0.22), night)
+	var top := Color(0.2, 0.42, 0.76).lerp(Color(0.32, 0.32, 0.55), minf(golden, 1.0)).lerp(Color(0.02, 0.03, 0.09), night)
 	sky.set_shader_parameter("top", Vector3(top.r, top.g, top.b))
 	sky.set_shader_parameter("horizon", Vector3(horizon.r, horizon.g, horizon.b))
 	env.fog_light_color = horizon
@@ -235,14 +235,14 @@ func _ground() -> void:
 	for i in 3:
 		for j in 3:
 			_floor("sidewalk", starts[i] - 1.5, starts[j] - 1.5, ends[i] + 1.5, ends[j] + 1.5, 0.03, 0.5)
-	_floor("cobble", -11, -11, 11, 11, 0.045, 0.3)
+	_floor("cobble", -11, -11, 11, 11, 0.045, 0.55)
 	_floor("paving", -11, -32, 11, -19, 0.045, 0.35)
-	_floor("cobble", -11, 19, 11, 40, 0.045, 0.3, Color(1.0, 0.92, 0.84))
+	_floor("cobble", -11, 19, 11, 40, 0.045, 0.55, Color(1.0, 0.92, 0.84))
 	_floor("grass", -40, -11, -19, 11, 0.045, 0.3)
 	_floor("dirt", 19, 19, 40, 40, 0.045, 0.25)
 	_floor("dirt", -40, -40, -19, -19, 0.045, 0.3)
-	_floor("cobble", 19, -40, 40, -19, 0.045, 0.3)
-	_floor("cobble", -40, 19, -19, 40, 0.045, 0.3)
+	_floor("cobble", 19, -40, 40, -19, 0.045, 0.55)
+	_floor("cobble", -40, 19, -19, 40, 0.045, 0.55)
 	# Pavement along the ring road, and faded centre lines.
 	for s: float in [-1.0, 1.0]:
 		_floor("sidewalk", -HALF, minf(s * 46.2, s * HALF), HALF, maxf(s * 46.2, s * HALF), 0.03, 0.5)
@@ -662,6 +662,6 @@ func _dumpster(at: Vector3) -> void:
 	for s: float in [-1.0, 1.0]:
 		g.box("sign_scraps", Vector3(1.0, 0.28, 0.02), Vector3(0, 0.66, s * 0.525), Color.WHITE, 0.0)
 	for i in 4:
-		g.ball("rubber", Vector3(0.3, 0.25, 0.28), Vector3([-1.1, 1.15, -0.5, 0.55][i], [0.22, 0.24, 1.3, 1.28][i], [0.2, -0.1, 0.1, -0.05][i]), Color(1.2, 1.2, 1.35), 7)
+		g.ball("rubber", Vector3(0.3, 0.25, 0.28), Vector3([-1.1, 1.15, -0.5, 0.55][i], [0.22, 0.24, 1.3, 1.28][i], [0.2, -0.1, 0.1, -0.05][i]), Color(0.75, 0.75, 0.82), 7)
 	g.attach(self, at)
 	_collider(Vector3(1.7, 1.3, 1.05), at + Vector3(0, 0.65, 0))

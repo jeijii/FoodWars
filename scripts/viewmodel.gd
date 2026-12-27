@@ -45,15 +45,18 @@ func _arm(look: Dictionary) -> Node3D:
 	var arm := Node3D.new()
 	add_child(arm)
 	var g := Geo.new()
+	g.soft = true
 	var skin: Color = Person.SKIN[look.skin]
 	var sleeve: Color = look.sleeve
 	var fat := lerpf(1.0, look.bulk, 0.5)
 	# Forearm runs back towards the elbow; fist at the origin with fingers wrapped round.
 	g.loft("skin" if look.short else "cloth", [[0.04, 0.032 * fat, 0.03 * fat], [0.2, 0.046 * fat, 0.044 * fat], [0.95, 0.066 * fat, 0.064 * fat]], 8, Vector3.ZERO, skin if look.short else sleeve, Vector2.ONE, Vector3(PI / 2, 0, 0))
-	g.box("skin", Vector3(0.082, 0.05, 0.1), Vector3(0, -0.005, 0.0), skin, 6.0, Vector3(0.1, 0, 0), Vector2(0.9, 0.85))
-	for i in 4:
-		g.box("skin", Vector3(0.03, 0.021, 0.062), Vector3(-0.03, 0.012 + 0.002 * i, -0.04 + 0.023 * i), skin.darkened(0.04 * (i % 2)), 6.0, Vector3(0, PI / 2 + 0.1, 0.5))
-	g.box("skin", Vector3(0.024, 0.024, 0.075), Vector3(-0.038, 0.034, -0.025), skin.lightened(0.04), 6.0, Vector3(0.15, -0.5, 0))
+	g.ball("skin", Vector3(0.043, 0.032, 0.056), Vector3(0, -0.004, 0.004), skin, 8)
+	for i in 4:  # each finger curls over whatever is held: knuckle, then tip
+		var z := -0.038 + 0.023 * i
+		g.capsule("skin", 0.0135, 0.05, Vector3(-0.018, 0.024, z), skin, Vector3(0, 0, PI / 2 - 0.25))
+		g.capsule("skin", 0.0125, 0.046, Vector3(-0.045, 0.006, z), skin.darkened(0.03), Vector3(0, 0, 0.12))
+	g.capsule("skin", 0.0145, 0.075, Vector3(-0.034, 0.036, -0.03), skin.lightened(0.03), Vector3(PI / 2 - 0.1, -0.5, 0))
 	g.attach(arm)
 	return arm
 

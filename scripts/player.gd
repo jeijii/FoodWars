@@ -66,6 +66,9 @@ var _previous := Vector3.ZERO
 var _steps := 0.0
 var _bob := 0.0
 var _ropes: MeshInstance3D
+var _relief: Relief
+var _drama := 0.0  # 0 = through the eyes, 1 = watching from outside
+var _drama_from := Transform3D.IDENTITY
 
 
 func setup(index: int) -> void:
@@ -101,6 +104,8 @@ func setup(index: int) -> void:
 	add_child(camera)
 	view = Viewmodel.new()
 	camera.add_child(view)
+	_relief = Relief.new()
+	add_child(_relief)
 	set_active(false)
 
 
@@ -149,6 +154,11 @@ func aim() -> Vector3:
 
 func eye() -> Vector3:
 	return position + Vector3(0, EYE, 0)
+
+
+## Busy ruining somebody's food: 1 or 2, like the filth it leaves.
+func relieving() -> int:
+	return 0 if state != OK else (1 if hold_kind == "pee" else (2 if hold_kind == "poo" else 0))
 
 
 func can_act() -> bool:
@@ -232,14 +242,16 @@ func refresh(delta: float, sfx: Sfx) -> void:
 		_steps = 0.0
 		if position.y < 0.2:
 			sfx.play("step", position, -10.0, 0.2)
-	_person.visible = not is_local
+	var business := relieving()
+	var cart: Stall = get_parent().stalls[hold_index] if business else null
+	_person.visible = not is_local or business > 0
 	_tag.visible = not is_local and state != DEAD
 	_tag.text = nick
 	_crate.visible = carry > 0 and not is_local
 	if carry > 0:
 		_crate.mesh = Props.mesh("crate:%d" % carry)
 	_ropes.visible = state == TIED and not is_local
-	if not is_local:
+	if not is_local or business:
 		_person.speed = lerpf(_person.speed, speed, 0.25)
 		_person.look_pitch = pitch
 		_person.pose = Person.WALK
@@ -249,11 +261,21 @@ func refresh(delta: float, sfx: Sfx) -> void:
 		elif pushing: _person.pose = Person.PUSH
 		elif carry > 0: _person.pose = Person.CARRY
 		elif not hold_kind.is_empty() or cooking: _person.pose = Person.COOK
+		if business:
+			_person.pose = Person.PEE if business == 1 else Person.POO
+			_person.speed = 0.0
+			_person.look_pitch = -0.5 if business == 1 else 0.15
 		_person.animate(delta)
 		if _held:
-			_held.visible = carry == 0 and not pushing
+			_held.visible = carry == 0 and not pushing and business == 0
 			_held.mesh = Props.weapon(weapon) if weapon > 0 else Props.hand_tool(who)
 			_held.rotation.x = -PI / 2 + 0.3
+	_person.drop_trousers(business == 2)
+	if business:
+		_relief.perform(delta, business, hold_time / hold_need, position, _person, cart, sfx)
+	elif _relief.stop():
+		_person.transform = Transform3D.IDENTITY
+	if not is_local:
 		return
 	# First person camera: smooth between physics steps, bob, shake, and flop over when dead.
 	shake = maxf(shake - delta * 2.5, 0.0)
@@ -266,6 +288,23 @@ func refresh(delta: float, sfx: Sfx) -> void:
 		cos(_bob) * 0.006 * amount + (1.2 if state == DEAD else 0.0) + (sin(Time.get_ticks_msec() * 0.004) * 0.12 if state == STUN else 0.0))
 	camera.fov = lerpf(camera.fov, 90.0 if sprint and speed > 6.0 else 82.0, 1.0 - exp(-delta * 8.0))
 	view.refresh(delta, self, _bob, amount)
+	# Step outside to watch the performance. Moving the mouse circles round it.
+	_drama = move_toward(_drama, 1.0 if business else 0.0, delta * 3.5)
+	if business:
+		var middle: Vector3 = _person.global_position.lerp(cart.to_global(Props.target(cart.who)), 0.45)
+		middle.y = _person.global_position.y + 0.8 if business == 2 else 1.15
+		var back := Vector3(0, 0, 1).rotated(Vector3.UP, rotation.y + (1.25 if business == 1 else 1.6))
+		var wanted := middle + back * 2.5 + Vector3(0, 0.35 - pitch * 0.8, 0)
+		var query := PhysicsRayQueryParameters3D.create(middle, wanted)
+		query.exclude = [get_rid()]
+		var wall := get_world_3d().direct_space_state.intersect_ray(query)
+		if wall and not wall.collider.get_parent() is Stall:
+			wanted = middle.lerp(wall.position, 0.88)
+		_drama_from = Transform3D(Basis.looking_at(middle - wanted), wanted)
+	if _drama > 0.0:
+		var k := smoothstep(0.0, 1.0, _drama)
+		camera.global_transform = Transform3D(Basis(camera.global_basis.get_rotation_quaternion().slerp(_drama_from.basis.get_rotation_quaternion(), k)), camera.global_position.lerp(_drama_from.origin, k))
+		view.visible = false
 
 
 func show_swing(ability: bool) -> void:
@@ -277,7 +316,7 @@ func show_swing(ability: bool) -> void:
 
 func pack() -> PackedFloat32Array:
 	return PackedFloat32Array([active, who, position.x, position.y, position.z, rotation.y, pitch, hp, state, state_time, carry, weapon, ammo, fuel, charge, cooldown,
-		pushing, cooking, hold_time / hold_need if not hold_kind.is_empty() else -1.0, hold_need])
+		pushing, cooking, hold_time / hold_need if not hold_kind.is_empty() else -1.0, relieving() + hold_index * 4])
 
 
 func unpack(d: PackedFloat32Array) -> void:
@@ -299,6 +338,7 @@ func unpack(d: PackedFloat32Array) -> void:
 	cooldown = d[15]
 	pushing = d[16] > 0.5
 	cooking = d[17] > 0.5
-	hold_kind = "busy" if d[18] >= 0.0 else ""
+	hold_kind = ["busy", "pee", "poo"][int(d[19]) % 4] if d[18] >= 0.0 else ""
+	hold_index = int(d[19]) / 4 if int(d[19]) % 4 else 0
 	hold_need = 1.0
 	hold_time = maxf(d[18], 0.0)

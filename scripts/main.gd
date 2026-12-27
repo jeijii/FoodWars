@@ -11,6 +11,7 @@ var mess: Mess
 var hud: Hud
 var menu: Menu
 var online: Online
+var lobby: Lobby
 var names: Array[String] = ["", "", "", ""]  # Steam names of the humans
 var players: Array[Player] = []
 var stalls: Array[Stall] = []
@@ -56,7 +57,7 @@ var _night: AudioStreamPlayer
 var _music: AudioStreamPlayer
 var _ready_beeps: Array[int] = [0, 0, 0]
 var _wash := 0.0
-var _host_plan: Array = []
+var _skip_lobby := false
 var _leaving := false
 var _drawn_clock := 0.0
 
@@ -104,6 +105,10 @@ func _ready() -> void:
 	add_child(layer)
 	online = Online.new()
 	add_child(online)
+	lobby = Lobby.new()
+	lobby.name = "Lobby"  # the same path on every computer, for the calls between them
+	lobby.game = self
+	add_child(lobby)
 	online.hosted.connect(_on_steam_hosted)
 	online.joining.connect(func(peer: MultiplayerPeer) -> void:
 		multiplayer.multiplayer_peer = peer
@@ -125,7 +130,7 @@ func _ready() -> void:
 		if file.ends_with(".wav"):
 			sfx.stream(file.get_basename())
 	for file in ResourceLoader.list_directory("res://assets/textures"):
-		if file.ends_with(".png"):
+		if file.ends_with(".webp"):
 			Art.tex(file.get_basename())
 	# The first puff of smoke and the first floating word are slow too, so do them under the title screen's floor.
 	var cellar := Vector3(-8, -1.5, -7)
@@ -141,9 +146,13 @@ func _ready() -> void:
 	_resize()
 	multiplayer.peer_connected.connect(_on_peer_connected)
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
-	multiplayer.connected_to_server.connect(func() -> void: _hello.rpc_id(1, menu.character, online.my_name()))
-	multiplayer.connection_failed.connect(_back_to_menu.bind("Could not connect."))
-	multiplayer.server_disconnected.connect(_back_to_menu.bind("The host left."))
+	multiplayer.connected_to_server.connect(func() -> void:
+		if _skip_lobby:
+			_hello.rpc_id(1, menu.character, online.my_name())
+		else:
+			lobby.enter(online.my_name(), menu.character))
+	multiplayer.connection_failed.connect(back_to_menu.bind("Could not connect."))
+	multiplayer.server_disconnected.connect(back_to_menu.bind("The host left."))
 
 
 func _ambient(name: String) -> AudioStreamPlayer:
@@ -155,13 +164,11 @@ func _ambient(name: String) -> AudioStreamPlayer:
 	return p
 
 
-## The world is drawn about 400 lines tall however big the window is.
+## Sharp up to 1440 lines; larger windows stretch the 3D picture a little to stay quick.
 func _resize() -> void:
-	var real := Vector2(get_window().size)
-	var scale_by := clampf(400.0 / maxf(real.y, 1.0), 0.2, 1.0)
-	get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_NEAREST
-	get_viewport().scaling_3d_scale = scale_by
-	_post.set_shader_parameter("pixels", (real * scale_by).round())
+	get_viewport().msaa_3d = Viewport.MSAA_4X
+	get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+	get_viewport().scaling_3d_scale = clampf(1440.0 / maxf(get_window().size.y, 1.0), 0.4, 1.0)
 
 
 # --- Joining and leaving -------------------------------------------------
@@ -172,21 +179,25 @@ func start_solo(character: int, bot_count: int, level: int) -> void:
 	_begin(character, bot_count, level)
 
 
-## Opens a Steam lobby; the match starts once Steam answers.
-func host_steam(character: int, bot_count: int, level: int) -> void:
-	_host_plan = [character, bot_count, level]
+## A waiting room of one, to choose a character and read up.
+func open_solo() -> void:
+	online.leave()
+	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+	lobby.open_room(menu.character, "")
+
+
+## Opens a Steam lobby; the waiting room appears once Steam answers.
+func host_steam() -> void:
 	menu.say("Opening a Steam lobby...")
 	online.host()
 
 
 func _on_steam_hosted(peer: MultiplayerPeer) -> void:
 	multiplayer.multiplayer_peer = peer
-	names[0] = _tidy(online.my_name())
-	_begin(_host_plan[0], _host_plan[1], _host_plan[2])
-	hud.message("Join code: %s   (Esc shows it again)" % online.code, -1)
+	lobby.open_room(menu.character, tidy(online.my_name()))
 
 
-func _tidy(text: String) -> String:
+func tidy(text: String) -> String:
 	return text.strip_edges().strip_escapes().left(16)
 
 
@@ -211,7 +222,81 @@ func join(address: String) -> void:
 		menu.say("Enter the host's IP address.")
 		return
 	multiplayer.multiplayer_peer = peer
+	_skip_lobby = true
 	menu.say("Connecting...")
+
+
+## The same two by way of the waiting room, for the lobby test.
+func host_lobby() -> void:
+	var peer := ENetMultiplayerPeer.new()
+	peer.create_server(Rules.PORT, Rules.MAX_PLAYERS - 1)
+	multiplayer.multiplayer_peer = peer
+	lobby.open_room(menu.character, "HOST")
+
+
+func join_lobby(address: String) -> void:
+	join(address)
+	_skip_lobby = false
+
+
+## The host has pressed start. Everyone gets the seat they had in the waiting room.
+func begin_match(seats: Array, bot_count: int, level: int) -> void:
+	_bot_level = level
+	peers.clear()
+	bots.clear()
+	names.assign(["", "", "", ""])
+	for slot in seats.size():
+		if seats[slot][0] != 0:
+			peers[seats[slot][0]] = slot
+			names[slot] = seats[slot][2]
+			_seat(slot, seats[slot][1], false)
+	for slot in seats.size():
+		if seats[slot][0] == 0 and bot_count > 0:
+			bot_count -= 1
+			_add_bot(slot)
+	_new_match()
+	for id: int in peers:
+		if id != 1:
+			_set_names.rpc_id(id, names)
+			_enter.rpc_id(id, peers[id], players[peers[id]].position)
+	_enter(0, players[0].position)
+
+
+## The humans in a running match, laid out like lobby seats.
+func human_seats() -> Array:
+	var out: Array = []
+	for slot in Rules.MAX_PLAYERS:
+		var id: Variant = peers.find_key(slot)
+		out.append([0, 0, "", false] if id == null else [id, players[slot].who, names[slot], true])
+	return out
+
+
+## Clears the town without hanging up.
+func leave_match() -> void:
+	playing = false
+	winner = -1
+	bots.clear()
+	prep_slot = -1
+	for i in Rules.MAX_PLAYERS:
+		players[i].is_local = false
+		players[i].set_active(false)
+		stalls[i].in_use = false
+	for npc in npcs:
+		npc.state = Npc.OFF
+	pickups.clear()
+	truck.on = false
+	mess.clear()
+	hud.end()
+	menu.reopen()
+
+
+func _back_to_lobby() -> void:
+	var seats := human_seats()
+	for s: Array in seats:
+		s[3] = s[0] == 1
+	leave_match()
+	peers.clear()
+	lobby.reopen(seats)
 
 
 func _begin(character: int, bot_count: int, level: int) -> void:
@@ -238,7 +323,6 @@ func _seat(slot: int, character: int, bot: bool) -> void:
 	p.set_active(true)
 	stalls[slot].reset(p.who)
 	stalls[slot].in_use = true
-	stalls[slot].supply[1] = 6
 	stalls[slot].position = town.nearest_free(Town.STARTS[slot])
 	stalls[slot].rotation.y = atan2(Town.STARTS[slot].x, Town.STARTS[slot].z)
 	p.respawn(stalls[slot].station())
@@ -271,7 +355,7 @@ func _new_match() -> void:
 		_spawn_pickup()
 
 
-func _back_to_menu(message: String) -> void:
+func back_to_menu(message: String) -> void:
 	if _leaving:  # closing the connection reports a lost host as well
 		return
 	_leaving = true
@@ -284,7 +368,7 @@ func _back_to_menu(message: String) -> void:
 
 
 func leave() -> void:
-	_back_to_menu("")
+	back_to_menu("")
 
 
 func _on_peer_connected(_id: int) -> void:
@@ -294,28 +378,41 @@ func _on_peer_connected(_id: int) -> void:
 @rpc("any_peer", "reliable")
 func _hello(character: int, called: String) -> void:
 	var id := multiplayer.get_remote_sender_id()
-	if not multiplayer.is_server() or peers.has(id):
+	if not multiplayer.is_server() or not playing or peers.has(id):
 		return
-	for wanted_bot: bool in [false, true]:  # empty seats first, then take over from a bot
-		for slot in Rules.MAX_PLAYERS:
-			if slot in peers.values() or players[slot].active != wanted_bot:
-				continue
-			peers[id] = slot
-			_queues[slot].clear()
-			for npc in npcs:
-				if npc.stall == slot:
-					npc.stall = -1
-					npc.state = Npc.WANDER
-			_seat(slot, character, false)
-			names[slot] = _tidy(called)
-			_set_names.rpc(names)
-			_enter.rpc_id(id, slot, players[slot].position)
-			_note.rpc("%s has joined" % title(slot), slot)
-			return
+	var taken: Array = peers.values().map(func(slot: int) -> int: return players[slot].who)
+	character = clampi(character, 0, 3)
+	for other in 4:
+		if character in taken:
+			character = (character + 1) % 4
+	# Take over the bot playing that character, else an empty seat, else any bot.
+	var best := -1
+	var best_score := -1
+	for slot in Rules.MAX_PLAYERS:
+		if slot in peers.values():
+			continue
+		var p := players[slot]
+		var score := 2 if p.active and p.who == character else (1 if not p.active else 0)
+		if score > best_score:
+			best_score = score
+			best = slot
+	if best < 0:
+		return
+	peers[id] = best
+	_queues[best].clear()
+	for npc in npcs:
+		if npc.stall == best:
+			npc.stall = -1
+			npc.state = Npc.WANDER
+	_seat(best, character, false)
+	names[best] = tidy(called)
+	_set_names.rpc(names)
+	_enter.rpc_id(id, best, players[best].position)
+	_note.rpc("%s has joined" % title(best), best)
 
 
 func _on_peer_disconnected(id: int) -> void:
-	if multiplayer.is_server() and peers.has(id):
+	if multiplayer.is_server() and playing and peers.has(id):
 		var slot: int = peers[id]
 		peers.erase(id)
 		_note.rpc("%s left, a bot is taking over" % title(slot), slot)
@@ -334,6 +431,7 @@ func _set_names(list: Array[String]) -> void:
 func _enter(slot: int, at: Vector3) -> void:
 	my_slot = slot
 	playing = true
+	lobby.open = false
 	players[slot].set_active(true)
 	players[slot].place(at)
 	players[slot].rotation.y = atan2(Town.STARTS[slot].x, Town.STARTS[slot].z)
@@ -361,16 +459,20 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not event is InputEventKey or event.echo:
 		return
 	if not event.pressed:
-		if event.physical_keycode in [KEY_E, KEY_X]:
+		if event.physical_keycode in [KEY_E, KEY_F, KEY_X]:
 			send("release")
 		return
 	match event.physical_keycode:
 		KEY_ESCAPE: menu.pause()
 		KEY_E: use()
+		KEY_F:
+			if focus.has("alt"):
+				send("hold", focus.index, 0.0, "poo")
 		KEY_X: send("hold", 0, 0.0, "dump")
 		KEY_G: send("cart")
 		KEY_Q: send("drop")
 		KEY_R: send("restart")
+		KEY_L: send("lobby")
 		KEY_H: hud.show_help = not hud.show_help
 		KEY_M: _music.stream_paused = not _music.stream_paused
 		KEY_SPACE:
@@ -440,6 +542,10 @@ func act(slot: int, action: String, index := 0, value := 1.0, kind := "") -> voi
 	if action == "restart":
 		if slot == peers.get(1, -1) and winner >= 0:
 			_restart()
+		return
+	if action == "lobby":
+		if slot == peers.get(1, -1) and winner >= 0:
+			_back_to_lobby()
 		return
 	if winner >= 0 or not p.active:
 		return
@@ -581,7 +687,8 @@ func _serve(slot: int) -> void:
 	customer.state = Npc.EAT
 	customer.timer = 2.2
 	customer.owner_slot = slot
-	customer.poison = dish[3]
+	customer.poison = dish[3] > 0
+	customer.filth = dish[3]
 	customer.emote = Npc.E_HAPPY if right and dish[0] > 0.7 else (Npc.E_ANGRY if not right and dish[0] < 0.6 else Npc.E_MEH)
 	fx("cash", customer.position, pay)
 	if customer.kind == Npc.BOMBER:
@@ -596,9 +703,9 @@ func _hold_seconds(slot: int, kind: String, index: int) -> float:
 		"bin":
 			if p.carry == 0 and index >= 0 and index < Town.BINS.size() and bin_cooldowns[index] <= 0.0 and flat(p.position, Town.BINS[index]) < 3.0:
 				return Rules.GRAB_SECONDS
-		"sabotage":
+		"pee", "poo":
 			if index >= 0 and index < stalls.size() and index != slot and stalls[index].usable() and flat(p.position, stalls[index].position) < Rules.REACH + 0.3:
-				return Rules.SABOTAGE_SECONDS
+				return Rules.PEE_SECONDS if kind == "pee" else Rules.POO_SECONDS
 		"dump":
 			if flat(p.position, stalls[slot].position) < Rules.REACH and stalls[slot].total() + stalls[slot].tray.size() > 0 and not stalls[slot].carried:
 				return Rules.DUMP_SECONDS
@@ -613,10 +720,10 @@ func _hold_done(slot: int) -> void:
 			p.carry = 1
 			p.carry_count = Rules.CRATE_SERVINGS
 			fx("dig", Town.BINS[p.hold_index] + Vector3.UP)
-		"sabotage":
-			stalls[p.hold_index].poisoned = true
-			note(slot, "Done. Walk away like nothing happened")
-			fx("splat", stalls[p.hold_index].position + Vector3.UP)
+		"pee", "poo":
+			var victim := stalls[p.hold_index]
+			victim.filth = maxi(victim.filth, 1 if p.hold_kind == "pee" else 2)
+			note(slot, "Lightly seasoned. Walk away like nothing happened" if p.hold_kind == "pee" else "Special delivery. Now get out of there")
 		"dump":
 			stalls[slot].dump()
 			fx("dump", stalls[slot].position + Vector3.UP)
@@ -1274,8 +1381,10 @@ func _tick_customer(n: Npc, delta: float) -> void:
 				_kill_npc(n, -1, true)
 				_scare(n.position, 10.0)
 				if slot >= 0 and stalls[slot].in_use:
-					var fine := mini(Rules.POISON_FINE, stalls[slot].money)
+					var fine := mini(Rules.POO_FINE if n.filth == 2 else Rules.POISON_FINE, stalls[slot].money)
 					stalls[slot].money -= fine
+					if bots.has(slot):
+						bots[slot].suspect()
 					note(slot, "Somebody exploded after eating at your cart. -$%d" % fine)
 		Npc.FLEE:
 			if n._goal == Vector3.INF:
@@ -1651,6 +1760,8 @@ func _send_snapshot() -> void:
 
 @rpc("authority", "unreliable_ordered", "call_remote", 1)
 func _apply_players(d: PackedFloat32Array) -> void:
+	if not playing:  # still in the lobby
+		return
 	var n := d.size() / players.size()
 	for i in players.size():
 		players[i].unpack(d.slice(i * n, (i + 1) * n))
@@ -1658,6 +1769,8 @@ func _apply_players(d: PackedFloat32Array) -> void:
 
 @rpc("authority", "unreliable_ordered", "call_remote", 2)
 func _apply_world(d: PackedFloat32Array) -> void:
+	if not playing:  # still in the lobby
+		return
 	clock = d[0]
 	winner = int(d[1])
 	_set_hotspots(int(d[2]), int(d[3]))
@@ -1673,11 +1786,15 @@ func _apply_world(d: PackedFloat32Array) -> void:
 
 @rpc("authority", "unreliable", "call_remote", 3)
 func _apply_stall(slot: int, d: PackedFloat32Array) -> void:
+	if not playing:  # still in the lobby
+		return
 	stalls[slot].unpack(d)
 
 
 @rpc("authority", "unreliable_ordered", "call_remote", 4)
 func _apply_crowd(d: PackedFloat32Array) -> void:
+	if not playing:  # still in the lobby
+		return
 	var seen := {}
 	for k in range(0, d.size(), 6):
 		var i := int(d[k]) % 64
@@ -1711,6 +1828,8 @@ func note(slot: int, words: String) -> void:
 
 @rpc("authority", "reliable", "call_local")
 func _note(words: String, slot: int) -> void:
+	if not playing:  # still in the lobby
+		return
 	hud.message(words, slot)
 
 
@@ -1736,6 +1855,8 @@ func fx(what: String, at: Vector3, arg := 0.0) -> void:
 
 @rpc("authority", "reliable", "call_local")
 func _fx(what: String, at: Vector3, arg: float) -> void:
+	if not playing:  # still in the lobby
+		return
 	var n := int(arg)
 	match what:
 		"plate":
@@ -1801,16 +1922,22 @@ func _fx(what: String, at: Vector3, arg: float) -> void:
 
 @rpc("authority", "reliable", "call_local")
 func _fx_tracer(from: Vector3, to: Vector3) -> void:
+	if not playing:  # still in the lobby
+		return
 	sfx.tracer(from, to)
 
 
 @rpc("authority", "reliable", "call_local")
 func _fx_shell(from: Vector3, velocity: Vector3) -> void:
+	if not playing:  # still in the lobby
+		return
 	sfx.shell(from, velocity)
 
 
 @rpc("authority", "reliable", "call_local")
 func _fx_gas(at: Vector3, life: float) -> void:
+	if not playing:  # still in the lobby
+		return
 	sfx.gas(at, life)
 	if randf() < 0.5:
 		sfx.play("splat", at, -8.0, 0.3)
@@ -1818,11 +1945,15 @@ func _fx_gas(at: Vector3, life: float) -> void:
 
 @rpc("authority", "reliable", "call_local")
 func _fx_plane(at: Vector3, seconds: float) -> void:
+	if not playing:  # still in the lobby
+		return
 	sfx.plane(at, seconds)
 
 
 @rpc("authority", "reliable", "call_local")
 func _fx_explode(at: Vector3) -> void:
+	if not playing:  # still in the lobby
+		return
 	sfx.explosion(at)
 	if playing:
 		players[my_slot].shake = maxf(players[my_slot].shake, clampf(2.2 - flat(at, players[my_slot].position) / 12.0, 0.0, 2.0))
@@ -1830,6 +1961,8 @@ func _fx_explode(at: Vector3) -> void:
 
 @rpc("authority", "reliable", "call_local")
 func _fx_spray(from: Vector3, dir: Vector3, power: float, slot: int) -> void:
+	if not playing:  # still in the lobby
+		return
 	sfx.play("spray", from, 2.0)
 	players[slot].show_swing(false)
 	for i in 5:
@@ -1982,7 +2115,8 @@ func _find_focus(me: Player) -> void:
 				offer.call(Town.BINS[i], 2.7, {"hold": "bin", "index": i, "text": "Dig for scraps (hold)"})
 		for i in stalls.size():
 			if i != my_slot and stalls[i].usable():
-				offer.call(stalls[i].position, Rules.REACH, {"hold": "sabotage", "index": i, "text": ["Swap in a dodgy sausage (hold)", "Pee in the broth (hold)", "Ruin the curry (hold)", "Pee in the drinks (hold)"][stalls[i].who]})
+				var where: String = ["on the hot dogs", "in the broth", "on the naan", "in the drinks"][stalls[i].who]
+				offer.call(stalls[i].position, Rules.REACH, {"hold": "pee", "index": i, "text": "Pee " + where + " (hold)", "alt": "Poo " + where + " (hold)"})
 	for i in pickups.size():
 		var p := pickups[i]
 		if p.kind == "crate" and me.carry == 0 and not stall.carried:

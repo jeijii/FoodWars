@@ -23,6 +23,7 @@ var emote := E_NONE
 var timer := 0.0
 var hunger := 0.0
 var pause := 0.0
+var filth := 0
 var poison := false  # ate something it should not have
 var owner_slot := -1  # who served it last, or who raised it
 var fuse := -1.0
@@ -49,8 +50,8 @@ func setup(i: int) -> void:
 	for k in 3:
 		var s := Sprite3D.new()
 		s.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		s.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-		s.pixel_size = 0.0085
+		s.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		s.pixel_size = 0.00425
 		s.position.y = 2.2
 		add_child(s)
 		_icons.append(s)

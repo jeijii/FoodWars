@@ -53,6 +53,12 @@ func tick(delta: float) -> void:
 	call("_do_" + _job, me, stall, delta)
 
 
+## A customer just exploded. Dim bots do not make the connection.
+func suspect() -> void:
+	if randf() < level.notice + 0.1:
+		_noticed = true
+
+
 func _start(job: String, seconds: float, index := -1, spot := Vector3.INF) -> void:
 	if game.players[slot].hold_kind != "":
 		game.act(slot, "release")
@@ -77,8 +83,6 @@ func _choose(me: Player, stall: Stall) -> void:
 		if foe.active and foe.state != Player.DEAD and foe.position.distance_to(me.position) < 12.0:
 			_start("fight", 5.0, me.attacker)
 			return
-	if stall.poisoned and not _noticed and randf() < level.notice * 0.25:
-		_noticed = true
 	if stall.poisoned and _noticed:
 		_start("dump", 12.0)
 		return
@@ -363,7 +367,7 @@ func _do_sabotage(me: Player, _stall: Stall, delta: float) -> void:
 	if me.position.distance_to(victim.position) < 1.9 or _go(me, victim.position + victim.basis.x * 1.7, delta, 0.8):
 		_look(me, victim.position - me.position, delta)
 		if me.hold_kind.is_empty():
-			game.act(slot, "hold", _index, 0.0, "sabotage")
+			game.act(slot, "hold", _index, 0.0, "pee" if randf() < 0.55 else "poo")
 
 
 func _do_fight(me: Player, _stall: Stall, delta: float) -> void:

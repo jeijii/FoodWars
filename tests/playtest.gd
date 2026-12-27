@@ -26,6 +26,8 @@ func _ready() -> void:
 	me.set_process_unhandled_input(false)
 	await _wait(1.5)
 	await _shot("start")
+	# The cart starts empty; skip the walk to the bin here.
+	cart.supply[1] = 13
 	# Cook three, with the crosshair on the first one.
 	for i in 3:
 		_aim(cart.to_global(Props.slot_pos(i)))

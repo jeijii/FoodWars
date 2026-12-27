@@ -39,6 +39,23 @@ static func _build(g: Geo, name: String, n: int) -> void:
 				g.ball("food", Vector3(0.055, 0.03, 0.055), Vector3(sin(i * 1.26) * 0.05, 0.01 * (i % 2), cos(i * 1.26) * 0.05), Color.WHITE, 6)
 		"dough":
 			g.loft("food", [[-0.012, 0.13, 0.15, 0.01], [0.012, 0.135, 0.16, 0.01], [0.022, 0.09, 0.1, 0.01]], 9)
+		"ball":
+			g.ball("food", Vector3(0.056, 0.044, 0.056), Vector3.ZERO, Color.WHITE, 7)
+		"log":  # you know what this is
+			g.soft = true
+			g.loft("food", [[-0.1, 0.008, 0.008], [-0.085, 0.024, 0.026], [-0.05, 0.032, 0.03, 0.004], [-0.01, 0.028, 0.03], [0.03, 0.034, 0.032, -0.003], [0.075, 0.026, 0.026], [0.1, 0.009, 0.009, 0.006]], 6, Vector3.ZERO, Color(0.42, 0.25, 0.12))
+		"turd":
+			for i in 26:
+				var u := i / 25.0
+				var a := u * TAU * 2.6
+				var r := 0.075 * (1.0 - u)
+				g.ball("food", Vector3.ONE * lerpf(0.034, 0.012, u), Vector3(cos(a) * r, 0.025 + 0.12 * u, sin(a) * r), Color(0.42, 0.25, 0.12).lightened(0.04 * (i % 2)), 5)
+		"bead":
+			g.ball("grain", Vector3(1, 1, 1), Vector3.ZERO, Color.WHITE, 4)
+		"fill":
+			g.box("broth", Vector3(1, 1, 1), Vector3(0, 0.5, 0), Color.WHITE)
+		"liquid":
+			g.cylinder("broth", 1.0, 0.004, Vector3.ZERO, Color.WHITE, 14)
 		"cup":
 			g.loft("cloth", [[0.0, 0.038, 0.038], [0.15, 0.055, 0.055]], 9, Vector3.ZERO, Color(0.95, 0.95, 1.0), Vector2(2, 1))
 			g.loft("cloth", [[0.05, 0.047, 0.047], [0.1, 0.052, 0.052]], 9, Vector3.ZERO, Color(0.85, 0.25, 0.2), Vector2(2, 1), Vector3.ZERO, false)
@@ -316,31 +333,96 @@ static func cart(who: int, team: Color) -> ArrayMesh:
 			g.box("coals", Vector3(1.22, 0.02, 0.48), Vector3(-0.2, 1.075, 0.1), Color(0.75, 0.6, 0.55), 1.5)
 			for i in 22:
 				g.box("metal", Vector3(0.016, 0.014, 0.52), Vector3(-0.8 + 0.057 * i, 1.105, 0.1), Color(0.3, 0.29, 0.29))
-			for i in 4:
-				g.loft("food", [[-0.13, 0.03, 0.03], [-0.1, 0.05, 0.045], [0.1, 0.05, 0.045], [0.13, 0.03, 0.03]], 7, Vector3(0.62 + 0.11 * (i % 2), 1.03 + 0.07 * (i / 2), 0.32), Color(1.0, 0.72, 0.38), Vector2.ONE, Vector3(PI / 2, 0, 0))
+			_tub(g)
 		Rules.LEE:
 			for i in Rules.SLOTS:
 				var at := slot_pos(i)
-				g.loft("metal", [[-0.13, 0.15, 0.15], [0.09, 0.17, 0.17]], 10, at, Color(0.62, 0.62, 0.66), Vector2(2, 1))
+				_sight_glass(g, sight_glass(who, i))
+				_pot(g, at, [[-0.13, 0.15, 0.15], [0.09, 0.17, 0.17]], -0.075)
 				g.loft("metal", [[0.08, 0.185, 0.185], [0.1, 0.185, 0.185]], 10, at, STEEL, Vector2.ONE, Vector3.ZERO, false)
-				g.cylinder("broth", 0.165, 0.01, at + Vector3(0, 0.092, 0), Color(0.9, 0.68, 0.38), 10)
 			for i in 3:
 				g.loft("grain", [[0, 0.05, 0.05], [0.05, 0.1, 0.1], [0.07, 0.11, 0.11]], 9, Vector3(0.72, 0.99 + 0.045 * i, 0.34), Color(0.95, 0.96, 1.0))
 		Rules.RAJ:
 			g.cylinder("metal", 0.34, 0.07, Vector3(-0.2, 1.02, 0.1), Color(0.2, 0.19, 0.19), 12)
 			g.box("metal", Vector3(1.36, 0.05, 0.6), Vector3(-0.2, 1.05, 0.1), Color(0.62, 0.6, 0.6), 1.0)
 			g.box("coals", Vector3(1.2, 0.05, 0.5), Vector3(-0.2, 1.01, 0.12), Color.WHITE, 1.5)
-			for i in 4:
-				g.loft("food", [[0, 0.12, 0.14], [0.02, 0.12, 0.14]], 9, Vector3(0.7, 1.0 + 0.024 * i, 0.34), Color(0.98, 0.78, 0.48), Vector2.ONE, Vector3(0, i * 0.9, 0))
+			_tub(g)
 		Rules.FIZZ:
-			g.loft("metal", [[-0.05, 0.36, 0.15], [0.06, 0.46, 0.2], [0.2, 0.48, 0.21], [0.23, 0.45, 0.19]], 12, Vector3(-0.2, 1.05, -0.12), Color(0.5, 0.5, 0.54), Vector2(3, 1))
-			g.loft("broth", [[1.262, 0.43, 0.18], [1.27, 0.43, 0.18]], 12, Vector3(-0.2, 0, -0.12), Color(0.8, 0.42, 0.2))
+			_sight_glass(g, sight_glass(who, 0))
+			_pot(g, Vector3(-0.2, 1.05, -0.12), [[-0.05, 0.36, 0.15], [0.06, 0.46, 0.2], [0.2, 0.48, 0.21], [0.23, 0.45, 0.19]], 0.09)
 			for i in Rules.SLOTS:
 				g.cylinder("metal", 0.075, 0.015, slot_pos(i) + Vector3(0, -0.12, 0.2), STEEL, 9)
 			for i in 3:
 				g.loft("cloth", [[0, 0.058, 0.058], [0.13, 0.04, 0.04]], 9, Vector3(0.72, 0.99 + 0.05 * i, 0.36), Color(0.95, 0.95, 1.0))
 	_cache[key] = g.build()
 	return _cache[key]
+
+
+## A pot you can see into, with a red line where it is time to fetch more.
+static func _pot(g: Geo, at: Vector3, rings: Array, floor_y: float) -> void:
+	g.loft("metal", rings, 10, at, Color(0.62, 0.62, 0.66), Vector2(2, 1), Vector3.ZERO, false)
+	var last: Array = rings[-1]
+	var top: float = last[0]
+	var x: float = last[1] - 0.008
+	var z: float = last[2] - 0.008
+	g.inward = true
+	g.loft("metal", [[floor_y, x * 0.88, z * 0.86], [top, x, z]], 10, at, Color(0.5, 0.49, 0.5), Vector2(2, 1))
+	var line := lerpf(floor_y, top, 0.27)
+	g.loft("grain", [[line, x * 0.905, z * 0.89], [line + 0.012, x * 0.912, z * 0.895]], 10, at, Color(0.95, 0.12, 0.08), Vector2(2, 1), Vector3.ZERO, false)
+	g.inward = false
+
+
+## An open steel tub that raw food is piled into.
+static func _tub(g: Geo) -> void:
+	var at := Vector3(0.76, 0.99, 0.33)
+	g.box("metal", Vector3(0.54, 0.015, 0.34), at + Vector3(0, 0.008, 0), Color(0.45, 0.44, 0.45), 1.0)
+	for z: float in [-0.165, 0.165]:
+		g.box("metal", Vector3(0.54, 0.09, 0.012), at + Vector3(0, 0.045, z), STEEL, 1.0)
+	for x: float in [-0.265, 0.265]:
+		g.box("metal", Vector3(0.012, 0.09, 0.34), at + Vector3(x, 0.045, 0), STEEL, 1.0)
+
+
+## The level window on the outside of a pot: its foot, width and height.
+static func sight_glass(who: int, i: int) -> Array:
+	if who == Rules.LEE:
+		return [slot_pos(i) + Vector3(0, -0.115, 0.166), 0.042, 0.175]
+	return [Vector3(0.03, 1.05, 0.066), 0.06, 0.2]
+
+
+static func _sight_glass(g: Geo, s: Array) -> void:
+	var tall: float = s[2]
+	g.box("metal", Vector3(s[1] + 0.02, tall + 0.02, 0.012), s[0] + Vector3(0, tall / 2, -0.004), STEEL, 2.0)
+	g.box("rubber", Vector3(s[1], tall, 0.012), s[0] + Vector3(0, tall / 2, 0), Color(0.5, 0.5, 0.55))
+	g.box("grain", Vector3(s[1] + 0.024, 0.006, 0.016), s[0] + Vector3(0, tall * 0.2, 0.002), Color(1.0, 0.15, 0.1))
+
+
+## Where a saboteur aims.
+static func target(who: int) -> Vector3:
+	return [Vector3(-0.2, 1.11, 0.1), slot_pos(1) + Vector3(0, 0.05, 0), Vector3(-0.2, 1.08, 0.1), Vector3(-0.2, 1.24, -0.12)][who]
+
+
+## Where each of the 20 raw pieces lies in the tub, bottom layer first.
+static func pile_at(who: int, i: int) -> Transform3D:
+	var at := Vector3(0.76, 1.01, 0.33)
+	var jitter := sin(i * 12.9) * 0.5
+	if who == Rules.FRANK:
+		var layer: int = i / 7
+		return Transform3D(Basis.from_euler(Vector3(0, jitter * 0.12, 0)).scaled(Vector3.ONE * 0.7), at + Vector3(-0.21 + 0.07 * (i % 7) + 0.02 * (layer % 2), 0.034 + 0.062 * layer, jitter * 0.02))
+	var spots: Array = [Vector2i(4, 3), Vector2i(3, 2), Vector2i(2, 1)]
+	var left := i
+	for layer in 3:
+		var n: Vector2i = spots[layer]
+		if left < n.x * n.y:
+			return Transform3D(Basis.from_euler(Vector3(0, i, 0)), at + Vector3((left % n.x - (n.x - 1) / 2.0) * 0.122, 0.045 + 0.075 * layer, (left / n.x - (n.y - 1) / 2.0) * 0.103))
+		left -= n.x * n.y
+	return Transform3D(Basis.IDENTITY, at)
+
+
+## The surface of what is left in a pot: centre when empty, centre when full, and its size at each.
+static func liquid(who: int, i: int) -> Array:
+	if who == Rules.LEE:
+		return [slot_pos(i) + Vector3(0, -0.068, 0), slot_pos(i) + Vector3(0, 0.078, 0), Vector2(0.144, 0.144), Vector2(0.161, 0.161)]
+	return [Vector3(-0.2, 1.148, -0.12), Vector3(-0.2, 1.268, -0.12), Vector2(0.4, 0.165), Vector2(0.44, 0.181)]
 
 
 static func slot_pos(i: int) -> Vector3:

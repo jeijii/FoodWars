@@ -19,11 +19,13 @@ func _ready() -> void:
 		if failed:
 			break
 		online.failed.connect(func(why: String) -> void: _check(why, false))
-		game.host_steam(0, 3, 1)
+		game.host_steam()
 		for i in 150:
-			if game.playing:
+			if game.lobby.open:
 				break
 			await _wait(0.1)
+		_check("lobby shows our Steam name", game.lobby.open and game.lobby.seats[0][2] != "")
+		game.lobby.launch()
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		_check("hosting on a Steam peer", game.playing and game.multiplayer.multiplayer_peer.get_class() == "SteamMultiplayerPeer" and game.multiplayer.is_server())
 		if failed:
@@ -41,7 +43,7 @@ func _ready() -> void:
 		_check("back at the menu", is_instance_valid(get_tree().current_scene) and not get_tree().current_scene.playing and Menu.message == "")
 	if not failed:
 		var game: Node = get_tree().current_scene
-		game.host_steam(0, 3, 1)
+		game.host_steam()
 		game.start_solo(0, 3, 1)
 		await _wait(4.0)
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE

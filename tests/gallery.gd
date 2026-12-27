@@ -6,8 +6,7 @@ var out := "user://"
 
 func _ready() -> void:
 	out = OS.get_cmdline_user_args()[0]
-	get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_NEAREST
-	get_viewport().scaling_3d_scale = 0.6
+	get_viewport().msaa_3d = Viewport.MSAA_4X
 	var town := Town.new()
 	add_child(town)
 	var people: Array[Person] = []

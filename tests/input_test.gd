@@ -12,12 +12,15 @@ func _ready() -> void:
 	Online.wanted = false
 	get_tree().root.add_child.call_deferred(game)
 	await _wait(1.0)
-	game.menu.pick(Rules.FRANK)
-	var button: Button = game.menu.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.text.begins_with("PLAY SOLO"))[0]
-	var at := button.get_global_rect().get_center()
-	_mouse(at, MOUSE_BUTTON_LEFT, true)
-	_mouse(at, MOUSE_BUTTON_LEFT, false)
-	await _wait(0.6)
+	await _press("PLAY SOLO")
+	_check("solo opens the lobby", game.lobby.open and not game.playing)
+	for who: int in [Rules.RAJ, Rules.FRANK]:
+		_click_on(game.menu._cards[who])
+		await _wait(0.4)
+		_check("clicking a card picks %s" % Rules.CHARS[who].name, game.lobby.seats[0][1] == who and game.menu.character == who)
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("%s/l_solo_%d.png" % [out, who])
+	await _press("START")
 	_check("menu button starts a match", game.playing)
 	_check("mouse captured", Input.mouse_mode == Input.MOUSE_MODE_CAPTURED)
 	var me: Player = game.players[0]
@@ -28,6 +31,25 @@ func _ready() -> void:
 	_check("mouse turns the view", absf(me.rotation.y - yaw) > 0.2)
 	_move(Vector2(-200, 0))
 	await _wait(0.2)
+	_check("the cart starts empty", cart.total() == 0)
+	_aim(cart.to_global(Props.slot_pos(0)))
+	await _wait(0.2)
+	_click()
+	await _wait(0.2)
+	_check("nothing to cook yet", cart.cook[0][0] < 0.0)
+	me.place(Town.BINS[0] + Vector3(1.8, 0, 0))
+	_aim(Town.BINS[0] + Vector3(0, 0.8, 0))
+	await _wait(0.2)
+	_key(KEY_E, true)
+	await _wait(1.3)
+	_key(KEY_E, false)
+	_check("digging finds scraps", me.carry == 1)
+	me.place(cart.station())
+	_aim(cart.to_global(Vector3(0, 0.9, 0)))
+	await _wait(0.2)
+	await _tap(KEY_E)
+	await _wait(0.2)
+	_check("E loads the cart", cart.total() == Rules.CRATE_SERVINGS and me.carry == 0)
 	for i in 2:
 		_aim(cart.to_global(Props.slot_pos(i)))
 		await _wait(0.2)
@@ -78,8 +100,9 @@ func _ready() -> void:
 	await _tap(KEY_G)
 	await _wait(0.2)
 	_check("G parks it", not cart.carried)
-	me.place(Town.BINS[0] + Vector3(1.8, 0, 0))
-	_aim(Town.BINS[0] + Vector3(0, 0.8, 0))
+	game.bin_cooldowns[2] = 0.0  # a bot may have been here
+	me.place(Town.BINS[2] + Vector3(0, 0, -1.7))
+	_aim(Town.BINS[2] + Vector3(0, 0.8, 0))
 	await _wait(0.2)
 	_key(KEY_E, true)
 	await _wait(1.3)
@@ -94,6 +117,17 @@ func _ready() -> void:
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(out + "/i_pause.png")
 	get_tree().quit(1 if failed else 0)
+
+
+func _press(words: String) -> void:
+	_click_on(game.menu.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.text.begins_with(words) and b.is_visible_in_tree())[0])
+	await _wait(0.6)
+
+
+func _click_on(button: Control) -> void:
+	var at := button.get_global_rect().get_center()
+	_mouse(at, MOUSE_BUTTON_LEFT, true)
+	_mouse(at, MOUSE_BUTTON_LEFT, false)
 
 
 func _check(what: String, ok: bool) -> void:

@@ -34,6 +34,7 @@ const QUEUE_MAX := 4
 const HUNGRY_RANGE := 20.0
 const HOTSPOT_SECONDS := 70.0
 const POISON_FINE := 20
+const POO_FINE := 40
 const MURDER_FINE := 15
 
 const HP := 100.0
@@ -43,7 +44,8 @@ const MELEE_COOLDOWN := 0.5
 const RESPAWN_BASE := 3.0
 const RESPAWN_STEP := 2.0
 const RESPAWN_MAX := 15.0
-const SABOTAGE_SECONDS := 3.0
+const PEE_SECONDS := 3.0
+const POO_SECONDS := 4.2
 const DUMP_SECONDS := 1.2
 const REACH := 2.6
 
@@ -80,6 +82,26 @@ const CHARS: Array[Dictionary] = [
 		"prep_seconds": 1.5, "prep_from": 0.74, "prep_to": 0.93, "from": 0.0, "to": 999.0, "burnt": 999.0, "ability": "SHAKEN CAN", "cooldown": 2.5,
 		"how": "Hold to pour, let go just under the rim", "power": "Hold right click to shake, let go to blast people away",
 		"passive": "Nothing to burn, but drinks sell for less"},
+]
+
+## What the lobby tells you about each character.
+const GUIDE: Array[Dictionary] = [
+	{"trade": "HOT DOGS", "cook": "Click to put a sausage on the grill, click to flip it, click again to take it off. Both sides count.",
+		"power": "Swing a metre and a half of sausage and launch everyone in front of you.",
+		"passive": "At noon and midnight a plane comes down on the richest rival's cart.",
+		"good": "Best price per plate", "bad": "Most clicks per plate"},
+	{"trade": "NOODLES", "cook": "Click to dunk noodles in a pot. Pull them out before they turn to mush.",
+		"power": "The longest reach in town. Hit somebody from behind and they are tied up until they struggle free.",
+		"passive": "Collect bodies. They make 8 servings of broth that sell for more than double.",
+		"good": "One click in, one click out", "bad": "Shortest perfect window"},
+	{"trade": "NAAN & CURRY", "cook": "Hold to stretch the dough, let go in the green, then take it off the griddle when it is done.",
+		"power": "Hold to leave a cloud behind you. It clears queues, and knocks out anyone who stays in it.",
+		"passive": "Smear curry on a customer who exploded. What gets up goes looking for your rivals.",
+		"good": "High price, and good at emptying rival queues", "bad": "Two timings to get right"},
+	{"trade": "COLD DRINKS", "cook": "Hold to pour, let go just under the rim. Pour over it and that serving is gone.",
+		"power": "Hold to shake the can, let go to spray. The longer you shake, the further they fly.",
+		"passive": "Nothing to cook, so nothing can burn.",
+		"good": "Fastest to serve", "bad": "Cheapest food in town"},
 ]
 
 enum { W_NONE, W_PISTOL, W_ROCKET, W_MINE }

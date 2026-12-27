@@ -18,6 +18,7 @@ func _ready() -> void:
 	game.hud.hide()
 	if role == "host":
 		game.host(1, 1, 0)
+		game._seat(1, Rules.RAJ, true)  # so that Frank gets a free seat
 		# Stand still next to the client's cart so that there is somebody to hit.
 		while not game.peers.values().has(2):
 			await get_tree().create_timer(0.1).timeout
@@ -84,8 +85,9 @@ func _play() -> void:
 	var target: Stall = game.stalls[0]
 	me.place(target.position + target.basis.x * 1.8)
 	await get_tree().create_timer(0.4).timeout
-	game.send("hold", 0, 0.0, "sabotage")
-	await _wait_for("sabotaged the host's cart", func() -> bool: return target.poisoned, 6.0)
+	game.send("hold", 0, 0.0, "poo")
+	await _wait_for("host sees who is doing it", func() -> bool: return me.relieving() == 2 and me.hold_index == 0, 2.0)
+	await _wait_for("sabotaged the host's cart", func() -> bool: return target.filth == 2, 7.0)
 	me.place(stall.station())
 	await get_tree().create_timer(0.4).timeout
 	game.send("cart")

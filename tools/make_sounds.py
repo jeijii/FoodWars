@@ -140,4 +140,14 @@ for b in range(bars):
     for i, n in enumerate(half):
         if n: put(pluck(n + (0 if b < 12 else 12)) * .34, base + i * .5 * beat)
 n = int(length * R); song[:len(song) - n] += song[n:]; save("music_loop", song[:n], .55)
+# Answering the call of nature
+x = np.zeros(int(1.1 * R)); wob = 62 + 38 * band(white(1.1), 1, 11) + 20 * np.sin(2 * np.pi * 3 * t(1.1)); ph = np.cumsum(wob) / R
+x = np.tanh(3 * np.sin(2 * np.pi * ph) ** 5) * (0.75 + .25 * band(white(1.1), 10, 40)) + band(white(1.1), 200, 1200) * .15
+save("fart", band(x, 50, 1500) * np.minimum(t(1.1) * 40, 1) * np.clip((1.1 - t(1.1)) * 5, 0, 1), .85)
+x = add(np.sin(sweep(.16, 240, 720, 2.0)) * env(.16, 16, .01), band(white(.35), 500, 3500) * env(.35, 14) * .7, .03)
+save("plop", add(x, np.sin(sweep(.1, 420, 900)) * env(.1, 30, .01) * .5, .16), .85)
+x = voice(1.0, 105, 165, ((420, 1), (900, .5), (2300, .15)), .7) * np.sin(np.pi * t(1.0)) ** .5
+save("strain", x * (.75 + .25 * np.sin(2 * np.pi * 13 * t(1.0))), .75)
+x = voice(.9, 170, 95, ((560, 1), (1000, .6)), .1) * np.sin(np.pi * t(.9)) ** .6
+save("relief", x + band(white(.9), 600, 3000) * .12 * np.sin(np.pi * t(.9)), .6)
 print(len(os.listdir(OUT)), "sounds")

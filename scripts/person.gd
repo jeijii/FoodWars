@@ -1,6 +1,6 @@
 class_name Person
 extends Node3D
-## A jointed low-poly human, facing -Z with feet at the origin, animated in code.
+## A jointed human, facing -Z with feet at the origin, animated in code.
 
 const SKIN := {"pale": Color(1.0, 0.83, 0.69), "tan": Color(0.9, 0.67, 0.49), "olive": Color(0.81, 0.61, 0.43),
 	"brown": Color(0.62, 0.42, 0.28), "dark": Color(0.43, 0.29, 0.2), "dead": Color(0.58, 0.69, 0.49)}
@@ -14,7 +14,7 @@ const INSPECTOR := {"head": "inspector", "skin": "pale", "torso": "inspector", "
 const BOMBER := {"head": "bomber", "skin": "pale", "torso": "bomber", "pants": "black", "sleeve": Color(0.21, 0.19, 0.18), "short": false, "hat": "top", "bulk": 1.15}
 const ZOMBIE := {"head": "zombie", "skin": "dead", "torso": "zombie", "pants": "brown", "sleeve": Color(0.42, 0.45, 0.33), "short": true, "hat": "", "bulk": 0.95}
 
-enum { WALK, CARRY, PUSH, COOK, STUN, TIED, DEAD, VOMIT, ZOMBIE_WALK, SCARED, SQUAT }
+enum { WALK, CARRY, PUSH, COOK, STUN, TIED, DEAD, VOMIT, ZOMBIE_WALK, SCARED, SQUAT, PEE, POO }
 
 var pose := WALK
 var speed := 0.0
@@ -32,6 +32,8 @@ var _down := 0.0
 var _crouch := 0.0
 var _time := randf() * 10.0
 var _blob: MeshInstance3D
+var _parts_now := {}
+var _undone := false
 var _near := true
 
 static var _meshes := {}
@@ -53,6 +55,8 @@ func build(look: Dictionary) -> void:
 	for list: Array in [_arms, _elbows, _legs, _knees]:
 		list.clear()
 	var parts := _parts(look)
+	_parts_now = parts
+	_undone = false
 	_near = true
 	_hips = _joint(self, Vector3(0, 0.94, 0))
 	Geo.put(_hips, parts.torso)
@@ -60,7 +64,7 @@ func build(look: Dictionary) -> void:
 	Geo.put(_head, parts.head)
 	var bulk: float = look.bulk
 	for side: float in [-1.0, 1.0]:
-		var arm := _joint(_hips, Vector3(side * (0.17 + 0.07 * bulk), 0.47, 0))
+		var arm := _joint(_hips, Vector3(side * (0.135 + 0.075 * bulk), 0.45, 0))
 		Geo.put(arm, parts.upper_arm)
 		var elbow := _joint(arm, Vector3(0, -0.29, 0))
 		Geo.put(elbow, parts.lower_arm)
@@ -97,14 +101,18 @@ static func _parts(look: Dictionary) -> Dictionary:
 	var belly := maxf(b - 1.0, 0.0)
 	var pants: String = "pants_" + look.pants
 	var g := Geo.new()
-	g.loft("torso_" + look.torso, [[-0.1, 0.165 * b, 0.115 * b], [0.02, 0.17 * b + belly * 0.12, 0.12 * b + belly * 0.22, -belly * 0.12], [0.17, 0.165 * b + belly * 0.1, 0.12 * b + belly * 0.2, -belly * 0.12],
-		[0.33, 0.2 * b, 0.135 * b, -0.01], [0.45, 0.205 * b, 0.12 * b], [0.52, 0.12 * b, 0.085 * b], [0.545, 0.06, 0.06]], 10)
+	g.soft = true
+	g.loft("torso_" + look.torso, [[-0.1, 0.178 * b, 0.125 * b], [0.02, 0.17 * b + belly * 0.12, 0.12 * b + belly * 0.22, -belly * 0.12], [0.17, 0.165 * b + belly * 0.1, 0.12 * b + belly * 0.2, -belly * 0.12],
+		[0.33, 0.2 * b, 0.135 * b, -0.01], [0.44, 0.2 * b, 0.118 * b], [0.5, 0.14 * b, 0.09 * b], [0.545, 0.06, 0.06]], 10)
 	g.loft("skin", [[0.5, 0.062, 0.066], [0.62, 0.056, 0.062]], 8, Vector3.ZERO, skin.darkened(0.1))
 	var torso := g.build()
 	g = Geo.new()
+	g.soft = true
 	# Chin, jaw, cheeks, brow, crown.
 	g.loft("head_" + look.head, [[-0.005, 0.045, 0.05, -0.035], [0.03, 0.07, 0.085, -0.02], [0.1, 0.089, 0.108, -0.005], [0.17, 0.095, 0.112], [0.23, 0.09, 0.108, 0.004], [0.275, 0.062, 0.078, 0.008], [0.29, 0.01, 0.015, 0.008]], 10)
-	g.box("skin", Vector3(0.03, 0.055, 0.04), Vector3(0, 0.115, -0.122), skin, 1.0, Vector3(0.15, 0, 0), Vector2(0.5, 0.35))
+	g.loft("skin", [[-0.03, 0.004, 0.004, 0.004], [-0.022, 0.017, 0.015], [-0.006, 0.016, 0.018], [0.02, 0.009, 0.013, 0.006], [0.036, 0.006, 0.006, 0.01]], 5, Vector3(0, 0.118, -0.114), skin, Vector2(0.4, 0.4), Vector3(0.12, 0, 0))
+	for s: float in [-1.0, 1.0]:
+		g.ball("skin", Vector3(0.012, 0.031, 0.02), Vector3(s * 0.096, 0.135, 0.005), skin.darkened(0.06), 5)
 	match look.hat:
 		"paper":
 			g.box("stripes", Vector3(0.19, 0.1, 0.27), Vector3(0, 0.3, 0), Color(1.0, 0.95, 0.9), 4.0, Vector3.ZERO, Vector2(0.55, 1.05))
@@ -128,22 +136,40 @@ static func _parts(look: Dictionary) -> Dictionary:
 	var sleeve: Color = look.sleeve
 	var fat := lerpf(1.0, b, 0.6)
 	g = Geo.new()
-	g.loft("grain", [[-0.3, 0.044 * fat, 0.046 * fat], [-0.14, 0.054 * fat, 0.058 * fat], [0.0, 0.066 * fat, 0.07 * fat], [0.05, 0.03, 0.035]], 7, Vector3.ZERO, sleeve)
+	g.soft = true
+	g.loft("cloth", [[-0.3, 0.044 * fat, 0.046 * fat], [-0.14, 0.054 * fat, 0.058 * fat], [-0.02, 0.061 * fat, 0.066 * fat], [0.03, 0.045 * fat, 0.052 * fat], [0.052, 0.012, 0.02]], 7, Vector3.ZERO, sleeve)
 	var upper_arm := g.build()
 	g = Geo.new()
-	g.loft("grain", [[-0.24, 0.03 * fat, 0.032 * fat], [-0.08, 0.046 * fat, 0.046 * fat], [0.02, 0.043 * fat, 0.045 * fat]], 7, Vector3.ZERO, skin if look.short else sleeve.darkened(0.08))
-	g.box("grain", Vector3(0.04, 0.1, 0.075), Vector3(0, -0.29, 0), skin, 4.0, Vector3(PI, 0, 0), Vector2(0.8, 0.75))
-	g.box("grain", Vector3(0.025, 0.055, 0.025), Vector3(0, -0.27, -0.045), skin, 4.0, Vector3(0.5, 0, 0))
+	g.soft = true
+	g.loft("skin" if look.short else "cloth", [[-0.24, 0.03 * fat, 0.032 * fat], [-0.08, 0.046 * fat, 0.046 * fat], [0.02, 0.043 * fat, 0.045 * fat]], 7, Vector3.ZERO, skin if look.short else sleeve.darkened(0.08))
+	g.ball("skin", Vector3(0.022, 0.05, 0.04), Vector3(0, -0.275, 0), skin, 5)
+	for i in 4:
+		g.capsule("skin", 0.0105, 0.075, Vector3(0, -0.335 + 0.006 * absf(i - 1.4), -0.028 + 0.019 * i), skin, Vector3(0.06 * (i - 1.5), 0, 0.12))
+	g.capsule("skin", 0.012, 0.06, Vector3(0, -0.285, -0.048), skin, Vector3(0.6, 0, 0))
 	var lower_arm := g.build()
 	g = Geo.new()
-	g.loft(pants, [[-0.46, 0.058, 0.062], [-0.2, 0.074 * fat, 0.08 * fat], [0.02, 0.092 * fat, 0.1 * fat]], 7)
+	g.soft = true
+	g.loft(pants, [[-0.46, 0.058, 0.062], [-0.2, 0.074 * fat, 0.08 * fat], [0.02, 0.084 * fat, 0.094 * fat]], 7)
 	var upper_leg := g.build()
 	g = Geo.new()
+	g.soft = true
 	g.loft(pants, [[-0.42, 0.05, 0.056], [-0.16, 0.06, 0.068, 0.01], [0.02, 0.058, 0.062]], 7)
-	g.box("grain", Vector3(0.095, 0.075, 0.25), Vector3(0, -0.44, -0.045), Color(0.24, 0.17, 0.12), 2.0, Vector3.ZERO, Vector2(0.8, 0.72))
+	g.loft("rubber", [[-0.475, 0.05, 0.13, -0.045], [-0.45, 0.054, 0.134, -0.045], [-0.425, 0.048, 0.115, -0.035], [-0.4, 0.045, 0.07, 0.0], [-0.36, 0.05, 0.056, 0.004]], 7, Vector3.ZERO, Color(1.35, 1.0, 0.85))
 	g.box("grain", Vector3(0.1, 0.022, 0.26), Vector3(0, -0.473, -0.045), Color(0.12, 0.1, 0.1), 2.0)
 	var lower_leg := g.build()
-	_meshes[key] = {"torso": torso, "head": head, "upper_arm": upper_arm, "lower_arm": lower_arm, "upper_leg": upper_leg, "lower_leg": lower_leg}
+	var boot := [[-0.475, 0.05, 0.13, -0.045], [-0.45, 0.054, 0.134, -0.045], [-0.425, 0.048, 0.115, -0.035], [-0.4, 0.045, 0.07, 0.0], [-0.36, 0.05, 0.056, 0.004]]
+	g = Geo.new()
+	g.soft = true
+	g.loft("skin", [[-0.46, 0.05, 0.054], [-0.2, 0.066 * fat, 0.07 * fat], [0.02, 0.078 * fat, 0.088 * fat]], 7, Vector3.ZERO, skin)
+	g.loft("boxers", [[-0.25, 0.094 * fat, 0.1 * fat], [-0.12, 0.09 * fat, 0.1 * fat], [0.0, 0.095 * fat, 0.108 * fat], [0.06, 0.08 * fat, 0.09 * fat]], 7, Vector3.ZERO, Color.WHITE, Vector2(2, 1))
+	var bare_upper := g.build()
+	g = Geo.new()
+	g.soft = true
+	g.loft("skin", [[-0.42, 0.036, 0.04], [-0.16, 0.052, 0.06, 0.01], [0.02, 0.05, 0.054]], 7, Vector3.ZERO, skin)
+	g.loft(pants, [[-0.43, 0.075, 0.09], [-0.4, 0.098, 0.115], [-0.36, 0.08, 0.095], [-0.32, 0.1, 0.112], [-0.28, 0.076, 0.085], [-0.265, 0.05, 0.055]], 8, Vector3.ZERO, Color.WHITE, Vector2(1, 0.4))
+	g.loft("rubber", boot, 7, Vector3.ZERO, Color(1.35, 1.0, 0.85))
+	var bare_lower := g.build()
+	_meshes[key] = {"bare_upper": bare_upper, "bare_lower": bare_lower, "torso": torso, "head": head, "upper_arm": upper_arm, "lower_arm": lower_arm, "upper_leg": upper_leg, "lower_leg": lower_leg}
 	return _meshes[key]
 
 
@@ -154,6 +180,20 @@ func set_detail(near: bool) -> void:
 		for node in find_children("*", "GeometryInstance3D", true, false):
 			if node != _blob:
 				(node as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if near else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+## Trousers round the ankles, or back up.
+func drop_trousers(down: bool) -> void:
+	if down == _undone:
+		return
+	_undone = down
+	for i in 2:
+		(_legs[i].get_child(0) as MeshInstance3D).mesh = _parts_now.bare_upper if down else _parts_now.upper_leg
+		(_knees[i].get_child(0) as MeshInstance3D).mesh = _parts_now.bare_lower if down else _parts_now.lower_leg
+
+
+func hips() -> Vector3:
+	return _hips.global_position
 
 
 func swing() -> void:
@@ -193,6 +233,11 @@ func animate(delta: float) -> void:
 			arm_l = Vector3(0.7, 0, 0.35); arm_r = Vector3(0.7, 0, -0.35); elbow_l = 1.4; elbow_r = 1.4; lean = -0.8 + sin(_time * 9.0) * 0.12
 		SQUAT:
 			arm_l = Vector3(0.9, 0, 0.3); arm_r = Vector3(0.9, 0, -0.3); elbow_l = 1.2; elbow_r = 1.2; lean = -0.55; tremble = 0.05
+		PEE:  # hands busy, hips forward, and a shake to finish (see Relief)
+			arm_l = Vector3(-0.05, 0, 0.36); arm_r = Vector3(-0.05, 0, -0.36); elbow_l = 0.85; elbow_r = 0.85; lean = 0.13 + sin(_time * 1.7) * 0.03; twist = sin(_time * 2.3) * 0.12
+		POO:
+			var push := maxf(sin(_time * 3.4), 0.0)
+			arm_l = Vector3(0.75, 0, 0.12); arm_r = Vector3(0.75, 0, -0.12); elbow_l = 1.35; elbow_r = 1.35; lean = -0.5 - 0.14 * push; tremble = 0.012 + 0.045 * push
 		ZOMBIE_WALK:
 			arm_l = Vector3(1.45 + sin(_time * 2.0) * 0.1, 0, 0); arm_r = Vector3(1.3 + cos(_time * 2.3) * 0.1, 0, 0); elbow_l = 0.1; elbow_r = 0.25; twist = s * 0.3
 		SCARED:
@@ -211,7 +256,7 @@ func animate(delta: float) -> void:
 		var side := s if i == 1 else -s
 		_legs[i].rotation.x = side * 0.62 * amount
 		_knees[i].rotation.x = -maxf(cos(_phase + (0.0 if i == 1 else PI)), 0.0) * 1.0 * amount - 0.04
-	_crouch = lerpf(_crouch, 1.0 if pose == SQUAT else 0.0, blend * 0.6)
+	_crouch = lerpf(_crouch, 1.0 if pose in [SQUAT, POO] else 0.0, blend * 0.6)
 	if _crouch > 0.01:
 		for i in 2:
 			_legs[i].rotation.x = lerpf(_legs[i].rotation.x, 1.15, _crouch)
