@@ -3,7 +3,7 @@ extends Node3D
 ## Bodily fluids and body parts. Flying bits leave a splat on whatever they hit, and splats stay for the whole match.
 ## Each peer makes its own mess, so nobody's puddles match exactly, and nothing here affects the rules.
 
-const COLORS := {"blood": Color(0.62, 0.03, 0.03), "puke": Color(0.72, 0.78, 0.18), "poop": Color(0.36, 0.2, 0.08)}
+const COLORS := {"blood": Color(0.62, 0.03, 0.03), "puke": Color(0.72, 0.78, 0.18), "poop": Color(0.36, 0.2, 0.08), "pee": Color(0.93, 0.8, 0.2)}
 const SPLATS_EACH := 1500  # per picture; the oldest are painted over
 const BITS_MAX := 260
 const CART_SPLATS := 26

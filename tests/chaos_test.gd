@@ -1,5 +1,5 @@
 extends Node
-## Pockets, opening hours, ultimates and disasters: godot --path . res://tests/chaos_test.tscn -- <folder>
+## Pockets, opening hours and disasters: godot --path . res://tests/chaos_test.tscn -- <folder>
 
 var out := ""
 var failed := false
@@ -15,13 +15,6 @@ func _ready() -> void:
 	await _start(Rules.FRANK)
 	await _pockets()
 	await _hours()
-	await _frank()
-	await _start(Rules.LEE)
-	await _lee()
-	await _start(Rules.RAJ)
-	await _raj()
-	await _start(Rules.FIZZ)
-	await _fizz()
 	await _start(Rules.FRANK)
 	await _disasters()
 	get_tree().quit(1 if failed else 0)
@@ -104,83 +97,6 @@ func _customers() -> int:
 	return game.npcs.filter(func(n: Npc) -> bool: return n.kind == Npc.CUSTOMER and n.state not in [Npc.OFF, Npc.DEAD]).size()
 
 
-## Puts the rival two metres in front of us, on open ground.
-func _face_off(gap := 2.0) -> void:
-	var me: Player = game.players[0]
-	var rival: Player = game.players[1]
-	rival.state = Player.OK
-	rival.hp = 100.0
-	me.place(Vector3(-15, 0, 10))
-	me.rotation.y = 0.0
-	me.pitch = 0.0
-	me.cooldown = 0.0
-	rival.place(Vector3(-15, 0, 10 - gap))
-	await _wait(0.1)
-
-
-func _frank() -> void:
-	var me: Player = game.players[0]
-	var rival: Player = game.players[1]
-	await _face_off()
-	game.act(0, "ability")
-	_check("ketchup only stings (%d hp)" % rival.hp, rival.hp > 90.0 and rival.hp < 100.0)
-	me.ult = 50.0
-	await _tap(KEY_V)
-	_check("no ultimate at half", me.ult_time == 0.0 and me.ult >= 50.0)
-	me.ult = 100.0
-	await _wait(0.1)
-	await _shot("ult_ready")
-	await _tap(KEY_V)
-	_check("V starts the sausage", me.ult_time > 7.0 and me.ult < 1.0)
-	await _face_off()
-	game.act(0, "attack")
-	await _wait(0.15)
-	await _shot("sausage")
-	_check("it launches people", rival.hp < 75.0 and rival.position.y > 0.2)
-	me.ult_time = 0.05
-	await _wait(0.2)
-	await _face_off()
-	game.act(0, "ability")
-	_check("and then it is over", rival.hp > 90.0)
-
-
-func _lee() -> void:
-	var me: Player = game.players[0]
-	await _face_off(8.0)
-	me.ult = 100.0
-	await _tap(KEY_V)
-	_check("noodles tie up a rival 8 m away", game.players[1].state == Player.TIED and me.ult < 10.0)
-	await _shot("noodles")
-
-
-func _raj() -> void:
-	await _face_off(5.0)
-	game.players[0].ult = 100.0
-	await _tap(KEY_V)
-	await _wait(1.0)
-	_check("gas everywhere (%d clouds)" % game._clouds.size(), game._clouds.size() >= 10)
-	await _shot("vindaloo")
-	await _wait(1.5)
-	_check("it knocks out the rival, not Raj", game.players[0].state == Player.OK and game.players[1].state == Player.STUN)
-
-
-func _fizz() -> void:
-	var me: Player = game.players[0]
-	await _face_off()
-	me.ult = 100.0
-	await _tap(KEY_V)
-	game.act(0, "ability")
-	_check("full spray without shaking", me.ult_time > 9.0 and me.charge < 0.0 and game.players[1].hp < 80.0)
-	me.place(Vector3(-15, 0, 20))
-	me.velocity = Vector3.ZERO
-	await _wait(0.3)
-	var from := me.position
-	_key(KEY_W, true)
-	await _wait(1.0)
-	_key(KEY_W, false)
-	_check("runs like mad (%.1f m/s)" % from.distance_to(me.position), from.distance_to(me.position) > 6.0)
-
-
 func _disasters() -> void:
 	var me: Player = game.players[0]
 	var cart: Stall = game.stalls[0]
@@ -220,14 +136,6 @@ func _disasters() -> void:
 	_check("in one piece, on the ground", me.state == Player.OK and me.position.y < 0.3 and cart.position.y < 0.1 and not cart.flying and game.town.is_free(cart.position) and cart.usable())
 	_check("the tornado blows itself out", not game.tornado.on)
 
-	me.place(game.town.nearest_free(cart.position + Vector3(1.5, 0, 1.5)))
-	game.start_chaos("quake")
-	var high := 0.0
-	for i in 30:
-		await _wait(0.05)
-		high = maxf(high, cart.position.y)
-	_check("the earthquake makes carts hop (%.2f m)" % high, high > 0.15)
-	await _wait(4.0)
 	game.pickups.clear()
 	game.start_chaos("weapons")
 	_check("five weapons at the sale", game.pickups.size() == 5)

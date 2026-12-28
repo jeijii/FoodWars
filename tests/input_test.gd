@@ -17,7 +17,7 @@ func _ready() -> void:
 	for who: int in [Rules.RAJ, Rules.FRANK]:
 		_click_on(game.menu._cards[who])
 		await _wait(0.4)
-		_check("clicking a card picks %s" % Rules.CHARS[who].name, game.lobby.seats[0][1] == who and game.menu.character == who)
+		_check("clicking a card picks %s" % Text.who(who, "name"), game.lobby.seats[0][1] == who and game.menu.character == who)
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png("%s/l_solo_%d.png" % [out, who])
 	await _press("START")

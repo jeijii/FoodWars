@@ -2,13 +2,13 @@
 
 importer="wav"
 type="AudioStreamWAV"
-uid="uid://dq0hka1j0m528"
-path="res://.godot/imported/quake.wav-f33b3a16d68603fb931767c132c8274f.sample"
+uid="uid://da20o3a3xs3md"
+path="res://.godot/imported/slam.wav-2e86915b8e55580ee396abbc60271ce7.sample"
 
 [deps]
 
-source_file="res://assets/sounds/quake.wav"
-dest_files=["res://.godot/imported/quake.wav-f33b3a16d68603fb931767c132c8274f.sample"]
+source_file="res://assets/sounds/slam.wav"
+dest_files=["res://.godot/imported/slam.wav-2e86915b8e55580ee396abbc60271ce7.sample"]
 
 [params]
 

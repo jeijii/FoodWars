@@ -41,6 +41,7 @@ var _fills: Array[MeshInstance3D] = []  # the same, in the sight glasses
 var _fill: ShaderMaterial
 var _level := 0.0
 var _closed: MeshInstance3D
+var body: StaticBody3D
 var _collider: CollisionShape3D
 var _tag: Label3D
 var _sound: AudioStreamPlayer3D
@@ -52,7 +53,7 @@ func setup(index: int, sfx: Sfx) -> void:
 	_model = Node3D.new()
 	add_child(_model)
 	_cart = Geo.put(_model, null)
-	var body := StaticBody3D.new()
+	body = StaticBody3D.new()
 	_collider = CollisionShape3D.new()
 	var shape := BoxShape3D.new()
 	shape.size = Vector3(2.2, 1.2, 1.0)

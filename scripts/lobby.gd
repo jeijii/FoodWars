@@ -117,7 +117,7 @@ func _knock(called: String, who: int) -> void:
 	var id := multiplayer.get_remote_sender_id()
 	if game.playing:
 		if game.peers.size() >= Rules.MAX_PLAYERS:
-			_refused.rpc_id(id, "That match is full.")
+			_refused.rpc_id(id, Text.of("lobby.full_match"))
 		else:
 			_state.rpc_id(id, game.human_seats(), bot_count, level, true)
 		return
@@ -128,7 +128,7 @@ func _knock(called: String, who: int) -> void:
 			seats[i] = [id, _free_character(clampi(who, 0, 3)), game.tidy(called), false]
 			_sync()
 			return
-	_refused.rpc_id(id, "That lobby is full.")
+	_refused.rpc_id(id, Text.of("lobby.full_lobby"))
 
 
 @rpc("any_peer", "reliable")

@@ -33,7 +33,7 @@ func _ready() -> void:
 			cart.supply.assign([0, amounts[0], amounts[1], amounts[2], 0])
 			await _wait(1.0)
 			var now: float = float(cart._pile.multimesh.visible_instance_count) if who in [Rules.FRANK, Rules.RAJ] else cart._liquids[0].position.y * float(cart._liquids[0].visible)
-			_check("%s shows less at %d servings" % [Rules.CHARS[who].name, cart.total()], now < before)
+			_check("%s shows less at %d servings" % [Text.who(who, "name"), cart.total()], now < before)
 			before = now
 			await RenderingServer.frame_post_draw
 			get_viewport().get_texture().get_image().save_png("%s/s_%d_%02d.png" % [out, who, cart.total()])

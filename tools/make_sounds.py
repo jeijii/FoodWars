@@ -153,5 +153,13 @@ save("relief", x + band(white(.9), 600, 3000) * .12 * np.sin(np.pi * t(.9)), .6)
 # Chaos
 x = band(white(4.0), 60, 480) * (1 + .45 * np.sin(2 * np.pi * .5 * t(4.0))) + band(white(4.0), 500, 1500) * .28 * (1 + .7 * np.sin(2 * np.pi * .75 * t(4.0)))
 save("wind_loop", x, .8)
-save("quake", np.tanh(2.5 * band(white(1.2), 22, 130)) * np.sin(np.pi * t(1.2) / 1.2) ** .5 + band(white(1.2), 200, 1500) * .12 * env(1.2, 3), .9)
+# Abilities
+save("slam", np.tanh(2.6 * (np.sin(sweep(.9, 120, 26)) * env(.9, 6, .002) + band(white(.9), 40, 700) * env(.9, 8, .002))) + band(white(.9), 300, 2500) * .25 * env(.9, 7), .95)
+save("spin", band(white(1.4), 500, 3800) * np.maximum(np.sin(2 * np.pi * 9 * t(1.4)), 0) ** 2 * np.minimum((1.4 - t(1.4)) * 5, 1), .6)
+save("parry", sum(np.sin(2 * np.pi * f * t(.45)) * env(.45, d) for f, d in ((1870, 10), (2790, 13), (4310, 18))) + band(white(.45), 1500, 9000) * env(.45, 45, .001) * 1.5, .7)
+save("splash", band(white(.7), 500, 6000) * env(.7, 6, .01) * (1 + .5 * np.sin(2 * np.pi * 17 * t(.7))) + np.sin(sweep(.7, 300, 90)) * env(.7, 14) * .4, .7)
+save("burn", band(white(.35), 2500, 9000) * env(.35, 10, .01) * (1 + .6 * np.sin(2 * np.pi * 37 * t(.35))), .5)
+save("steam", band(white(2.2), 1800, 9000) * np.minimum(t(2.2) * 8, 1) * np.exp(-t(2.2) * 1.4), .7)
+x = band(white(1.0), 180, 1900) * (1 + .7 * np.sin(2 * np.pi * 13 * t(1.0)) + .4 * np.sin(2 * np.pi * 29 * t(1.0))) + voice(1.0, 120, 120, ((480, 1), (900, .7)), .9) * .5
+save("puke_loop", x, .7)
 print(len(os.listdir(OUT)), "sounds")

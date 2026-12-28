@@ -27,6 +27,8 @@ var filth := 0
 var poison := false  # ate something it should not have
 var owner_slot := -1  # who served it last, or who raised it
 var fuse := -1.0
+var shove := Vector3.ZERO  # which way they were sent flying
+var slow := 0.0  # seconds left of being stuck in curry
 var net_position := Vector3.ZERO
 var net_yaw := 0.0
 
@@ -86,6 +88,8 @@ func spawn(new_kind: int, at: Vector3, new_look: int) -> void:
 	owner_slot = -1
 	fuse = -1.0
 	timer = 0.0
+	shove = Vector3.ZERO
+	slow = 0.0
 	pause = 0.0
 	hunger = randf_range(1.0, 10.0)
 	stop()
@@ -102,6 +106,8 @@ func stop() -> void:
 
 ## Host: walk towards a place. Returns true on arrival.
 func walk(town: Town, goal: Vector3, speed: float, delta: float, push := Vector3.ZERO) -> bool:
+	if slow > 0.0:
+		speed *= Rules.CURRY_SLOW
 	_repath -= delta
 	if goal.distance_to(_goal) > 0.7 and _repath <= 0.0 or _path.is_empty():
 		_goal = goal

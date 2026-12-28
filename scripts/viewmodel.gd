@@ -9,6 +9,7 @@ var _left: Node3D
 var _tool: MeshInstance3D
 var _crate: MeshInstance3D
 var _links: Array[Node3D] = []
+var _fan: Node3D
 var _who := 0
 var _swing := 0.0
 var _ability := 0.0
@@ -28,7 +29,7 @@ func build(who: int) -> void:
 	_left.scale.x = -1.0
 	_tool = Geo.put(_right, null, Vector3(0, 0.02, -0.07))
 	_crate = Geo.put(self, null, Vector3(0, -0.52, -0.62))
-	# The floppy sausage and the noodle are chains of links that lag behind the hand.
+	# The sausage and the noodle are chains of links that lag behind the hand.
 	var parent: Node3D = _right
 	for i in LINKS:
 		var link := Node3D.new()
@@ -37,6 +38,7 @@ func build(who: int) -> void:
 		Geo.put(link, Props.mesh("bigsausage" if who == Rules.FRANK else "noodlelink"))
 		_links.append(link)
 		parent = link
+	_fan = Props.noodle_fan(self, 0.55)
 	for node in find_children("*", "GeometryInstance3D", true, false):
 		(node as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
@@ -105,7 +107,7 @@ func refresh(delta: float, p: Player, bob: float, amount: float) -> void:
 	elif not p.hold_kind.is_empty():
 		var t := Time.get_ticks_msec() * 0.014
 		right = Vector3(0.16 + sin(t) * 0.05, -0.3 + cos(t) * 0.03, -0.55); left = Vector3(-0.16 - cos(t) * 0.05, -0.3 + sin(t) * 0.03, -0.55)
-	var sausage := _who == Rules.FRANK and p.ult_time > 0.0
+	var sausage := _who == Rules.FRANK and _ability > 0.0
 	var whip := _who == Rules.LEE and _ability > 0.0
 	for i in LINKS:
 		_links[i].visible = sausage or whip
@@ -114,7 +116,12 @@ func refresh(delta: float, p: Player, bob: float, amount: float) -> void:
 		elif whip:
 			_links[i].rotation = Vector3(sin(_ability * 8.0 - i * 0.9) * 0.35 * _ability, sin(_ability * 6.0 - i) * 0.25 * _ability, 0)
 			_links[i].scale = Vector3(1, 1, 1.0 + 0.9 * sin(_ability * PI))
-	_tool.visible = not carrying and not p.pushing and not sausage and not whip and p.state == Player.OK
+	_fan.visible = p.block > 0.0
+	if _fan.visible:
+		_fan.position = base + Vector3(0, -0.06, -0.85)
+		_fan.rotation.z -= delta * 26.0
+		right = Vector3(0.1, -0.2, -0.6)
+	_tool.visible = not _fan.visible and not carrying and not p.pushing and not sausage and not whip and p.state == Player.OK
 	_tool.mesh = Props.weapon(p.weapon) if p.weapon > 0 else Props.hand_tool(_who)
 	if _swing > 0.0:
 		var k := sin(_swing * PI)
@@ -132,9 +139,7 @@ func refresh(delta: float, p: Player, bob: float, amount: float) -> void:
 		right += Vector3(-0.12, 0.12, -0.2) * sin(_ability * PI)
 	if p.charge >= 0.0:
 		if _who == Rules.FIZZ:
-			right += Vector3(-0.1, 0.1 + sin(Time.get_ticks_msec() * 0.05) * 0.06 * minf(p.charge + 0.4, 1.4), 0)
-		elif _who == Rules.RAJ:
-			right_turn.x -= 0.5
+			right += Vector3(-0.1, 0.1 + sin(Time.get_ticks_msec() * 0.05) * 0.06 * (0.4 + 1.6 * Rules.fizz(p.charge)), 0)
 	if _poke > 0.0:
 		right += Vector3(-0.1, -0.03, -0.17) * sin(_poke * PI)
 		right_turn.x -= 0.4 * sin(_poke * PI)

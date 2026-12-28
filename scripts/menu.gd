@@ -42,7 +42,7 @@ func _ready() -> void:
 	pick(randi() % 4)
 	var lobby: int = game.online.first_lobby()
 	if lobby != 0:
-		say("Joining your friend...")
+		say(Text.of("menu.joining_friend"))
 		game.online.join_lobby.call_deferred(lobby)
 
 
@@ -113,30 +113,30 @@ func _build() -> void:
 	col.alignment = BoxContainer.ALIGNMENT_CENTER
 	col.add_theme_constant_override("separation", 9)
 	_main.add_child(col)
-	var logo := _label(col, "FOOD WARS", 104, Hud.GOLD)
+	var logo := _label(col, Text.of("menu.title"), 104, Hud.GOLD)
 	logo.add_theme_color_override("font_shadow_color", Color(0.6, 0.12, 0.06))
 	logo.add_theme_constant_override("shadow_offset_x", 5)
 	logo.add_theme_constant_override("shadow_offset_y", 6)
 	logo.add_theme_constant_override("outline_size", 16)
-	_label(col, "Sell questionable food. Ruin everyone else's.", 22)
-	_button(col, "PLAY SOLO WITH BOTS", func() -> void: game.open_solo()).add_theme_font_size_override("font_size", 32)
-	_button(col, "HOST ON STEAM", func() -> void: game.host_steam())
+	_label(col, Text.of("menu.slogan"), 22)
+	_button(col, Text.of("menu.solo"), func() -> void: game.open_solo()).add_theme_font_size_override("font_size", 32)
+	_button(col, Text.of("menu.host"), func() -> void: game.host_steam())
 	var joining := HBoxContainer.new()
 	col.add_child(joining)
 	_address = LineEdit.new()
-	_address.placeholder_text = "Join code"
+	_address.placeholder_text = Text.of("menu.code_box")
 	_address.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_address.custom_minimum_size.x = 270
 	_address.max_length = 5
 	_address.text_submitted.connect(func(_t: String) -> void: _join())
 	joining.add_child(_address)
-	_button(joining, "JOIN", _join)
-	_button(col, "FIND OPEN GAMES", func() -> void:
-		say("Looking...")
+	_button(joining, Text.of("menu.join"), _join)
+	_button(col, Text.of("menu.find"), func() -> void:
+		say(Text.of("menu.looking"))
 		game.online.browse())
 	_games = VBoxContainer.new()
 	col.add_child(_games)
-	_button(col, "QUIT", func() -> void: get_tree().quit())
+	_button(col, Text.of("menu.quit"), func() -> void: get_tree().quit())
 	_status = _label(col, message, 20, Color(1.0, 0.6, 0.4))
 	game.online.failed.connect(say)
 	game.online.found.connect(_list_games)
@@ -164,13 +164,13 @@ func _build() -> void:
 	box.custom_minimum_size.x = 380
 	box.add_theme_constant_override("separation", 10)
 	_pause.add_child(box)
-	_label(box, "PAUSED (sort of)", 48, Hud.GOLD).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_label(box, Text.of("menu.paused"), 48, Hud.GOLD).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_label(box, "", 26).name = "Address"
-	_invite = _button(box, "INVITE STEAM FRIENDS", func() -> void: game.online.invite_friends())
-	_copy = _button(box, "COPY JOIN CODE", func() -> void: DisplayServer.clipboard_set(game.online.code))
-	_button(box, "BACK TO WORK", pause)
-	_button(box, "LEAVE GAME", func() -> void: game.leave())
-	_button(box, "QUIT", func() -> void: get_tree().quit())
+	_invite = _button(box, Text.of("menu.invite_friends"), func() -> void: game.online.invite_friends())
+	_copy = _button(box, Text.of("menu.copy_code"), func() -> void: DisplayServer.clipboard_set(game.online.code))
+	_button(box, Text.of("menu.resume"), pause)
+	_button(box, Text.of("menu.leave"), func() -> void: game.leave())
+	_button(box, Text.of("menu.quit"), func() -> void: get_tree().quit())
 
 
 # --- Lobby ---------------------------------------------------------------
@@ -223,7 +223,7 @@ func _build_room() -> void:
 	left.custom_minimum_size.x = 292
 	left.add_theme_constant_override("separation", 7)
 	columns.add_child(left)
-	_label(left, "THE LINE-UP", 42, Hud.GOLD)
+	_label(left, Text.of("lobby.title"), 42, Hud.GOLD)
 	for i in Rules.MAX_PLAYERS:
 		var v := _panel(left)
 		v.add_theme_constant_override("separation", 0)
@@ -238,15 +238,15 @@ func _build_room() -> void:
 	_label(_code_row, "", 30, Hud.GOLD).name = "Code"
 	var share := HBoxContainer.new()
 	_code_row.add_child(share)
-	_button(share, "COPY", func() -> void: DisplayServer.clipboard_set(game.online.code))
-	_button(share, "INVITE", func() -> void: game.online.invite_friends())
+	_button(share, Text.of("lobby.copy"), func() -> void: DisplayServer.clipboard_set(game.online.code))
+	_button(share, Text.of("lobby.invite"), func() -> void: game.online.invite_friends())
 	var gap := Control.new()
 	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	left.add_child(gap)
 	_bots_button = _button(left, "", func() -> void: game.lobby.set_rules((game.lobby.bot_count + 1) % 4, game.lobby.level))
 	_level_button = _button(left, "", func() -> void: game.lobby.set_rules(game.lobby.bot_count, (game.lobby.level + 1) % 3))
-	_button(left, "LEAVE", func() -> void: game.leave())
+	_button(left, Text.of("lobby.leave"), func() -> void: game.leave())
 
 	# The stage shows through the middle, with the four cards under it.
 	var middle := VBoxContainer.new()
@@ -272,7 +272,7 @@ func _build_room() -> void:
 		var face := _face(i, 88)
 		face.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		v.add_child(face)
-		_label(v, Rules.CHARS[i].name, 26, Hud.GOLD).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_label(v, Text.who(i, "name"), 26, Hud.GOLD).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		var note := _label(v, "", 16)
 		note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_card_notes.append(note)
@@ -338,14 +338,14 @@ func _show_room() -> void:
 		var s: Array = lobby.seats[i]
 		var row: Dictionary = _seat_rows[i]
 		var taken: bool = s[0] != 0
-		row.name.text = (s[2] if s[2] else "PLAYER %d" % (i + 1)).to_upper() if taken else ("BOT" if bots_left > 0 else "EMPTY SEAT")
+		row.name.text = (s[2].to_upper() if s[2] else Text.of("lobby.player", {"number": i + 1})) if taken else Text.of("lobby.bot" if bots_left > 0 else "lobby.empty")
 		if i == me and not s[2]:
-			row.name.text = "YOU"
+			row.name.text = Text.of("lobby.you")
 		if taken:
-			row["as"].text = "%s, %s" % [Rules.CHARS[s[1]].name, Rules.GUIDE[s[1]].trade.to_lower()]
-			row.state.text = "HOST" if s[0] == 1 and not lobby.solo() else ("PLAYING" if lobby.running else ("READY" if s[3] else "CHOOSING"))
+			row["as"].text = Text.of("lobby.playing_as", {"name": Text.who(s[1], "name"), "trade": Text.who(s[1], "trade").to_lower()})
+			row.state.text = Text.of("lobby.host" if s[0] == 1 and not lobby.solo() else ("lobby.playing" if lobby.running else ("lobby.ready" if s[3] else "lobby.choosing")))
 		else:
-			row["as"].text = "whoever is left over" if bots_left > 0 and not lobby.running else ("up for grabs" if lobby.running else "waiting for a friend")
+			row["as"].text = Text.of("lobby.seat_bot" if bots_left > 0 and not lobby.running else ("lobby.seat_open" if lobby.running else "lobby.seat_waiting"))
 			row.state.text = ""
 			bots_left -= 1
 		row.state.add_theme_color_override("font_color", Color(0.55, 1.0, 0.45) if taken and s[3] else Color(1.0, 0.75, 0.35))
@@ -355,57 +355,74 @@ func _show_room() -> void:
 		var other := by >= 0 and by != me
 		_cards[who].set_pressed_no_signal(who == mine)
 		_cards[who].modulate = Color(0.55, 0.5, 0.5) if other else Color.WHITE
-		_card_notes[who].text = "taken by %s" % (lobby.seats[by][2] if lobby.seats[by][2] else "player %d" % (by + 1)) if other else ("YOUR PICK" if who == mine else Rules.GUIDE[who].trade.to_lower())
+		_card_notes[who].text = Text.of("lobby.taken_by", {"name": lobby.seats[by][2] if lobby.seats[by][2] else Text.of("lobby.player", {"number": by + 1}).to_lower()}) if other else (Text.of("lobby.your_pick") if who == mine else Text.who(who, "trade").to_lower())
 	_code_row.visible = game.online.lobby != 0
-	(_code_row.get_node("Code") as Label).text = "CODE  " + game.online.code
+	(_code_row.get_node("Code") as Label).text = Text.of("lobby.code", {"code": game.online.code})
 	var host := lobby.hosting()
-	_bots_button.text = "BOTS: %d" % (maxi(lobby.bot_count, 1) if lobby.solo() else lobby.bot_count)
-	_level_button.text = "BOT SKILL: " + Rules.BOT_LEVELS[lobby.level].name
+	_bots_button.text = Text.of("lobby.bots", {"count": maxi(lobby.bot_count, 1) if lobby.solo() else lobby.bot_count})
+	_level_button.text = Text.of("lobby.bot_skill", {"level": Text.of("bots.level_%d" % (lobby.level + 1))})
 	_bots_button.disabled = not host
 	_level_button.disabled = not host
 	_bots_button.visible = not lobby.running
 	_level_button.visible = not lobby.running
 	if lobby.running:
-		_go.text = "JOIN THE MATCH"
-		_hint.text = "The match has started. Pick somebody nobody else is playing."
+		_go.text = Text.of("lobby.join_match")
+		_hint.text = Text.of("lobby.join_hint")
 	elif host:
-		_go.text = "START THE MATCH" if lobby.everyone_ready() else "START ANYWAY"
-		_hint.text = "" if lobby.everyone_ready() else "Not everyone is ready yet."
+		_go.text = Text.of("lobby.start" if lobby.everyone_ready() else "lobby.start_anyway")
+		_hint.text = "" if lobby.everyone_ready() else Text.of("lobby.not_ready_hint")
 	else:
-		_go.text = "NOT READY AFTER ALL" if me >= 0 and lobby.seats[me][3] else "READY"
-		_hint.text = "Waiting for the host to start." if me >= 0 and lobby.seats[me][3] else "Pick a character, then press ready."
+		_go.text = Text.of("lobby.press_unready" if me >= 0 and lobby.seats[me][3] else "lobby.press_ready")
+		_hint.text = Text.of("lobby.waiting_hint" if me >= 0 and lobby.seats[me][3] else "lobby.pick_hint")
 
 
+## Everything there is to know about one character, to read up on before playing.
 func _fill_sheet(who: int) -> void:
 	for child in _sheet.get_children():
 		child.free()
 	var c: Dictionary = Rules.CHARS[who]
-	var guide: Dictionary = Rules.GUIDE[who]
-	_label(_sheet, c.name, 46, Hud.GOLD)
-	_label(_sheet, "%s        $%d a plate" % [guide.trade, c.price], 22)
-	var recharge: String = "" if c.cooldown <= 0.0 else "   (every %s s)" % str(c.cooldown).trim_suffix(".0")
-	for part: Array in [["COOKING", guide.cook], ["RIGHT CLICK: %s%s" % [c.ability, recharge], guide.power], ["ULTIMATE (V): %s" % c.ult, guide.ult], ["ALWAYS", guide.passive],
-			["TOPPINGS", "%s and %s" % [c.tops[0].capitalize(), c.tops[1]]]]:
-		var head := _label(_sheet, part[0], 19, Color(1.0, 0.62, 0.35))
-		head.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		var body := _label(_sheet, part[1], 18)
-		body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_label(_sheet, "+  " + guide.good, 19, Color(0.6, 1.0, 0.45))
-	_label(_sheet, "-  " + guide.bad, 19, Color(1.0, 0.5, 0.4))
+	_label(_sheet, Text.who(who, "name"), 40, Hud.GOLD)
+	_label(_sheet, Text.of("lobby.price", {"trade": Text.who(who, "trade"), "price": c.price}), 20)
+	_entry(Text.of("lobby.cooking"), Text.who(who, "cook"), Color(0.95, 0.8, 0.6))
+	for part: String in ["attack", "move", "ult"]:
+		_entry(Text.of("lobby." + part, {"ability": Text.who(who, part)}) + _every(c, part), Text.who(who, part + "_how", {"seconds": ability_seconds(who, part)}), Color(1.0, 0.62, 0.35))
+	_entry(Text.of("lobby.passive"), Text.who(who, "passive"), Color(0.95, 0.8, 0.6))
+	for part: Array in [["good", Color(0.6, 1.0, 0.45)], ["bad", Color(1.0, 0.5, 0.4)]]:
+		_label(_sheet, Text.of("lobby." + part[0], {"text": Text.who(who, part[0])}), 17, part[1]).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+
+
+func _entry(head: String, body: String, color: Color) -> void:
+	var pair := VBoxContainer.new()
+	pair.add_theme_constant_override("separation", -3)
+	_sheet.add_child(pair)
+	for l: Label in [_label(pair, head, 19, color), _label(pair, body, 17)]:
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.add_theme_constant_override("line_spacing", -1)
+
+
+static func _every(c: Dictionary, part: String) -> String:
+	var wait: float = {"attack": c.cooldown, "move": c.move_cooldown}.get(part, 0.0)
+	return "" if wait <= 0.0 else "   " + Text.of("lobby.every", {"seconds": str(wait).trim_suffix(".0")})
+
+
+## How long an ability lasts, for the texts that say so.
+static func ability_seconds(who: int, part: String) -> String:
+	var seconds: float = Rules.CHARS[who].ult_seconds if part == "ult" else {Rules.LEE: Rules.SPIN_SECONDS, Rules.RAJ: Rules.CURRY_SECONDS}.get(who, 0.0)
+	return str(seconds).trim_suffix(".0")
 
 
 func _join() -> void:
-	say("Looking for the game...")
+	say(Text.of("menu.looking_for_game"))
 	game.online.join_code(_address.text)
 
 
 func _list_games(games: Array) -> void:
 	for child in _games.get_children():
 		child.queue_free()
-	say("" if games else "No open games right now. Host one!")
+	say("" if games else Text.of("menu.no_games"))
 	for g: Dictionary in games.slice(0, 4):
-		_button(_games, "%s   %d/%d players" % [g.code, g.players, Rules.MAX_PLAYERS], func() -> void:
-			say("Joining...")
+		_button(_games, Text.of("menu.open_game", {"code": g.code, "players": g.players, "max": Rules.MAX_PLAYERS}), func() -> void:
+			say(Text.of("menu.joining"))
 			game.online.join_lobby(g.lobby))
 
 
@@ -430,9 +447,8 @@ func pick(who: int) -> void:
 	Geo.put(_person.hand, Props.hand_tool(who)).rotation.x = -PI / 2
 	for i in 2:
 		Geo.put(_stage, Props.mesh("dish:%d" % who), Vector3(-0.3 + 0.4 * i, 1.15, -0.4))
-	var info := Rules.CHARS[who]
-	_title.text = "%s, %s" % [info.name, Rules.GUIDE[who].trade]
-	_about.text = "%s\n%s\n%s" % [info.how, info.power, info.passive]
+	_title.text = Text.of("menu.who", {"name": Text.who(who, "name"), "trade": Text.who(who, "trade")})
+	_about.text = "%s  /  %s  /  %s" % [Text.who(who, "attack"), Text.who(who, "move"), Text.who(who, "ult")]
 
 
 func _process(delta: float) -> void:
@@ -473,6 +489,6 @@ func pause() -> void:
 	var line: Label = _pause.find_child("Address", true, false)
 	line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var on_steam: bool = game.online.lobby != 0
-	line.text = "Join code:  " + game.online.code if on_steam else ""
+	line.text = Text.of("menu.paused_code", {"code": game.online.code}) if on_steam else ""
 	_invite.visible = on_steam
 	_copy.visible = on_steam

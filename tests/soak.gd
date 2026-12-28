@@ -25,12 +25,20 @@ func _ready() -> void:
 	var parked := [-1, -1, -1, -1]
 	var fresh := 0  # crates the bots got out of the truck
 	var crates := 0
+	var used := {}  # ability -> times
+	var before := {}
 	var started := Time.get_ticks_msec()
 	while game.clock < seconds and game.winner < 0:
 		await get_tree().physics_frame
 		for slot: int in game.bots:
-			var key: String = "%s %s" % [Rules.CHARS[game.players[slot].who].name, game.bots[slot]._job]
+			var key: String = "%s %s" % [Text.who(game.players[slot].who, "name"), game.bots[slot]._job]
 			jobs[key] = jobs.get(key, 0) + 1
+		for p: Player in game.players:
+			var now := {"attack": p.cooldown, "move": 100.0 if p.jet else p.move_cooldown, "ult": 100.0 - p.ult}
+			for part: String in now:
+				var key: String = Text.who(p.who, part)
+				used[key] = used.get(key, 0) + int(now[part] > before.get(key, 0.0) + 0.3 and before.has(key))
+				before[key] = now[part]
 		for s: Stall in game.stalls:
 			var place := Town.district(s.position)
 			if not s.carried and not s.flying and place != parked[s.slot]:
@@ -41,9 +49,10 @@ func _ready() -> void:
 		crates = game.truck.crates
 		if game.clock > next:
 			next += 60.0
-			print("%4ds  %s   deaths %s  stock %s" % [int(game.clock), ", ".join(game.stalls.map(func(s: Stall) -> String: return "%s $%d" % [Rules.CHARS[s.who].name, s.money])),
+			print("%4ds  %s   deaths %s  stock %s" % [int(game.clock), ", ".join(game.stalls.map(func(s: Stall) -> String: return "%s $%d" % [Text.who(s.who, "name"), s.money])),
 				game.players.map(func(p: Player) -> int: return p.deaths), game.stalls.map(func(s: Stall) -> int: return s.total())])
 	print("finished at %ds, winner %s, %.1f s real" % [int(game.clock), game.winner, (Time.get_ticks_msec() - started) / 1000.0])
+	print("abilities used: %s" % used)
 	print("crates unloaded from the truck: %d" % fresh)
 	print("districts changed %s, appetites %s" % [moves, game.appetite.map(func(a: float) -> float: return snappedf(a, 0.1))])
 	var keys := jobs.keys()

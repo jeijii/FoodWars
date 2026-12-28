@@ -11,9 +11,9 @@ const BINS: Array[Vector3] = [Vector3(-12.6, 0, -6), Vector3(12.6, 0, 6), Vector
 	Vector3(-17, 0, 41.5), Vector3(16, 0, -41.6), Vector3(0, 0, 30.4), Vector3(24, 0, 9.5), Vector3(-20, 0, 12.6), Vector3(-6, 0, -17.6)]
 ## The districts. Each one has its own appetite, see Rules.
 const HOTSPOTS: Array[Dictionary] = [
-	{"name": "MARKET PLAZA", "at": Vector3(0, 0, 6)}, {"name": "TOWN HALL", "at": Vector3(0, 0, -23)}, {"name": "THE PARK", "at": Vector3(-29, 0, 0)},
-	{"name": "PETROL STATION", "at": Vector3(25, 0, 0)}, {"name": "BAZAAR ALLEY", "at": Vector3(0, 0, 30)}, {"name": "WAREHOUSE YARD", "at": Vector3(30, 0, 35)},
-	{"name": "FLEA MARKET", "at": Vector3(-23.5, 0, -23)}, {"name": "BUILDING SITE", "at": Vector3(-23, 0, 24.5)}, {"name": "CAR PARK", "at": Vector3(23, 0, -24.5)}]
+	{"id": "plaza", "at": Vector3(0, 0, 6)}, {"id": "town_hall", "at": Vector3(0, 0, -23)}, {"id": "park", "at": Vector3(-29, 0, 0)},
+	{"id": "petrol", "at": Vector3(25, 0, 0)}, {"id": "bazaar", "at": Vector3(0, 0, 30)}, {"id": "warehouse", "at": Vector3(30, 0, 35)},
+	{"id": "flea_market", "at": Vector3(-23.5, 0, -23)}, {"id": "building_site", "at": Vector3(-23, 0, 24.5)}, {"id": "car_park", "at": Vector3(23, 0, -24.5)}]
 const STARTS: Array[Vector3] = [Vector3(-23.5, 0, -22), Vector3(22.5, 0, -23), Vector3(-22.5, 0, 23.5), Vector3(30, 0, 36)]
 const RICH_BIN := 27.0  # bins this far out have better leftovers in them
 const EXITS: Array[Vector3] = [Vector3(-15, 0, -47), Vector3(15, 0, -47), Vector3(-15, 0, 47), Vector3(15, 0, 47), Vector3(-47, 0, -15), Vector3(-47, 0, 15), Vector3(47, 0, -15), Vector3(47, 0, 15)]
@@ -83,6 +83,10 @@ static func district(at: Vector3) -> int:
 		if at.distance_squared_to(HOTSPOTS[i].at) < at.distance_squared_to(HOTSPOTS[best].at):
 			best = i
 	return best
+
+
+static func place_name(i: int) -> String:
+	return Text.of("places." + HOTSPOTS[i].id)
 
 
 static func rich_bin(i: int) -> bool:

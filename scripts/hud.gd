@@ -16,6 +16,8 @@ var hit := 0.0
 var show_help := false
 var _banner: Array = ["", "", 0.0]  # big words, small words, seconds left
 var show_map := false
+var plane: Array = [Vector3.ZERO, 0.0]  # where it is coming down, and in how many seconds
+var _steamed := 0.0  # 0..1
 var win_shown := 0.0
 var _messages: Array[Dictionary] = []
 var _started := false
@@ -47,9 +49,9 @@ func _ready() -> void:
 
 func begin() -> void:
 	_started = true
-	message("Serve food, get rich. First to $%d wins" % Rules.WIN_MONEY, -1)
-	message("Your cart is empty. Dig something out of a TRASH bin first", -1)
-	message("Tab shows the map, H the controls", -1)
+	message(Text.of("notes.start_1", {"money": Rules.WIN_MONEY}), -1)
+	message(Text.of("notes.start_2"), -1)
+	message(Text.of("notes.start_3"), -1)
 
 
 func end() -> void:
@@ -76,6 +78,8 @@ func _process(delta: float) -> void:
 	hit = maxf(hit - delta * 5.0, 0.0)
 	win_shown += delta
 	_banner[2] -= delta
+	plane[1] -= delta
+	_steamed = move_toward(_steamed, 1.0 if game.playing and game.steamed(game.players[game.my_slot]) else 0.0, delta * 2.5)
 	for m in _messages:
 		m.t += delta
 	_messages = _messages.filter(func(m: Dictionary) -> bool: return m.t < 6.5)
@@ -134,9 +138,33 @@ func _draw() -> void:
 		_on.draw_texture_rect(Art.tex("splat%d" % s.kind), Rect2(-px / 2, -px / 2, px, px), false, Color(s.color, clampf(5.0 - s.t, 0.0, 0.92)))
 	_on.draw_set_transform(Vector2.ZERO)
 	_markers(me, stall)
+	_steam()
 	if me.state != Player.DEAD:
 		_gauges(me, stall)
 		_crosshair(me)
+
+
+## Lee's steam: everything is white except for a thin gap.
+func _steam() -> void:
+	if _steamed < 0.02:
+		return
+	var now := Time.get_ticks_msec() / 1000.0
+	var gap := lerpf(size.y * 0.6, size.y * 0.04, smoothstep(0.0, 1.0, _steamed))
+	var mid := size.y / 2 + sin(now * 0.9) * size.y * 0.012
+	var solid := Color(0.86, 0.87, 0.85, minf(_steamed * 1.6, 0.985))
+	var none := Color(solid, 0.0)
+	var soft := size.y * 0.05
+	for way: float in [-1.0, 1.0]:
+		var inner := mid + way * gap
+		var outer := inner + way * soft
+		var edge := 0.0 if way < 0.0 else size.y
+		_on.draw_rect(Rect2(0, minf(outer, edge), size.x, maxf(absf(edge - outer), 0.0)), solid)
+		_on.draw_polygon(PackedVector2Array([Vector2(0, inner), Vector2(size.x, inner), Vector2(size.x, outer), Vector2(0, outer)]), PackedColorArray([none, none, solid, solid]))
+		for i in 9:  # curling along the edge
+			var px := size.y * (0.16 + 0.05 * sin(i * 2.1))
+			var x := fposmod(i / 9.0 * size.x * 1.2 + now * (26.0 + 9.0 * (i % 3)) * way, size.x + px * 2) - px
+			_on.draw_texture_rect(Art.tex("puff"), Rect2(x - px / 2, outer + way * px * 0.18 - px / 2, px, px), false, Color(0.97, 0.98, 0.96, 0.5 * _steamed))
+	words(Vector2(size.x / 2, size.y * 0.24), Text.of("hud.in_steam"), 26, Color(0.35, 0.36, 0.36, _steamed), HORIZONTAL_ALIGNMENT_CENTER)
 
 
 func _draw_panels() -> void:
@@ -167,7 +195,7 @@ func _crosshair(me: Player) -> void:
 	var hot: bool = not game.station.is_empty()
 	if me.relieving() > 0:  # keep the view clear
 		var b := Vector2(size.x / 2, size.y - 130)
-		words(b, "HOLD IT...  OR RATHER, DON'T", 26, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+		words(b, Text.of("hud.hold_it"), 26, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 		bar(Rect2(b.x - 130, b.y + 14, 260, 14), me.hold_time / me.hold_need, GOLD)
 		return
 	var color := GOLD if hot else CREAM
@@ -194,7 +222,7 @@ func _score() -> void:
 		_on.draw_rect(Rect2(18, y, 268, h), INK)
 		_on.draw_rect(Rect2(18, y, 268 * clampf(float(s.money) / Rules.WIN_MONEY, 0.0, 1.0), h), Rules.COLORS[i].darkened(0.15))
 		_on.draw_rect(Rect2(18, y, 5, h), Rules.COLORS[i])
-		words(Vector2(32, y + h - 7), game.title(i) + (" (YOU)" if mine else ""), 22 if mine else 17)
+		words(Vector2(32, y + h - 7), Text.of("hud.you", {"name": game.title(i)}) if mine else game.title(i), 22 if mine else 17)
 		words(Vector2(278, y + h - 7), "$%d" % s.money, 24 if mine else 18, GOLD if mine else CREAM, HORIZONTAL_ALIGNMENT_RIGHT)
 		y += h + 5
 
@@ -214,14 +242,14 @@ func _clock() -> void:
 	_on.draw_line(mid, mid + Vector2.from_angle(way.call(hour)) * 25, CREAM, 4)
 	_on.draw_circle(mid, 4, CREAM)
 	words(c + Vector2(-58, 40), "%02d:%02d" % [int(hour), int(fmod(hour, 1.0) * 6) * 10], 30, GOLD if open else Color(0.65, 0.78, 1.0))
-	words(c + Vector2(120, 38), "%d:%02d left" % [left / 60, left % 60], 19, CREAM, HORIZONTAL_ALIGNMENT_RIGHT)
+	words(c + Vector2(120, 38), Text.of("hud.time_left", {"minutes": left / 60, "seconds": "%02d" % (left % 60)}), 19, CREAM, HORIZONTAL_ALIGNMENT_RIGHT)
 	var change := ceili(Rules.until_change(game.clock))
 	var soon := open and change <= 15
-	words(c + Vector2(-58, 65), ("OPEN, closes in %d" if open else "CLOSED, opens in %d") % change, 18, Color(1.0, 0.45, 0.3) if soon else (Color(0.5, 1.0, 0.4) if open else Color(0.65, 0.78, 1.0)))
+	words(c + Vector2(-58, 65), Text.of("hud.open" if open else "hud.closed", {"seconds": change}), 18, Color(1.0, 0.45, 0.3) if soon else (Color(0.5, 1.0, 0.4) if open else Color(0.65, 0.78, 1.0)))
 	# Where the cart stands, and what people there are willing to pay.
 	var here := Town.district(game.stalls[game.my_slot].position)
 	var rate: float = game.going_rate(here)
-	words(c + Vector2(0, 95), "%s pays %d%%%s" % [Town.HOTSPOTS[here].name, roundi(rate * 100), "   PAYDAY %d" % ceili(game.double_left) if game.double_left > 0.0 else ""], 20, _rate_color(rate), HORIZONTAL_ALIGNMENT_CENTER)
+	words(c + Vector2(0, 95), Text.of("hud.pays", {"place": Town.place_name(here), "percent": roundi(rate * 100)}) + ("   " + Text.of("hud.payday", {"seconds": ceili(game.double_left)}) if game.double_left > 0.0 else ""), 20, _rate_color(rate), HORIZONTAL_ALIGNMENT_CENTER)
 
 
 func announce(big: String, small: String) -> void:
@@ -251,17 +279,17 @@ func _bag(me: Player) -> void:
 			_on.draw_rect(r, GOLD, false, 3)
 		var mid := r.get_center() + Vector2(6, -4)
 		if i == 0:
-			words(mid + Vector2(0, 8), {Rules.FRANK: "TONGS", Rules.LEE: "LADLE", Rules.RAJ: "PEEL", Rules.FIZZ: "CAN"}[me.who], 17, CREAM, HORIZONTAL_ALIGNMENT_CENTER)
+			words(mid + Vector2(0, 8), Text.who(me.who, "tool"), 17, CREAM, HORIZONTAL_ALIGNMENT_CENTER)
 		elif item[0] == Player.CRATE:
 			_on.draw_texture_rect(Art.tex("crate"), Rect2(mid - Vector2(17, 17), Vector2(34, 34)), false, Rules.TIER_COLORS[item[1]].lightened(0.35))
-			words(Vector2(mid.x, r.end.y - 4), Rules.TIER_NAMES[item[1]].to_lower(), 13, Rules.TIER_COLORS[item[1]].lightened(0.35), HORIZONTAL_ALIGNMENT_CENTER)
+			words(Vector2(mid.x, r.end.y - 4), Rules.tier_name(item[1]).to_lower(), 13, Rules.TIER_COLORS[item[1]].lightened(0.35), HORIZONTAL_ALIGNMENT_CENTER)
 		elif item[0] == Player.WEAPON:
 			icon(["", "pistol", "rocket", "mine"][item[1]], mid, 42)
 		if item[0] != Player.EMPTY:
 			words(r.end - Vector2(5, 20 if item[0] == Player.CRATE else 5), "%d" % item[2], 17, CREAM, HORIZONTAL_ALIGNMENT_RIGHT)
 		words(r.position + Vector2(5, 17), str(i + 1), 16, GOLD if i == me.held else Color(0.7, 0.66, 0.6))
 	if me.bag[me.held][0] != Player.EMPTY:
-		_key(Vector2(from.x + (box.x + 6) * Player.BAG + 62, size.y - 32), "Q", "Drop")
+		_key(Vector2(from.x + (box.x + 6) * Player.BAG + 62, size.y - 32), "Q", Text.of("hud.drop"))
 
 
 static func _rate_color(rate: float) -> Color:
@@ -289,15 +317,15 @@ func _map(me: Player) -> void:
 	for i in Town.HOTSPOTS.size():
 		var at: Vector2 = on.call(Vector3(-29.5 + 29.5 * floorf((Town.HOTSPOTS[i].at.x + 48.0) / 32.0), 0, -38.0 + 29.5 * floorf((Town.HOTSPOTS[i].at.z + 48.0) / 32.0)))
 		var rate: float = game.going_rate(i)
-		words(at, Town.HOTSPOTS[i].name, 17, CREAM, HORIZONTAL_ALIGNMENT_CENTER)
-		words(at + Vector2(0, 23), "%d%%%s" % [roundi(rate * 100), "  RUSH" if i in game.hotspot_ids else ""], 21, _rate_color(rate), HORIZONTAL_ALIGNMENT_CENTER)
+		words(at, Town.place_name(i), 17, CREAM, HORIZONTAL_ALIGNMENT_CENTER)
+		words(at + Vector2(0, 23), Text.of("hud.map_rush" if i in game.hotspot_ids else "hud.map_rate", {"percent": roundi(rate * 100)}), 21, _rate_color(rate), HORIZONTAL_ALIGNMENT_CENTER)
 	if game.truck.on:
 		var at: Vector2 = on.call(game.truck.at)
 		_on.draw_rect(Rect2(at - Vector2(9, 9), Vector2(18, 18)), Color.BLACK)
 		_on.draw_rect(Rect2(at - Vector2(7, 7), Vector2(14, 14)), Color.WHITE)
 	if game.tornado.on:
 		_on.draw_circle(on.call(game.tornado.at), 11, Color(0.75, 0.7, 0.62))
-		words(on.call(game.tornado.at) + Vector2(0, -14), "TORNADO", 15, Color(1.0, 0.5, 0.3), HORIZONTAL_ALIGNMENT_CENTER)
+		words(on.call(game.tornado.at) + Vector2(0, -14), Text.of("hud.tornado"), 15, Color(1.0, 0.5, 0.3), HORIZONTAL_ALIGNMENT_CENTER)
 	for s: Stall in game.stalls:
 		if s.in_use:
 			var at: Vector2 = on.call(s.position)
@@ -308,7 +336,7 @@ func _map(me: Player) -> void:
 	var across := Vector2(-ahead.y, ahead.x)
 	_on.draw_colored_polygon(PackedVector2Array([here + ahead * 17, here - ahead * 9 + across * 10, here - ahead * 9 - across * 10]), Color.BLACK)
 	_on.draw_colored_polygon(PackedVector2Array([here + ahead * 13, here - ahead * 6 + across * 7, here - ahead * 6 - across * 7]), CREAM)
-	words(Vector2(size.x / 2, r.end.y + 34), "Bright green squares: fuller bins.   White: the food truck.   Tab  close", 18, CREAM, HORIZONTAL_ALIGNMENT_CENTER)
+	words(Vector2(size.x / 2, r.end.y + 34), Text.of("hud.map_key"), 18, CREAM, HORIZONTAL_ALIGNMENT_CENTER)
 
 
 func _status(me: Player, stall: Stall) -> void:
@@ -316,21 +344,27 @@ func _status(me: Player, stall: Stall) -> void:
 	bar(Rect2(base.x, base.y - 18, 230, 18), me.hp / Rules.HP, Color(0.85, 0.22, 0.18) if me.hp < 35 else Color(0.35, 0.75, 0.3))
 	words(base + Vector2(8, -2), "%d" % maxi(int(me.hp), 0), 17)
 	var info := Rules.CHARS[me.who]
-	var ready_amount := 1.0
-	if me.who == Rules.RAJ:
-		ready_amount = me.fuel / 100.0
-	elif info.cooldown > 0.0:
-		ready_amount = 1.0 - me.cooldown / info.cooldown
-	if me.who == Rules.FIZZ and me.charge >= 0.0:
-		ready_amount = minf(me.charge / 1.8, 1.0)
-	bar(Rect2(base.x, base.y - 48, 230, 12), ready_amount, GOLD if ready_amount >= 1.0 else Color(0.8, 0.55, 0.25))
-	words(base + Vector2(0, -56), "RMB  " + info.ability, 18, CREAM if ready_amount > 0.15 else Color(0.6, 0.55, 0.5))
+	var grey := Color(0.6, 0.55, 0.5)
+	# The attack. While Fizz shakes, the bar shows how much there is to gain.
+	var ready_amount: float = 1.0 - me.cooldown / info.cooldown
+	var label := Text.of("hud.attack", {"key": Text.of("keys.right_click"), "ability": Text.who(me.who, "attack")})
+	if me.charge >= 0.0:
+		ready_amount = Rules.fizz(me.charge)
+		label += "   " + Text.of("hud.fly_distance", {"metres": roundi(Rules.fly_distance(me.charge))})
+	bar(Rect2(base.x, base.y - 48, 230, 12), ready_amount, GOLD if ready_amount >= 1.0 or me.charge >= 0.0 else Color(0.8, 0.55, 0.25))
+	words(base + Vector2(0, -56), label, 18, CREAM if ready_amount >= 1.0 or me.charge >= 0.0 else grey)
+	# Getting about, or not getting hit.
+	ready_amount = me.fuel / 100.0 if me.who == Rules.RAJ else 1.0 - me.move_cooldown / info.move_cooldown
+	if me.block > 0.0:
+		ready_amount = me.block / Rules.SPIN_SECONDS
+	bar(Rect2(base.x, base.y - 92, 230, 12), ready_amount, Color(0.5, 0.85, 1.0) if ready_amount >= 1.0 or me.block > 0.0 or me.who == Rules.RAJ else Color(0.3, 0.5, 0.65))
+	words(base + Vector2(0, -100), Text.of("hud.attack", {"key": "C", "ability": Text.who(me.who, "move")}), 18, CREAM if ready_amount >= 1.0 or (me.who == Rules.RAJ and ready_amount > 0.12) else grey)
 
 	var full := me.ult >= 100.0
 	var on := me.ult_time > 0.0
 	var glow := Color(1.0, 0.85, 0.3).lerp(Color(1.0, 0.4, 0.2), 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.01))
-	bar(Rect2(base.x, base.y - 94, 230, 14), me.ult_time / maxf(info.ult_seconds, 0.1) if on else me.ult / 100.0, glow if full or on else Color(0.55, 0.4, 0.75))
-	words(base + Vector2(0, -102), "V  " + info.ult + ("  READY" if full else ""), 20 if full else 18, glow if full or on else Color(0.75, 0.7, 0.8))
+	bar(Rect2(base.x, base.y - 138, 230, 14), me.ult_time / maxf(info.ult_seconds, 0.1) if on else me.ult / 100.0, glow if full or on else Color(0.55, 0.4, 0.75))
+	words(base + Vector2(0, -146), Text.of("hud.ult_ready" if full else "hud.attack", {"key": "V", "ability": Text.who(me.who, "ult")}), 20 if full else 18, glow if full or on else Color(0.75, 0.7, 0.8))
 
 	# Stock and power-ups on the right.
 	var x := size.x - 24
@@ -339,7 +373,7 @@ func _status(me: Player, stall: Stall) -> void:
 	y -= 124
 	for t: int in [1, 2, 3]:
 		if stall.supply[t] > 0:
-			words(Vector2(x, y), "%d %s" % [stall.supply[t], Rules.TIER_NAMES[t]], 20, Rules.TIER_COLORS[t].lightened(0.2), HORIZONTAL_ALIGNMENT_RIGHT)
+			words(Vector2(x, y), Text.of("hud.stock_line", {"count": stall.supply[t], "food": Rules.tier_name(t)}), 20, Rules.TIER_COLORS[t].lightened(0.2), HORIZONTAL_ALIGNMENT_RIGHT)
 			y -= 24
 	var ix := x - 18
 	for k in 3:
@@ -354,35 +388,37 @@ func _prompts(me: Player, stall: Stall) -> void:
 	var c := Vector2(size.x / 2, size.y / 2)
 	var y := size.y - 150
 	if me.state == Player.DEAD:
-		words(c, "YOU GOT SERVED", 64, Color(1.0, 0.35, 0.25), HORIZONTAL_ALIGNMENT_CENTER)
-		words(c + Vector2(0, 44), "Back at your cart in %d" % ceili(me.state_time), 28, CREAM, HORIZONTAL_ALIGNMENT_CENTER)
+		words(c, Text.of("hud.dead"), 64, Color(1.0, 0.35, 0.25), HORIZONTAL_ALIGNMENT_CENTER)
+		words(c + Vector2(0, 44), Text.of("hud.dead_wait", {"seconds": ceili(me.state_time)}), 28, CREAM, HORIZONTAL_ALIGNMENT_CENTER)
 		return
 	if me.state == Player.TIED:
-		words(c + Vector2(0, 90), "TIED UP!  MASH SPACE", 44, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
-		bar(Rect2(c.x - 120, c.y + 110, 240, 14), me.state_time / 4.5, GOLD)
+		words(c + Vector2(0, 90), Text.of("hud.tied"), 44, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+		bar(Rect2(c.x - 120, c.y + 110, 240, 14), me.state_time / Rules.HOOK_TIED, GOLD)
 		return
 	if me.state == Player.SWEPT:
-		words(c + Vector2(0, 90), "WHEEEEEE", 52, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+		words(c + Vector2(0, 90), Text.of("hud.swept"), 52, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 		return
 	if me.state == Player.STUN:
-		words(c + Vector2(0, 90), "THE SMELL...", 44, Color(0.75, 0.9, 0.3), HORIZONTAL_ALIGNMENT_CENTER)
+		words(c + Vector2(0, 90), Text.of("hud.stunned"), 44, Color(0.75, 0.9, 0.3), HORIZONTAL_ALIGNMENT_CENTER)
 		return
+	if me.slow > 0.0:
+		words(c + Vector2(0, 120), Text.of("hud.in_curry"), 30, Color(1.0, 0.65, 0.2), HORIZONTAL_ALIGNMENT_CENTER)
 	if stall.ban > 0.0:
-		words(Vector2(c.x, 210), "SHUT DOWN BY THE INSPECTOR: %d" % ceili(stall.ban), 30, Color(1.0, 0.4, 0.3), HORIZONTAL_ALIGNMENT_CENTER)
+		words(Vector2(c.x, 210), Text.of("hud.banned", {"seconds": ceili(stall.ban)}), 30, Color(1.0, 0.4, 0.3), HORIZONTAL_ALIGNMENT_CENTER)
 	if me.driving:
-		words(Vector2(c.x, y - 44), "%d crates of fresh food. Towed away in %d" % [game.truck.crates, ceili(game.truck.left)], 24, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
-		_key(Vector2(c.x, y), "WASD", "Drive to your cart")
-		_key(Vector2(c.x, y + 44), "E", "Get out and unload")
+		words(Vector2(c.x, y - 44), Text.of("hud.driving", {"crates": game.truck.crates, "seconds": ceili(game.truck.left)}), 24, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+		_key(Vector2(c.x, y), Text.of("keys.drive"), Text.of("prompts.drive"))
+		_key(Vector2(c.x, y + 44), "E", Text.of("prompts.get_out"))
 		return
 	if stall.carried:
-		_key(Vector2(c.x, y), "G", "Park the cart. Customers line up on the far side")
+		_key(Vector2(c.x, y), "G", Text.of("prompts.park"))
 		return
 	if game.replacing and game.prep_slot < 0 and me.relieving() == 0:
 		_key(Vector2(c.x, y + 44), "R", game.replacing)
 	if game.prep_slot >= 0 or me.relieving() > 0:
 		return
 	if not game.station.is_empty():
-		_key(Vector2(c.x, y), "LMB", game.station.text, GOLD)
+		_key(Vector2(c.x, y), Text.of("keys.left_click"), game.station.text, GOLD)
 		y -= 44
 	if not game.focus.is_empty() and game.focus.get("act", "") != game.station.get("act", "-"):
 		if game.focus.has("alt"):
@@ -394,11 +430,11 @@ func _prompts(me: Player, stall: Stall) -> void:
 		var near: bool = me.position.distance_to(stall.position) < Rules.REACH + 0.4
 		var goal := ""
 		if me.carry > 0:
-			goal = "Take the crate back to your cart, or fill your pockets first" if me.has_room() else "Take it all back to your cart"
+			goal = Text.of("prompts.bring_crate" if me.has_room() else "prompts.bring_all")
 		elif stall.total() == 0 and stall.tray.is_empty():
-			goal = "Nothing to sell. Follow the TRASH arrow and dig"
+			goal = Text.of("prompts.nothing_to_sell")
 		if near and stall.usable():
-			_key(Vector2(c.x, y), "G", "Push the cart somewhere hungrier")
+			_key(Vector2(c.x, y), "G", Text.of("prompts.push"))
 			y -= 44
 		if goal:
 			words(Vector2(c.x, y), goal, 24, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
@@ -417,7 +453,7 @@ func _gauges(me: Player, stall: Stall) -> void:
 		var p := cam.unproject_position(at)
 		if game.prep_slot == i:
 			_gauge(p, minf(game.prep_amount(), 1.0), info.prep_from, info.prep_to, 110)
-			words(p + Vector2(0, -14), "LET GO IN THE GREEN", 17, CREAM, HORIZONTAL_ALIGNMENT_CENTER)
+			words(p + Vector2(0, -14), Text.of("hud.let_go"), 17, CREAM, HORIZONTAL_ALIGNMENT_CENTER)
 			continue
 		var t: float = stall.cook[i][0]
 		if t >= 0.0:
@@ -425,26 +461,26 @@ func _gauges(me: Player, stall: Stall) -> void:
 			if t >= info.from:
 				var flip: bool = info.flip and stall.cook[i][1] < 0.0
 				var late: bool = t > info.to
-				words(p + Vector2(0, -12), ("RUINED" if t >= info.burnt else "BURNING!") if late else ("FLIP!" if flip else "READY!"), 21, Color(1.0, 0.4, 0.25) if late else Color(0.6, 1.0, 0.4), HORIZONTAL_ALIGNMENT_CENTER)
+				words(p + Vector2(0, -12), Text.of(("hud.ruined" if t >= info.burnt else "hud.burning") if late else ("hud.flip" if flip else "hud.ready")), 21, Color(1.0, 0.4, 0.25) if late else Color(0.6, 1.0, 0.4), HORIZONTAL_ALIGNMENT_CENTER)
 	var customer: Npc = game.front_customer(game.my_slot)
 	var c := Vector2(size.x / 2, 150)
 	if customer == null and stall.tray.is_empty():
 		return
 	_on.draw_rect(Rect2(c.x - 170, c.y - 42, 340, 74), INK)
 	_on.draw_line(c + Vector2(0, -34), c + Vector2(0, 24), Color(1, 1, 1, 0.2), 2)
-	words(c + Vector2(-85, -22), "ORDER", 16, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
-	words(c + Vector2(85, -22), "NEXT PLATE  (%d/%d)" % [stall.tray.size(), Rules.TRAY_MAX], 16, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+	words(c + Vector2(-85, -22), Text.of("hud.order"), 16, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+	words(c + Vector2(85, -22), Text.of("hud.next_plate", {"count": stall.tray.size(), "max": Rules.TRAY_MAX}), 16, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 	if customer:
 		_tops(c + Vector2(-85, 6), info, customer.order)
 	else:
-		words(c + Vector2(-85, 14), "nobody yet", 18, Color(0.7, 0.66, 0.6), HORIZONTAL_ALIGNMENT_CENTER)
+		words(c + Vector2(-85, 14), Text.of("hud.nobody_yet"), 18, Color(0.7, 0.66, 0.6), HORIZONTAL_ALIGNMENT_CENTER)
 	if stall.tray:
 		_tops(c + Vector2(85, 6), info, int(stall.tray[0][2]))
 		if customer:
 			var good: bool = int(stall.tray[0][2]) == customer.order
 			words(c + Vector2(0, 18), "=" if good else "≠", 34, Color(0.5, 1.0, 0.4) if good else Color(1.0, 0.45, 0.3), HORIZONTAL_ALIGNMENT_CENTER)
 	else:
-		words(c + Vector2(85, 14), "cook something", 18, Color(0.7, 0.66, 0.6), HORIZONTAL_ALIGNMENT_CENTER)
+		words(c + Vector2(85, 14), Text.of("hud.cook_something"), 18, Color(0.7, 0.66, 0.6), HORIZONTAL_ALIGNMENT_CENTER)
 
 
 func _tops(at: Vector2, info: Dictionary, mask: int) -> void:
@@ -453,7 +489,7 @@ func _tops(at: Vector2, info: Dictionary, mask: int) -> void:
 		if mask & (1 << k):
 			names.append(info.tops[k])
 	if names.is_empty():
-		words(at + Vector2(0, 8), "PLAIN", 22, CREAM, HORIZONTAL_ALIGNMENT_CENTER)
+		words(at + Vector2(0, 8), Text.of("hud.plain"), 22, CREAM, HORIZONTAL_ALIGNMENT_CENTER)
 	for k in names.size():
 		icon(names[k], at + Vector2((k - (names.size() - 1) / 2.0) * 46, 2), 42)
 
@@ -492,38 +528,40 @@ func _pot(r: Rect2, stall: Stall) -> void:
 	var line := r.end.y - r.size.y * LOW / stall.capacity()
 	_on.draw_line(Vector2(r.position.x, line), Vector2(r.end.x, line), Color(1.0, 0.25, 0.15), 2)
 	words(r.position + Vector2(r.size.x / 2, 56), str(stall.total()), 38, CREAM, HORIZONTAL_ALIGNMENT_CENTER)
-	var label: String = "EMPTY" if stall.total() == 0 else ("RUNNING LOW" if low else "STOCK")
+	var label: String = Text.of("hud.stock_empty" if stall.total() == 0 else ("hud.stock_low" if low else "hud.stock"))
 	words(Vector2(r.end.x + 4, r.position.y - 14), label, 20, rim if low else GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
 	# Say it once in words as well.
 	if stall.total() != _last_stock:
 		if stall.total() == LOW and _last_stock > LOW:
-			message("Only %d servings left. Time to go through some trash" % LOW, -1)
+			message(Text.of("notes.stock_low", {"count": LOW}), -1)
 		elif stall.total() == 0 and _last_stock > 0:
-			message("That was the last of it. Find a TRASH bin or the food truck", -1)
+			message(Text.of("notes.stock_empty"), -1)
 		_last_stock = stall.total()
 
 
 ## Arrows to things worth walking to, pinned to the screen edge when they are out of view.
 func _markers(me: Player, stall: Stall) -> void:
 	for k in 2:
-		_marker(me, game.hotspots[k] + Vector3(0, 4.5, 0), "%s  %d%%" % [Town.HOTSPOTS[game.hotspot_ids[k]].name, roundi(game.going_rate(game.hotspot_ids[k]) * 100)], Color(1.0, 0.72, 0.3), 12.0)
+		_marker(me, game.hotspots[k] + Vector3(0, 4.5, 0), Text.of("hud.place_marker", {"place": Town.place_name(game.hotspot_ids[k]), "percent": roundi(game.going_rate(game.hotspot_ids[k]) * 100)}), Color(1.0, 0.72, 0.3), 12.0)
 	if me.position.distance_to(stall.position) > 6.0:
-		_marker(me, stall.position + Vector3(0, 2.8, 0), "YOUR CART", Rules.COLORS[game.my_slot].lightened(0.3), 5.0)
+		_marker(me, stall.position + Vector3(0, 2.8, 0), Text.of("hud.your_cart"), Rules.COLORS[game.my_slot].lightened(0.3), 5.0)
 	if game.tornado.on:
-		_marker(me, game.tornado.at + Vector3(0, 6.0, 0), "TORNADO", Color(1.0, 0.4, 0.25), 3.0)
+		_marker(me, game.tornado.at + Vector3(0, 6.0, 0), Text.of("hud.tornado"), Color(1.0, 0.4, 0.25), 3.0)
+	if plane[1] > 0.0:
+		_marker(me, plane[0] + Vector3(0, 3.0, 0), Text.of("hud.plane"), Color(1.0, 0.25, 0.15), 1.0)
 	if game.truck.on and not me.driving:
 		var driver: int = game.truck.driver
-		_marker(me, game.truck.at + Vector3(0, 3.6, 0), "FOOD TRUCK" if driver == game.DELIVERY else ("FRESH FOOD x%d" % game.truck.crates if driver < 0 else "%s HAS THE TRUCK" % game.title(driver)), Color(0.5, 0.95, 0.6), 4.0)
+		_marker(me, game.truck.at + Vector3(0, 3.6, 0), Text.of("hud.truck") if driver == game.DELIVERY else (Text.of("hud.truck_fresh", {"count": game.truck.crates}) if driver < 0 else Text.of("hud.truck_taken", {"name": game.title(driver)})), Color(0.5, 0.95, 0.6), 4.0)
 	for p: Dictionary in game.pickups:
 		if p.kind == "crate" and p.arg >= 2 and me.carry == 0 and me.position.distance_to(p.at) < (60.0 if p.arg == Rules.T_FRESH else 28.0):
-			_marker(me, p.at + Vector3(0, 1.0, 0), Rules.TIER_NAMES[p.arg], Rules.TIER_COLORS[p.arg].lightened(0.2), 2.5, false)
+			_marker(me, p.at + Vector3(0, 1.0, 0), Rules.tier_name(p.arg), Rules.TIER_COLORS[p.arg].lightened(0.2), 2.5, false)
 	if stall.total() <= LOW and me.carry == 0:
 		var best := -1
 		for i in Town.BINS.size():
 			if game.bin_cooldowns[i] <= 0.0 and (best < 0 or me.position.distance_to(Town.BINS[i]) < me.position.distance_to(Town.BINS[best])):
 				best = i
 		if best >= 0:
-			_marker(me, Town.BINS[best] + Vector3(0, 2.0, 0), "TRASH", Color(0.65, 0.85, 0.6), 2.5)
+			_marker(me, Town.BINS[best] + Vector3(0, 2.0, 0), Text.of("hud.trash"), Color(0.65, 0.85, 0.6), 2.5)
 
 
 func _marker(me: Player, at: Vector3, text: String, color: Color, hide_within: float, pin := true) -> void:
@@ -556,26 +594,46 @@ func _feed() -> void:
 
 
 func _help(me: Player) -> void:
-	var info := Rules.CHARS[me.who]
-	var r := Rect2(size / 2 - Vector2(400, 290), Vector2(800, 580))
-	_on.draw_rect(r, Color(0.08, 0.06, 0.05, 0.93))
+	var about := {"cook": Text.who(me.who, "cook_short"), "passive": Text.who(me.who, "passive")}
+	for part: String in ["attack", "move", "ult"]:
+		about[part] = Text.who(me.who, part)
+		about[part + "_how"] = Text.who(me.who, part + "_how", {"seconds": Menu.ability_seconds(me.who, part)})
+	var wide := 940.0
+	var rows: Array = []  # [key, words, how far below the one before]
+	for line in Text.section("help"):
+		var key := line.get_slice("|", 0).strip_edges()
+		var rest := line.format(about).trim_prefix(key).strip_edges().trim_prefix("|").strip_edges()
+		var down := 27.0
+		while _fit(rest, 18, wide - 204) < 17:  # too long for one line
+			var cut := rest.length() - 1
+			while cut > 0 and (rest[cut] != " " or _fit(rest.left(cut), 18, wide - 204) < 18):
+				cut -= 1
+			if cut <= 0:
+				break
+			rows.append([key, rest.left(cut), down])
+			rest = rest.substr(cut + 1)
+			key = ""
+			down = 21.0
+		rows.append([key, rest, down])
+	var tall := 74.0
+	for row: Array in rows:
+		tall += row[2]
+	var r := Rect2(size / 2 - Vector2(wide, tall) / 2, Vector2(wide, tall))
+	_on.draw_rect(r, Color(0.08, 0.06, 0.05, 0.95))
 	_on.draw_rect(r, GOLD, false, 3)
 	var y := r.position.y + 44
-	words(Vector2(size.x / 2, y), "%s: %s" % [info.name, info.food.to_upper()], 34, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
-	y += 14
-	var lines: Array = [["Cook", info.how], ["Order", "Match the toppings over their head, then serve with E"], ["Power", info.power], ["Ultimate (V)", Rules.GUIDE[me.who].ult], ["Passive", info.passive], ["", ""],
-		["WASD Shift Space", "Move, sprint, jump"], ["Left click", "Use the cart when aiming at it, otherwise hit or shoot"], ["E", "Serve, pick up, load. Hold it to dig in bins"], ["E or F (hold)", "Ruin a rival's food, in person. F takes longer but costs them double"],
-		["E at the truck", "Hold to throw the driver out. It has the only fresh food"], ["G", "Push the cart, and park it again"], ["R (hold)", "Look at your food: throw the batch away and start fresh"], ["Tab", "Map: who is hungry, and what they pay"], ["1 2 3 4, wheel", "Your tool, and three pockets for crates and weapons"], ["Q", "Drop what is in your hand"], ["M / Esc / H", "Music / menu / this page"]]
-	for l: Array in lines:
-		y += 30 if l[0] else 10
-		words(Vector2(r.position.x + 200, y), l[0], 19, GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
-		words(Vector2(r.position.x + 216, y), l[1], _fit(l[1], 19, r.size.x - 236))
+	words(Vector2(size.x / 2, y), "%s: %s" % [Text.who(me.who, "name"), Text.who(me.who, "food").to_upper()], 34, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+	y += 8
+	for row: Array in rows:
+		y += row[2]
+		words(Vector2(r.position.x + 170, y), row[0], 18, GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
+		words(Vector2(r.position.x + 186, y), row[1], _fit(row[1], 18, wide - 204))
 
 
 func _victory() -> void:
 	var s: Stall = game.stalls[game.winner]
 	var mine: bool = game.winner == game.my_slot
 	_on.draw_rect(Rect2(0, size.y / 2 - 120, size.x, 220), Color(0.08, 0.05, 0.03, 0.85))
-	words(Vector2(size.x / 2, size.y / 2 - 20), "YOU WIN!" if mine else "%s WINS" % game.title(game.winner), 88 + int(8 * sin(win_shown * 5.0)), Rules.COLORS[game.winner].lightened(0.3), HORIZONTAL_ALIGNMENT_CENTER)
-	words(Vector2(size.x / 2, size.y / 2 + 30), "$%d and a clean conscience, probably" % s.money, 28, CREAM, HORIZONTAL_ALIGNMENT_CENTER)
-	words(Vector2(size.x / 2, size.y / 2 + 72), "R  play again        L  back to the lobby, to switch characters" if multiplayer.is_server() else "Waiting for the host to start again", 24, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+	words(Vector2(size.x / 2, size.y / 2 - 20), Text.of("hud.win") if mine else Text.of("hud.lose", {"name": game.title(game.winner)}), 88 + int(8 * sin(win_shown * 5.0)), Rules.COLORS[game.winner].lightened(0.3), HORIZONTAL_ALIGNMENT_CENTER)
+	words(Vector2(size.x / 2, size.y / 2 + 30), Text.of("hud.win_money", {"money": s.money}), 28, CREAM, HORIZONTAL_ALIGNMENT_CENTER)
+	words(Vector2(size.x / 2, size.y / 2 + 72), Text.of("hud.again_host" if multiplayer.is_server() else "hud.again_guest"), 24, GOLD, HORIZONTAL_ALIGNMENT_CENTER)

@@ -46,7 +46,7 @@ func _ready() -> void:
 			await _shot("%d_%s_%d" % [turn, kind, shot * 100])
 		while game.clock - start < long + 0.5:
 			await get_tree().process_frame
-		_check("%s ruins %s's food" % [kind, Rules.CHARS[who].name], victim.filth == (1 if kind == "pee" else 2))
+		_check("%s ruins %s's food" % [kind, Text.who(who, "name")], victim.filth == (1 if kind == "pee" else 2))
 		_check("seen from outside", seen)
 		_check("back on their feet", me.relieving() == 0 and not me._person.visible)
 		turn += 1

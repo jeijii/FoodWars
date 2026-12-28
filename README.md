@@ -20,14 +20,34 @@ The clock at the top shows the time and how long until it opens or closes. Night
 
 You have four slots: 1 is your own tool, and 2, 3 and 4 hold crates and weapons. Q drops whatever is in your hand. Dying drops everything.
 
-Every so often something goes wrong: a tornado that throws people and carts across town, an earthquake, rocket rain, a pile of guns,
+Every so often something goes wrong: a tornado that throws people and carts across town, rocket rain, a pile of guns,
 zombies at night, or a payday when everyone pays double.
 
-Every character has an ultimate (V). It fills up by itself in two and a half minutes, and faster by serving and hitting people.
+## Abilities
+
+Everyone has three. The lobby explains them, and so does H during a match. The ultimate fills up by itself in two and a half minutes,
+and faster by serving and hitting people. They work on customers too, but killing one costs $15.
+
+| | Attack (right click) | Movement or block (C) | Ultimate (V) |
+| --- | --- | --- | --- |
+| **Frank**, hot dogs | Glizzy slap: a big swing that sends people and carts flying | Hulk smash: jump to where you look and land hard | Plane crash: calls a plane down on the spot you look at. Hurts Frank too |
+| **Lee**, noodles | Noodle hook: reels people in (tied up, if from behind), or pulls Lee to a wall, roof or the ground | Noodle spin: blocks everything and sends it back | Boil over: steam that leaves rivals a thin gap to look through. Lee sees everything |
+| **Raj**, naan | Curry spray: a puddle that slows and burns | Bean based diet: hold to fly on gas, which knocks out whoever stays in it | Projectile vomit: a straight line through everyone |
+| **Fizz**, drinks | Shaken can: shake as long as you like. Longer is further, with less and less to gain | Water dash: hurts who you go through. Free again if one of them dies | Relieve: a jet that hurts and washes people away |
+
+Always on: Frank is pushed only half as far, Lee cooks bodies, Raj raises customers who exploded, and Fizz cannot burn anything.
 
 Fresh food sells for nearly double, and there is only one way to get it: jack the food truck. Walk up to it and hold E to throw
 the driver out, drive it (WASD) to your cart, get out (E) and unload it crate by crate (hold E). Anyone can take it from you,
 and it gets towed away after 100 seconds.
+
+## Changing the words
+
+Every word the game shows is in `text.cfg`: names, ability descriptions, buttons, messages, the help page. Open it in any text editor,
+change what comes after an `=`, save, and start the game again. Parts in `{braces}` are filled in by the game.
+A missing or broken line does not stop anything; the game shows the name of the line instead and says so in the log.
+Messages about a match are written by the host, so everyone reads the host's wording there.
+Signs in the town and on the carts are pictures: change those with the skin editor. If you ever export the game, add `*.cfg` to the files to include.
 
 ## Skinning the game
 
@@ -89,7 +109,8 @@ Raise `VERSION` in the same file whenever network messages change.
 | --- | --- |
 | WASD, Shift, Space | Move, sprint, jump, or drive the truck. Mash Space when tied up |
 | Left click | Use whatever part of your cart you aim at; anywhere else, hit or shoot |
-| Right click | Your character's power |
+| Right click | Your attack |
+| C, or a side button on the mouse | Your movement or block. Raj: hold it |
 | V | Your ultimate, when the bar is full |
 | 1 2 3 4, mouse wheel | Your tool, and three pockets for crates and weapons |
 | E | Serve, load, pick up. Hold to dig in bins, throw the truck driver out, or unload the truck. While driving: get out |
@@ -102,7 +123,7 @@ Raise `VERSION` in the same file whenever network messages change.
 
 ## Code
 
-`rules.gd` has every number worth tuning. `main.gd` is the host's simulation and the networking. `props.gd`, `person.gd`
+`rules.gd` has every number worth tuning, and `text.cfg` every word. `main.gd` is the host's simulation and the networking. `props.gd`, `person.gd`
 and `town.gd` build all the models in code through `geo.gd`. `tools/` paints the textures and synthesises the sounds
 (`python tools/make_textures.py`, needs numpy and pillow).
 
@@ -120,7 +141,8 @@ The customers are downloaded models. They are CC0 (public domain). `tools/make_p
     godot --path . res://tests/sabotage_test.tscn -- <folder>        both ways to ruin food, with pictures
     godot --path . res://tests/skins_test.tscn -- <folder>           the skin editor (keeps its files in that folder)
     godot --path . res://tests/truck_test.tscn -- <folder>           jacking, driving and unloading the food truck
-    godot --path . res://tests/chaos_test.tscn -- <folder>           pockets, opening hours, ultimates and disasters
+    godot --path . res://tests/chaos_test.tscn -- <folder>           pockets, opening hours and disasters
+    godot --path . res://tests/abilities_test.tscn -- <folder>       every ability and `text.cfg` (add 0 to 3 for one character)
     python3 tests/models_test.py                                     the model maker
     godot --path . res://tests/speed.tscn                            frame times
     godot --path . res://tests/playtest.tscn -- <folder> <0-3>       pictures of each character's game

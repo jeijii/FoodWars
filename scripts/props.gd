@@ -468,6 +468,24 @@ static func top_mesh(who: int, which: int) -> ArrayMesh:
 	return mesh("bottle:%d" % which) if who == Rules.FRANK else mesh("bowl:%d" % ((who - 1) * 2 + which))
 
 
+## A whirl of noodles, for Lee to hide behind.
+static func noodle_fan(parent: Node3D, size: float) -> Node3D:
+	var fan := Node3D.new()
+	fan.visible = false
+	parent.add_child(fan)
+	for layer in 2:
+		var g := Geo.new()
+		for i in 9:
+			var from := Vector3.ZERO
+			for k in 7:  # each one trails behind its own middle
+				var turn := TAU * i / 9.0 + 0.17 * k * (1.0 + 0.3 * sin(i * 2.3)) + layer * 0.35
+				var to := Vector3(cos(turn), sin(turn), 0) * size * 0.13 * (k + 1) * (0.85 + 0.15 * sin(i * 1.7 + layer))
+				g.box("food", Vector3(0.028 * size, 0.028 * size, from.distance_to(to) * 1.12), (from + to) / 2.0 + Vector3(0, 0, 0.03 * layer), Color(1.0, 0.87, 0.52).darkened(0.16 * (i % 3) + 0.1 * layer), 1.0, Basis.looking_at(to - from, Vector3.BACK).get_euler())
+				from = to
+		g.attach(fan).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return fan
+
+
 static func hand_tool(who: int) -> ArrayMesh:
 	return mesh(["tongs", "ladle", "peel", "can"][who])
 

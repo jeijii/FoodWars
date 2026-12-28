@@ -21,6 +21,8 @@ var _errand := 6.0
 var _quiet := 0.0
 var _hold_for := 0.0
 var _parked := 0.0
+var _shake_for := 1.0  # how long to shake the can this time
+var _fly_for := 0.0
 
 
 func _init(main: Node, seat: int, difficulty: int) -> void:
@@ -49,17 +51,47 @@ func tick(delta: float) -> void:
 		if me.state == Player.TIED and randf() < delta * (3.0 + 5.0 * level.speed):
 			game.act(slot, "struggle")
 		return
+	if me.jet:
+		_fly_for -= delta
+		if _fly_for <= 0.0:
+			game.act(slot, "move_up")
+	if me.charge >= 0.0 and _job != "fight":  # the fight is over, but the can is not
+		game.act(slot, "ability_up")
 	if me.ult >= 100.0 and randf() < delta * level.aggression * 2.0:
-		var close := 0
-		for p: Player in game.players:
-			close += int(p.active and p.slot != slot and p.state != Player.DEAD and p.position.distance_to(me.position) < 7.0)
-		if close > 0 or (me.who == Rules.FIZZ and not game.queue(slot).is_empty()):
-			game.act(slot, "ult")
+		_use_ult(me)
 	if not stall.poisoned:
 		_noticed = false
 	if _job.is_empty() or _until <= 0.0:
 		_choose(me, stall)
 	call("_do_" + _job, me, stall, delta)
+
+
+## The plane goes to the richest cart in view. Everything else needs somebody close by.
+func _use_ult(me: Player) -> void:
+	if me.who == Rules.FRANK:
+		var rich: int = game.leader(slot)
+		if rich < 0:
+			return
+		var at: Vector3 = game.stalls[rich].position
+		var d := Vector2(at.x - me.position.x, at.z - me.position.z).length()
+		if d > Rules.PLANE_RADIUS + 3.0 and d < Rules.PLANE_REACH and game.town.line_clear(me.position, at):
+			_aim(me, at + Vector3(0, 0.6, 0))
+			game.act(slot, "ult")
+		return
+	for p: Player in game.players:
+		if p.active and p.slot != slot and p.state != Player.DEAD and p.position.distance_to(me.position) < 8.0 and game.town.line_clear(me.position, p.position):
+			if me.who != Rules.LEE:
+				_aim(me, p.position + Vector3.UP)
+			_start("fight", 9.0, p.slot)
+			game.act(slot, "ult")
+			return
+
+
+## Looks straight at something, at once.
+func _aim(me: Player, at: Vector3) -> void:
+	var to := at - me.eye()
+	me.rotation.y = atan2(-to.x, -to.z)
+	me.pitch = atan2(to.y, Vector2(to.x, to.z).length())
 
 
 ## A customer just exploded. Dim bots do not make the connection.
@@ -424,25 +456,49 @@ func _do_fight(me: Player, _stall: Stall, delta: float) -> void:
 	if not foe.active or foe.state == Player.DEAD:
 		_job = ""
 		return
-	if me.weapon == 0 and me.carry == 0 and me.ult_time <= 0.0:
+	var spewing := me.spewing()
+	if me.weapon == 0 and me.carry == 0 and not spewing:
 		me.held = me.find(Player.WEAPON)
 	var to := foe.position - me.position
 	var d := to.length()
 	var reach := 1.7
-	if me.weapon == Rules.W_PISTOL: reach = 13.0
+	if spewing: reach = 9.0
+	elif me.weapon == Rules.W_PISTOL: reach = 13.0
 	elif me.weapon == Rules.W_ROCKET: reach = 16.0
-	var clear: bool = game.town.line_clear(me.position, foe.position)
+	var clear: bool = game.town.line_clear(me.position, foe.position) and (d < 3.0 or not game.steamed(me))
 	if d > reach or not clear:
 		_go(me, foe.position, delta, 1.2)
 	else:
-		_look(me, to, delta)
+		_look(me, to, delta, -0.5 if d > 1.0 else 0.0)
 		if d < 4.0:
 			me.wish = to.normalized().cross(Vector3.UP) * (0.7 if fmod(_until, 2.0) > 1.0 else -0.7)
-	if me.charge >= 0.0 and (me.charge > 1.1 or me.fuel < 25.0):
+	if spewing:
+		return
+	if me.charge > _shake_for:
+		_aim(me, foe.position + Vector3.UP)
 		game.act(slot, "ability_up")
+	if me.who == Rules.LEE and me.move_cooldown <= 0.0 and d < 6.0 and (me.hurt_ago < 0.3 or foe.charge > 0.5) and randf() < delta * 6.0 * level.speed:
+		game.act(slot, "move")
 	if not _ready_to_think():
 		return
-	if d < [3.0, 7.0, 2.5, 5.0][me.who] and clear and me.charge < 0.0 and randf() < level.aim * 0.6 and (me.who != Rules.RAJ or me.fuel > 60.0):
+	if clear and me.move_cooldown <= 0.0 and randf() < level.aim * 0.5:
+		match me.who:
+			Rules.FRANK:
+				if d > 3.5 and d < Rules.SMASH_FAR:
+					_aim(me, foe.position)
+					game.act(slot, "move")
+			Rules.RAJ:  # a cloud in the face, and away
+				if d < 4.0 and me.hp < 55.0 and me.fuel > 50.0:
+					_fly_for = 0.8
+					game.act(slot, "move")
+			Rules.FIZZ:
+				if d > 2.0 and d < 8.0 and me.charge < 0.0:
+					_aim(me, foe.position + Vector3.UP)
+					game.act(slot, "move")
+	if clear and d < [3.0, 14.0, 9.0, 5.5][me.who] and (me.who != Rules.LEE or d > 3.0) and me.cooldown <= 0.0 and me.charge < 0.0 and randf() < level.aim * 0.6:
+		_aim(me, foe.position + Vector3.UP * (1.0 if me.who != Rules.RAJ else 0.6))
+		me.rotation.y += randf_range(-0.12, 0.12) * (1.0 - level.aim)
+		_shake_for = randf_range(0.6, 2.4)
 		game.act(slot, "ability")
 	elif d < reach + 0.4 and clear and randf() < 0.3 + 0.7 * level.aim:
 		me.rotation.y += randf_range(-0.2, 0.2) * (1.0 - level.aim)

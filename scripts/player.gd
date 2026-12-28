@@ -12,6 +12,8 @@ const LOOK := 0.0023
 const EYE := 1.62
 const DRIVE_SPEED := 11.5
 
+signal landed  # after a leap
+
 enum { OK, DEAD, STUN, TIED, SWEPT }
 enum { EMPTY, CRATE, WEAPON }
 const CATCH_UP := 15.0  # how fast others close in on where the last update put them: a little slower than updates come
@@ -47,7 +49,16 @@ var ult := 0.0  # 0..100
 var ult_time := 0.0  # while it lasts
 var fuel := 100.0
 var charge := -1.0  # seconds the ability has been held, -1 when it is not
-var cooldown := 0.0
+var cooldown := 0.0  # of the attack
+var move_cooldown := 0.0
+var block := 0.0  # seconds left of spinning noodles
+var slow := 0.0  # seconds left of being stuck in curry
+var jet := false  # flying on gas
+var leap := 0.0  # Frank is in the air, and will come down hard
+var dash := 0.0  # while Fizz hurts whoever he touches
+var dashed := {}  # who he dashed into -> how much longer it counts
+var beat := 0.0  # time to the next bit of vomit or gas
+var parried := 0.0  # so that a hail of hits makes one sound
 var swing_cooldown := 0.0
 var hold_kind := ""
 var hold_index := 0
@@ -89,7 +100,14 @@ var _seen: Node3D  # what others see of this player, drawn between two steps
 var camera: Camera3D
 var view: Viewmodel
 var shake := 0.0
+var jet_held := false  # our own key: no waiting for the host
 var _knock := Vector3.ZERO
+var _course := Vector3.ZERO  # of a dash or a ride on a noodle
+var _course_left := 0.0
+var _hop := 0.0  # upwards when it ends
+var _swoop := 0.0  # up first and down later, to clear benches and the like
+var _course_for := 1.0
+var _leaping := -1.0
 var _collider: CollisionShape3D
 var _person: Person
 var _held: MeshInstance3D
@@ -102,6 +120,11 @@ var _steps := 0.0
 var _bob := 0.0
 var _ropes: MeshInstance3D
 var _relief: Relief
+var _spew: Spew
+var _fan: Node3D
+var _gas: CPUParticles3D
+var _gas_sound: AudioStreamPlayer3D
+var _slap := 0.0
 var _drama := 0.0  # 0 = through the eyes, 1 = watching from outside
 var _drama_from := Transform3D.IDENTITY
 
@@ -143,6 +166,15 @@ func setup(index: int) -> void:
 	camera.add_child(view)
 	_relief = Relief.new()
 	add_child(_relief)
+	_spew = Spew.new()
+	add_child(_spew)
+	_fan = Props.noodle_fan(_seen, 1.0)
+	_fan.position = Vector3(0, 1.15, -0.55)
+	_gas = Sfx.smoke(_seen, Vector3(0, 0.85, 0.25), Color(0.62, 0.78, 0.2, 0.7), 0.5, 1.0, 26, 0.7)
+	_gas.direction = Vector3(0, -1, 0.35)
+	_gas.initial_velocity_min = 4.0
+	_gas.initial_velocity_max = 7.0
+	_gas.local_coords = false
 	set_active(false)
 
 
@@ -161,6 +193,7 @@ func make_local() -> void:
 
 func respawn(at: Vector3) -> void:
 	driving = false
+	settle()
 	hp = Rules.HP
 	state = OK
 	state_time = 0.0
@@ -181,6 +214,55 @@ func place(at: Vector3) -> void:
 	net_position = position
 	velocity = Vector3.ZERO
 	_knock = Vector3.ZERO
+	_stop_flying()
+
+
+## Whatever was going on is over.
+func settle() -> void:
+	block = 0.0
+	slow = 0.0
+	jet = false
+	leap = 0.0
+	dash = 0.0
+	dashed.clear()
+	ult_time = 0.0
+	cooldown = 0.0
+	move_cooldown = 0.0
+
+
+## Throwing up or worse, in a straight line.
+func spewing() -> bool:
+	return ult_time > 0.0 and who in [Rules.RAJ, Rules.FIZZ] and state == OK and not pushing and not driving
+
+
+func thrusting() -> bool:
+	return who == Rules.RAJ and (jet_held if is_local else jet) and fuel > 0.5 and state == OK and not pushing
+
+
+## A leap ends on the ground. A dash or a noodle goes in a straight line for so many seconds.
+func fly(how: String, v: Vector3, seconds: float) -> void:
+	_stop_flying()
+	_knock = Vector3.ZERO
+	velocity = v
+	if how == "leap":
+		_leaping = 0.0
+		return
+	_course = v
+	_course_left = seconds
+	_course_for = maxf(seconds, 0.01)
+	_hop = 4.5 if how == "hook" else 0.0
+	_swoop = 1.3 * PI / seconds if how == "hook" and seconds > 0.15 else 0.0
+	if how == "dash":  # right through people
+		for other: Player in get_parent().players:
+			if other != self:
+				add_collision_exception_with(other)
+
+
+func _stop_flying() -> void:
+	_course_left = 0.0
+	_leaping = -1.0
+	for other in get_collision_exceptions():
+		remove_collision_exception_with(other)
 
 
 func _take(kind: int, which: int) -> void:
@@ -278,25 +360,49 @@ func _physics_process(delta: float) -> void:
 		return
 	if is_local:
 		_read_input()
+	if _course_left > 0.0:
+		velocity = _course + Vector3.UP * _swoop * cos(PI * (1.0 - _course_left / _course_for))
+		_course_left -= delta
+		move_and_slide()
+		if _course_left <= 0.0 or get_real_velocity().length() < _course.length() * 0.3:
+			velocity = _course * 0.2 + Vector3.UP * _hop
+			_stop_flying()
+		_stay_in_town()
+		return
 	var top := SPRINT if sprint and hold_kind.is_empty() else SPEED
 	if pushing:
 		top = PUSH_SPEED
 	elif carry > 0:
 		top = CARRY_SPEED
 	top *= 1.0 - 0.06 * maxi(crates() - 1, 0)
-	if who == Rules.FIZZ and ult_time > 0.0:
-		top *= 1.6
+	if slow > 0.0:
+		top *= Rules.CURRY_SLOW
+	if block > 0.0 or spewing():
+		top *= 0.65
+	if jet_held and (fuel < 2.0 or state != OK or pushing):  # press it again
+		jet_held = false
+	var rising := thrusting()
+	if rising:
+		top *= 1.2
 	if state != OK or not hold_kind.is_empty():
 		wish = Vector3.ZERO
 		jump = false
 	elif charge >= 0.0:
 		top *= 0.75
 	var target := wish * top
-	var grip := 11.0 if is_on_floor() else 3.0
+	var grip := 11.0 if is_on_floor() else (5.0 if rising else 3.0)
+	if _leaping >= 0.0:  # no changing your mind halfway
+		grip = 0.0
+		_leaping += delta
+		if _leaping > 0.15 and is_on_floor():
+			_leaping = -1.0
+			landed.emit()
 	velocity.x = lerpf(velocity.x, target.x, 1.0 - exp(-delta * grip))
 	velocity.z = lerpf(velocity.z, target.z, 1.0 - exp(-delta * grip))
-	if is_on_floor():
-		if jump and not pushing:
+	if rising:
+		velocity.y = move_toward(velocity.y, Rules.JET_RISE if position.y < Rules.JET_TOP else 0.0, 32.0 * delta)
+	elif is_on_floor():
+		if jump and not pushing and _leaping < 0.0:
 			velocity.y = JUMP
 	else:
 		velocity.y -= GRAVITY * delta
@@ -306,7 +412,14 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	velocity.x = flat.x
 	velocity.z = flat.z
-	_knock *= exp(-delta * 3.5)
+	_knock *= exp(-delta * Rules.PUSH_FADE)
+	_stay_in_town()
+
+
+## However hard somebody was hit, and whatever roof they were on.
+func _stay_in_town() -> void:
+	position.x = clampf(position.x, 0.5 - Town.HALF, Town.HALF - 0.5)
+	position.z = clampf(position.z, 0.5 - Town.HALF, Town.HALF - 0.5)
 	if position.y < -5.0:
 		place(Vector3(0, 0, 4))
 
@@ -398,9 +511,11 @@ func refresh(delta: float, sfx: Sfx) -> void:
 		_person.animate(delta)
 		if _held:
 			_held.visible = carry == 0 and not pushing and business == 0
-			_held.mesh = Props.mesh("longsausage") if who == Rules.FRANK and ult_time > 0.0 else (Props.weapon(weapon) if weapon > 0 else Props.hand_tool(who))
+			_held.mesh = Props.mesh("longsausage") if _slap > 0.0 else (Props.weapon(weapon) if weapon > 0 else Props.hand_tool(who))
 			_held.rotation.x = -PI / 2 + 0.3
+	_slap = maxf(_slap - delta, 0.0)
 	_person.drop_trousers(business == 2)
+	_perform(delta, sfx)
 	if business:
 		_relief.perform(delta, business, hold_time / hold_need, position, _person, cart, sfx)
 	elif _relief.stop():
@@ -446,7 +561,32 @@ func refresh(delta: float, sfx: Sfx) -> void:
 		view.visible = false
 
 
+## Spinning noodles, gas, and what comes out of people during an ultimate.
+func _perform(delta: float, sfx: Sfx) -> void:
+	_fan.visible = block > 0.0 and not is_local and state == OK
+	if _fan.visible:
+		_fan.rotation.z += delta * 24.0
+	var flying := thrusting()
+	_gas.emitting = flying
+	if flying and _gas_sound == null:
+		_gas_sound = sfx.loop(_seen, "gas_loop", 2.0)
+	if _gas_sound and flying != _gas_sound.playing:
+		_gas_sound.playing = flying
+	if not spewing():
+		_spew.stop()
+		return
+	var sick := who == Rules.RAJ
+	var ahead := aim()
+	var from := seen_at() + Vector3(0, EYE - 0.22 if sick else 0.95, 0) + Vector3(-sin(rotation.y), 0, -cos(rotation.y)) * 0.3
+	var to: Vector3 = get_parent().sight(self, ahead, Rules.VOMIT_REACH if sick else Rules.PEE_REACH, true).at
+	_spew.pour(delta, from, to, sick, sfx, get_parent().mess)
+	if is_local:
+		shake = maxf(shake, 0.25)
+
+
 func show_swing(ability: bool) -> void:
+	if ability and who == Rules.FRANK:
+		_slap = 0.45
 	if is_local:
 		view.swing(ability)
 	else:
@@ -455,7 +595,7 @@ func show_swing(ability: bool) -> void:
 
 func pack() -> PackedFloat32Array:
 	return PackedFloat32Array([active, who, position.x, position.y, position.z, rotation.y, pitch, hp, state, state_time, held, ult, ult_time, fuel, charge, cooldown,
-		pushing, cooking, hold_time / hold_need if not hold_kind.is_empty() else -1.0, relieving() + hold_index * 4, driving] + bag[1] + bag[2] + bag[3])
+		pushing, cooking, hold_time / hold_need if not hold_kind.is_empty() else -1.0, relieving() + hold_index * 4, driving] + bag[1] + bag[2] + bag[3] + [move_cooldown, block, slow, jet])
 
 
 func unpack(d: PackedFloat32Array) -> void:
@@ -475,6 +615,10 @@ func unpack(d: PackedFloat32Array) -> void:
 	ult_time = d[12]
 	for i in range(1, BAG):
 		bag[i] = [int(d[18 + i * 3]), int(d[19 + i * 3]), int(d[20 + i * 3])]
+	move_cooldown = d[30]
+	block = d[31]
+	slow = d[32]
+	jet = d[33] > 0.5
 	fuel = d[13]
 	charge = d[14]
 	cooldown = d[15]

@@ -109,7 +109,6 @@ mid-2000s shooter look, like Postal 2: full resolution, smooth detailed textures
 * Ruined food looks completely normal. No tint, smell, flies, stains or message: the only indicator is customers exploding. Bots only suspect after one does
 * Stock is visible on the cart: sausages and dough run out of the tub, broth and drink levels sink in the pots (sight glass on the side), same level on the HUD pot
 * Multiplayer: Steam lobbies through GodotSteam, test app 480 with our own lobby key, join by 5-letter code
-* Plane passive moved from 9:11 to 12:00
 * Look: Postal 2 era, normal-sized people. Angular low-poly shapes, nothing smoothly round
 * Skins: a separate developer tool (`tools/skin_editor`) puts our own pictures on any asset, or on every asset that shares a texture. Not part of the game. Skins live in `skins/` and ship with the project; without one the built-in texture is used
 * Map: one small town, 96 m across, nine districts: plaza, town hall, park, petrol station, bazaar, warehouse yard, flea market, building site, car park
@@ -124,15 +123,20 @@ mid-2000s shooter look, like Postal 2: full resolution, smooth detailed textures
 * Poisoned customers vomit and poop, swell up and explode. The mess stays all match. Owner is fined $20, or $40 if it was poo
 * Killing a customer costs $15. Everyone nearby runs away
 * Noodle Guy bodies: 8 servings that sell for 2.2x scraps
-* Hot Dog plane: at 12:00 and 00:00 it crashes on the richest rival's cart
 * Inspector: shuts any cart with anything but fresh stock for 18 s. $40 bribe sends him to the leader
 * Bomber: only the person who served him is told whose side he is on
 * Lobby before every game, solo too: four seats, character cards with an ability sheet, ready-up, bot settings. One player per character. Late joiners pick first, then replace a bot
 * Opening hours: customers only come from 9:00 to 21:00 (165 s), then everyone goes home. Night is 65 s, for stocking up and sabotage. The clock at the top counts down to the change
 * Pockets: slot 1 is the character's tool, slots 2 to 4 hold crates or weapons. Number keys or mouse wheel to swap, Q drops what is in hand. Every crate after the first slows you a little. Dying drops everything
-* Ultimates (V): fill by themselves in 150 s, faster by serving and hitting. Hot Dog: the floppy sausage for 8 s. Noodles: ties up every rival within 13 m. Curry: gas over the whole square for 10 s. Drinks: 10 s of speed, full sprays and perfect pours
-* Hot Dog's right click is now a ketchup squirt that blinds people. The sausage was too strong to have all the time
-* Chaos, every 25 to 45 s: tornado (sweeps up players and carts and drops them elsewhere), earthquake, rocket rain, gun sale, payday (double prices, daytime), zombies (night)
+* Everyone has three abilities: an attack (right click), a movement or block (C) and an ultimate (V, fills by itself in 150 s, faster by serving and hitting). They replace the abilities under Characters above
+  * Hot Dog: glizzy slap (3 s) / hulk smash, a leap to where he looks that hurts and throws everyone within 4.5 m (8 s) / plane crash on the spot he looks at, 3.4 s of warning, hurts him too
+  * Noodles: noodle hook, 18 m, pulls people in or pulls him to walls, roofs and the ground, from behind it ties up for 2.5 s (5 s) / noodle spin, 1.4 s, blocks everything and sends it back (7 s) / boil over, steam 14 m around for 12 s in which rivals see only through a thin gap and he sees everything
+  * Naan: curry spray, a puddle for 8 s that slows to 45% and does 9 damage a second (5 s) / bean based diet, a gas jetpack with 3 s of fuel that leaves the old poison cloud behind / projectile vomit, a 20 m line for 4 s through everyone
+  * Drinks: shaken can, no limit on shaking. 2 m without, never more than 28 m, two thirds of it after 4 s (2.5 s) / water dash, 9 m through people, free again if anyone he dashed into dies within 4 s, customers too (6 s) / relieve, a 15 m jet for 5 s that hurts and pushes
+* Nobody can be thrown out of town: walls stop them, and the edge of the map holds above the roofs
+* Hot Dog passive: pushed half as far. The noon and midnight plane is gone, because the plane is his ultimate now
+* Every word on screen is in `text.cfg`, so wording can change without touching code
+* Chaos, every 25 to 45 s: tornado (sweeps up players and carts and drops them elsewhere), rocket rain, gun sale, payday (double prices, daytime), zombies (night). The earthquake was not fun and is gone
 * Customers are 36 people (17 men, 19 women) from a downloaded character pack, moved by our own animations. Mostly ordinary, plus a few in swimwear and stage outfits, who queue for noodles like everybody else. Raj's risen dead keep the body they died with, in green
 * Models can be made from our own photos: `tools/model_maker` is an MCP server for Claude. It builds low-poly shapes painted with cut-outs of the photos, or scans a full set of photos with macOS. No Blender needed, but it reads and writes glb. A file in `assets/models/` takes the place of the built-in asset
 * All other models, textures and sounds are generated by code in this repo

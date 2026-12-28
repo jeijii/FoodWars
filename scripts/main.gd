@@ -32,6 +32,7 @@ var bin_cooldowns: Array[float] = []
 var truck := {"on": false, "at": Vector3.ZERO, "yaw": 0.0, "hp": 0.0, "step": 0, "leaving": 0.0, "driver": DELIVERY, "crates": 0, "left": 0.0}
 var tornado := {"on": false, "at": Vector3.ZERO, "goal": Vector3.ZERO, "left": 0.0}
 var double_left := 0.0  # while everybody pays twice as much
+var steam := {"at": Vector3.ZERO, "left": 0.0, "by": -1}  # Lee's ultimate. Every computer counts it down itself
 
 # Local controls.
 var prep_slot := -1
@@ -42,6 +43,7 @@ var station := {}  # what the left button would do right now
 
 var _queues: Array = [[], [], [], []]
 var _clouds: Array[Dictionary] = []
+var _puddles: Array[Dictionary] = []  # {at, t, beat, by}: curry on the ground
 var _shells: Array[Dictionary] = []
 var _later: Array[Dictionary] = []  # {t, call}
 var _bot_level := 1
@@ -57,7 +59,6 @@ var _last_chaos := ""
 var _was_open := true
 var _tornado_node: Node3D
 var _wind: AudioStreamPlayer3D
-var _last_hour := Rules.START_HOUR
 var _pickup_nodes: Array[Node3D] = []
 var _pickup_key := ""
 var _truck_node: MeshInstance3D
@@ -87,6 +88,7 @@ func _ready() -> void:
 		var player := Player.new()
 		add_child(player)
 		player.setup(i)
+		player.landed.connect(_on_landed.bind(player))
 		players.append(player)
 		var stall := Stall.new()
 		add_child(stall)
@@ -140,7 +142,7 @@ func _ready() -> void:
 	online.hosted.connect(_on_steam_hosted)
 	online.joining.connect(func(peer: MultiplayerPeer) -> void:
 		multiplayer.multiplayer_peer = peer
-		menu.say("Connecting..."))
+		menu.say(Text.of("menu.connecting")))
 	hud = Hud.new()
 	hud.game = self
 	layer.add_child(hud)
@@ -166,7 +168,7 @@ func _ready() -> void:
 	sfx.burst(cellar, Color.WHITE)
 	sfx.burst(cellar, Color.WHITE, 4, 1.0, 0.1, 0.5, 0.0, "grain")
 	sfx.gas(cellar, 2.0)
-	sfx.text(cellar, "PERFECT good meh awful +-$0123456789", Color(1, 1, 1, 0.01))
+	sfx.text(cellar, Rules.quality_name(1.0) + Rules.quality_name(0.8) + Rules.quality_name(0.5) + Rules.quality_name(0.0) + "+-$0123456789", Color(1, 1, 1, 0.01))
 	var samples := Node3D.new()
 	add_child(samples)
 	samples.position = cellar
@@ -203,8 +205,8 @@ func _ready() -> void:
 			_hello.rpc_id(1, menu.character, online.my_name())
 		else:
 			lobby.enter(online.my_name(), menu.character))
-	multiplayer.connection_failed.connect(back_to_menu.bind("Could not connect."))
-	multiplayer.server_disconnected.connect(back_to_menu.bind("The host left."))
+	multiplayer.connection_failed.connect(back_to_menu.bind(Text.of("connection.no_connection")))
+	multiplayer.server_disconnected.connect(back_to_menu.bind(Text.of("connection.host_left")))
 
 
 func _ambient(name: String) -> AudioStreamPlayer:
@@ -240,7 +242,7 @@ func open_solo() -> void:
 
 ## Opens a Steam lobby; the waiting room appears once Steam answers.
 func host_steam() -> void:
-	menu.say("Opening a Steam lobby...")
+	menu.say(Text.of("connection.opening"))
 	online.host()
 
 
@@ -254,14 +256,14 @@ func tidy(text: String) -> String:
 
 
 func title(slot: int) -> String:
-	return names[slot].to_upper() if names[slot] else Rules.CHARS[players[slot].who].name
+	return names[slot].to_upper() if names[slot] else Text.who(players[slot].who, "name")
 
 
 ## Plain connection by address. Only the network test uses this: one computer cannot be two Steam accounts.
 func host(character := 0, bot_count := 0, level := 1) -> bool:
 	var peer := ENetMultiplayerPeer.new()
 	if peer.create_server(Rules.PORT, Rules.MAX_PLAYERS - 1) != OK:
-		menu.say("Could not host. Is a game already running on this computer?")
+		menu.say(Text.of("connection.already_hosting"))
 		return false
 	multiplayer.multiplayer_peer = peer
 	_begin(character, bot_count, level)
@@ -271,11 +273,11 @@ func host(character := 0, bot_count := 0, level := 1) -> bool:
 func join(address: String) -> void:
 	var peer := ENetMultiplayerPeer.new()
 	if address.is_empty() or peer.create_client(address, Rules.PORT) != OK:
-		menu.say("Enter the host's IP address.")
+		menu.say(Text.of("connection.no_address"))
 		return
 	multiplayer.multiplayer_peer = peer
 	_skip_lobby = true
-	menu.say("Connecting...")
+	menu.say(Text.of("menu.connecting"))
 
 
 ## The same two by way of the waiting room, for the lobby test.
@@ -389,11 +391,12 @@ func _seat(slot: int, character: int, bot: bool) -> void:
 func _new_match() -> void:
 	winner = -1
 	clock = 0.0
-	_last_hour = Rules.START_HOUR
 	pickups.clear()
 	_clouds.clear()
 	_shells.clear()
+	_puddles.clear()
 	_later.clear()
+	_fx_steam.rpc(Vector3.ZERO, 0.0, -1)
 	truck.on = false
 	_truck_timer = 35.0
 	_inspector_timer = 70.0
@@ -404,6 +407,7 @@ func _new_match() -> void:
 	double_left = 0.0
 	for p in players:
 		p.ult = 0.0
+		p.settle()
 	_queues = [[], [], [], []]
 	bin_cooldowns.fill(0.0)
 	appetite.fill(1.0)
@@ -472,14 +476,14 @@ func _hello(character: int, called: String) -> void:
 	names[best] = tidy(called)
 	_set_names.rpc(names)
 	_enter.rpc_id(id, best, players[best].position)
-	_note.rpc("%s has joined" % title(best), best)
+	_note.rpc(Text.of("notes.joined", {"name": title(best)}), best)
 
 
 func _on_peer_disconnected(id: int) -> void:
 	if multiplayer.is_server() and playing and peers.has(id):
 		var slot: int = peers[id]
 		peers.erase(id)
-		_note.rpc("%s left, a bot is taking over" % title(slot), slot)
+		_note.rpc(Text.of("notes.left", {"name": title(slot)}), slot)
 		names[slot] = ""
 		_set_names.rpc(names)
 		players[slot].is_bot = true
@@ -523,11 +527,15 @@ func _unhandled_input(event: InputEvent) -> void:
 			primary(event.pressed)
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
 			send("ability" if event.pressed else "ability_up")
+		elif event.button_index in [MOUSE_BUTTON_XBUTTON1, MOUSE_BUTTON_XBUTTON2]:
+			_move_key(event.pressed)
 	if not event is InputEventKey or event.echo:
 		return
 	if not event.pressed:
 		if event.physical_keycode in [KEY_E, KEY_F, KEY_X, KEY_R]:
 			send("release")
+		elif event.physical_keycode == KEY_C:
+			_move_key(false)
 		return
 	match event.physical_keycode:
 		KEY_ESCAPE: menu.pause()
@@ -539,6 +547,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		KEY_G: send("cart")
 		KEY_Q: send("drop")
 		KEY_V: send("ult")
+		KEY_C: _move_key(true)
 		KEY_1, KEY_2, KEY_3, KEY_4: send("select", event.physical_keycode - KEY_1)
 		KEY_R:
 			if winner >= 0:
@@ -552,6 +561,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		KEY_SPACE:
 			if players[my_slot].state == Player.TIED:
 				send("struggle")
+
+
+func _move_key(down: bool) -> void:
+	players[my_slot].jet_held = down and players[my_slot].fuel >= 12.0
+	send("move" if down else "move_up")
 
 
 func primary(down: bool) -> void:
@@ -632,6 +646,12 @@ func act(slot: int, action: String, index := 0, value := 1.0, kind := "") -> voi
 	if action == "ability_up":
 		_ability_up(slot)
 		return
+	if action == "move_up":
+		p.jet = false
+		return
+	if action == "landed":
+		_smash(slot)
+		return
 	if action == "release":
 		p.hold_kind = ""
 		return
@@ -673,7 +693,7 @@ func act(slot: int, action: String, index := 0, value := 1.0, kind := "") -> voi
 				p.carry = Rules.T_MEAT
 				p.carry_count = 8
 				fx("splat", body.position)
-				note(slot, "Waste not, want not. Put it in the broth")
+				note(slot, Text.of("notes.body"))
 		"raise":
 			var body := npcs[clampi(index, 0, npcs.size() - 1)]
 			if p.who == Rules.RAJ and body.state == Npc.DEAD and body.poison and flat(p.position, body.position) < 2.6:
@@ -682,7 +702,7 @@ func act(slot: int, action: String, index := 0, value := 1.0, kind := "") -> voi
 				body.timer = 30.0
 				body.owner_slot = slot
 				fx("groan", body.position)
-				note(slot, "It lives. It is hungry. It does not like your rivals")
+				note(slot, Text.of("notes.raised"))
 		"bribe":
 			_bribe(slot, index)
 		"drop":
@@ -698,13 +718,15 @@ func act(slot: int, action: String, index := 0, value := 1.0, kind := "") -> voi
 			_attack(slot)
 		"ability":
 			_ability(slot)
+		"move":
+			_movement(slot)
 
 
 func _load(slot: int) -> void:
 	var p := players[slot]
 	var stall := stalls[slot]
 	if stall.total() >= stall.capacity():
-		note(slot, "The cart is full")
+		note(slot, Text.of("notes.cart_full"))
 		return
 	stall.supply[p.carry] += mini(p.carry_count + Rules.STORAGE_BONUS * stall.ups[1], stall.capacity() - stall.total())
 	p.carry = 0
@@ -716,20 +738,18 @@ func _load(slot: int) -> void:
 func _use_slot(slot: int, index: int, value: float) -> void:
 	var stall := stalls[slot]
 	var at := stall.to_global(Props.slot_pos(clampi(index, 0, 2)))
-	if players[slot].who == Rules.FIZZ and players[slot].ult_time > 0.0:
-		value = 0.84
 	match stall.use_slot(index, value):
 		"place": fx("place", at)
 		"flip": fx("flip", at)
 		"done": fx("plate", at, stall.tray[-1][0])
 		"burnt":
 			fx("burnt", at)
-			note(slot, "Ruined. Into the bin it goes")
+			note(slot, Text.of("notes.ruined"))
 		"spill":
 			fx("spill", at)
-			note(slot, "Spilled it")
-		"empty": note(slot, "Out of %ss. Raid a trash bin or jack the food truck" % Rules.CHARS[stall.who].raw)
-		"full": note(slot, "The shelf is full, serve something")
+			note(slot, Text.of("notes.spilled"))
+		"empty": note(slot, Text.of("notes.out_of_food", {"raw": Text.who(stall.who, "raw")}))
+		"full": note(slot, Text.of("notes.shelf_full"))
 
 
 func _cart(slot: int, near: bool) -> void:
@@ -737,7 +757,7 @@ func _cart(slot: int, near: bool) -> void:
 	var stall := stalls[slot]
 	if stall.carried:
 		if not cart_fits(stall.position, slot):
-			note(slot, "No room for the cart here")
+			note(slot, Text.of("notes.no_room"))
 			return
 		stall.carried = false
 		stall.position.y = 0.0
@@ -784,7 +804,7 @@ func _serve(slot: int) -> void:
 	var before := appetite[here]
 	appetite[here] = maxf(before - Rules.APPETITE_PER_PLATE, 0.0)
 	if before >= 0.3 and appetite[here] < 0.3:
-		note(slot, "%s is getting full and pays less. Move the cart" % Town.HOTSPOTS[here].name)
+		note(slot, Text.of("notes.district_full", {"place": Town.place_name(here)}))
 	_queues[slot].erase(customer.index)
 	customer.state = Npc.EAT
 	customer.timer = 2.2
@@ -831,7 +851,7 @@ func _hold_done(slot: int) -> void:
 		"pee", "poo":
 			var victim := stalls[p.hold_index]
 			victim.filth = maxi(victim.filth, 1 if p.hold_kind == "pee" else 2)
-			note(slot, "Lightly seasoned. Walk away like nothing happened" if p.hold_kind == "pee" else "Special delivery. Now get out of there")
+			note(slot, Text.of("notes.peed" if p.hold_kind == "pee" else "notes.pooed"))
 		"jack":
 			_jack(slot)
 		"unload":
@@ -846,9 +866,9 @@ func _hold_done(slot: int) -> void:
 			fx("dump", stalls[slot].position + Vector3.UP)
 			if p.carry > 0:
 				_load(slot)
-				note(slot, "Out with the old, in with the new")
+				note(slot, Text.of("notes.swapped"))
 			else:
-				note(slot, "Threw it all out. Go and find fresh stock")
+				note(slot, Text.of("notes.dumped"))
 	p.hold_kind = ""
 
 
@@ -859,7 +879,7 @@ func _pick(slot: int, index: int) -> void:
 		return
 	if not p.has_room():
 		if p.held == 0:
-			note(slot, "Your pockets are full. Pick something with 2, 3 or 4 and drop it with Q")
+			note(slot, Text.of("notes.pockets_full"))
 			return
 		_drop_held(p)
 		index = pickups.find(item)
@@ -869,7 +889,7 @@ func _pick(slot: int, index: int) -> void:
 	else:
 		p.weapon = item.arg
 		p.ammo = item.count
-		note(slot, "Picked up: " + Rules.WEAPON_NAMES[item.arg])
+		note(slot, Text.of("notes.picked_up", {"weapon": Rules.weapon_name(item.arg)}))
 	fx("pickup", item.at)
 	pickups.remove_at(index)
 
@@ -892,7 +912,7 @@ func _targets(from: Vector3, dir: Vector3, reach: float, half_angle: float, skip
 	var ahead := Vector3(dir.x, 0, dir.z).normalized()
 	var inside := func(at: Vector3, fat: float) -> bool:
 		var to := Vector3(at.x - from.x, 0, at.z - from.z)
-		return to.length() < 0.5 or to.length() < reach + fat and ahead.angle_to(to) < half_angle + fat / maxf(to.length(), 0.6)
+		return absf(at.y - from.y) < 2.8 and (to.length() < 0.5 or to.length() < reach + fat and ahead.angle_to(to) < half_angle + fat / maxf(to.length(), 0.6))
 	for p in players:
 		if p.active and p.slot != skip and p.state != Player.DEAD and inside.call(p.position, 0.2):
 			out.players.append(p)
@@ -908,10 +928,7 @@ func _targets(from: Vector3, dir: Vector3, reach: float, half_angle: float, skip
 
 func _attack(slot: int) -> void:
 	var p := players[slot]
-	if p.who == Rules.FRANK and p.ult_time > 0.0:
-		_ability(slot)
-		return
-	if p.swing_cooldown > 0.0 or p.carry > 0 or stalls[slot].carried:
+	if p.swing_cooldown > 0.0 or p.carry > 0 or stalls[slot].carried or p.block > 0.0 or p.spewing():
 		return
 	if p.weapon > 0:
 		_fire(slot)
@@ -982,31 +999,65 @@ func _shoot(slot: int, from: Vector3, dir: Vector3) -> void:
 	_fx_tracer.rpc(from + Vector3(0, -0.12, 0), end)
 
 
-func hurt(p: Player, damage: float, by: int, push := Vector3.ZERO) -> void:
+## `how` is the effect that goes with it. Returns false if it did not get through.
+func hurt(p: Player, damage: float, by: int, push := Vector3.ZERO, how := "hit") -> bool:
 	if p.state == Player.DEAD or not p.active or winner >= 0:
-		return
+		return false
+	if p.block > 0.0 and by != p.slot:
+		_parry(p, damage, by, push)
+		return false
 	p.hp -= damage
 	p.hold_kind = ""
 	p.charge = -1.0
 	p.hurt_ago = 0.0
 	p.attacker = by
 	push_player(p, push)
-	fx("hit", p.position + Vector3(0, 1.3, 0), p.slot)
+	fx(how, p.position + Vector3(0, 1.3, 0), p.slot)
 	if by >= 0:
-		_hitmark(by)
+		_hitmark(by, damage)
 	if p.hp <= 0.0:
 		_kill(p, by)
+	return true
+
+
+## Lee's noodles were spinning: whoever it was gets it back.
+func _parry(p: Player, damage: float, by: int, push: Vector3) -> void:
+	if p.parried <= 0.0:
+		p.parried = 0.2
+		fx("parry", p.position + Vector3(0, 1.2, 0), p.slot)
+		if by >= 0:
+			note(p.slot, Text.of("notes.parried"))
+	if by >= 0 and players[by].block <= 0.0:
+		var back := Vector3(-push.x, 0, -push.z).normalized() * minf(push.length(), 9.0)
+		hurt(players[by], minf(damage, Rules.PARRY_MAX), p.slot, back + Vector3.UP * minf(push.length(), 3.0))
 
 
 func push_player(p: Player, push: Vector3) -> void:
 	if push == Vector3.ZERO:
 		return
+	if p.who == Rules.FRANK:
+		push *= Rules.FAT
 	if p.is_bot or p.slot == my_slot:
 		p.knock(push)
 	else:
 		var id: Variant = peers.find_key(p.slot)
 		if id != null:
 			_knock.rpc_id(id, push)
+
+
+## Starts a leap, a dash or a ride on a noodle, on the computer that moves this player.
+func _send_flying(p: Player, how: String, velocity: Vector3, seconds := 0.0) -> void:
+	if p.is_bot or p.slot == my_slot:
+		p.fly(how, velocity, seconds)
+	else:
+		var id: Variant = peers.find_key(p.slot)
+		if id != null:
+			_fly.rpc_id(id, how, velocity, seconds)
+
+
+@rpc("authority", "reliable")
+func _fly(how: String, velocity: Vector3, seconds: float) -> void:
+	players[my_slot].fly(how, velocity, seconds)
 
 
 func _kill(p: Player, by: int) -> void:
@@ -1017,23 +1068,25 @@ func _kill(p: Player, by: int) -> void:
 		p.held = i
 		_drop_held(p)
 	p.held = 0
+	p.settle()
+	_dash_again(p)
 	if stalls[p.slot].carried:
 		stalls[p.slot].launch(Vector3(randf_range(-2, 2), 3, randf_range(-2, 2)), 0)
 	fx("die", p.position + Vector3.UP)
 	var victim := title(p.slot)
 	if by >= 0 and by != p.slot:
-		_note.rpc("%s flattened %s" % [title(by), victim], by)
+		_note.rpc(Text.of("notes.killed", {"name": title(by), "victim": victim}), by)
 	else:
-		_note.rpc("%s has had enough" % victim, p.slot)
+		_note.rpc(Text.of("notes.died", {"victim": victim}), p.slot)
 
 
-func hurt_npc(n: Npc, damage: float, by: int, burst := false) -> void:
+func hurt_npc(n: Npc, damage: float, by: int, burst := false, how := "hit") -> void:
 	if not n.alive():
 		return
 	n.hp -= damage
-	fx("hit", n.position + Vector3(0, 1.3, 0), -1)
+	fx(how, n.position + Vector3(0, 1.3, 0), -1)
 	if by >= 0:
-		_hitmark(by)
+		_hitmark(by, damage)
 	_leave_queue(n)
 	if n.hp <= 0.0:
 		_kill_npc(n, by, burst)
@@ -1051,6 +1104,7 @@ func _kill_npc(n: Npc, by: int, burst := false) -> void:
 	n.timer = 25.0
 	n.emote = Npc.E_SKULL if not burst else Npc.E_NONE
 	n.poison = burst
+	_dash_again(n)
 	fx("giblets" if burst else "die", n.position + Vector3.UP)
 	if n.kind == Npc.BOMBER:
 		n.state = Npc.OFF
@@ -1058,9 +1112,9 @@ func _kill_npc(n: Npc, by: int, burst := false) -> void:
 	elif n.kind == Npc.CUSTOMER and by >= 0:
 		var fine := mini(Rules.MURDER_FINE, stalls[by].money)
 		stalls[by].money -= fine
-		note(by, "That was a paying customer. -$%d" % fine)
+		note(by, Text.of("notes.murder", {"fine": fine}))
 	elif n.kind == Npc.INSPECTOR and by >= 0:
-		_note.rpc("%s got rid of the health inspector" % title(by), by)
+		_note.rpc(Text.of("notes.inspector_dead", {"name": title(by)}), by)
 
 
 func explode(at: Vector3, radius: float, damage: float, by: int) -> void:
@@ -1098,72 +1152,51 @@ func _scare(at: Vector3, radius: float) -> void:
 				fx("scream", n.position)
 
 
+# --- Abilities, host only -------------------------------------------------
+# Everyone has an attack (right click), a way to move or block (C) and an ultimate (V).
+
 func _ability(slot: int) -> void:
 	var p := players[slot]
-	if p.cooldown > 0.0 or p.carry > 0 or stalls[slot].carried or p.charge >= 0.0:
+	if p.cooldown > 0.0 or p.carry > 0 or stalls[slot].carried or p.charge >= 0.0 or p.block > 0.0 or p.spewing():
+		return
+	if p.who == Rules.FIZZ:
+		p.charge = 0.0
+		return
+	p.cooldown = Rules.CHARS[p.who].cooldown
+	match p.who:
+		Rules.FRANK: _slap(slot)
+		Rules.LEE: _hook(slot)
+		Rules.RAJ: _throw_curry(slot)
+
+
+func _movement(slot: int) -> void:
+	var p := players[slot]
+	if p.move_cooldown > 0.0 or stalls[slot].carried or p.block > 0.0 or p.leap > 0.0:
 		return
 	var dir := p.aim()
+	var ahead := Vector3(-sin(p.rotation.y), 0, -cos(p.rotation.y))
 	match p.who:
 		Rules.FRANK:
-			if p.ult_time <= 0.0:
-				_squirt(slot)
-				return
-			p.cooldown = 0.75
-			fx("boing", p.eye(), slot)
-			var hit := _targets(p.position, dir, 3.3, 1.15, slot)
-			var push := Vector3(dir.x, 0, dir.z).normalized() * 13.0 + Vector3.UP * 5.5
-			for q: Player in hit.players:
-				hurt(q, 32.0, slot, push)
-			for n: Npc in hit.npcs:
-				hurt_npc(n, 32.0, slot)
-			for s: Stall in hit.stalls:
-				s.launch(push * 0.6, 4)
-				_send_queue_away(s.slot)
-				fx("clang", s.position + Vector3.UP)
-			if hit.truck:
-				_hurt_truck(40.0)
+			# As far as the spot he is looking at.
+			var far := Rules.SMASH_FAR if dir.y > -0.1 else clampf(Player.EYE * Vector2(dir.x, dir.z).length() / -dir.y, 1.5, Rules.SMASH_FAR)
+			p.leap = 4.0
+			p.charge = -1.0
+			_send_flying(p, "leap", ahead * far * Player.GRAVITY / (2.0 * Rules.SMASH_RISE) + Vector3.UP * Rules.SMASH_RISE)
+			fx("leap", p.position, slot)
 		Rules.LEE:
-			p.cooldown = Rules.CHARS[p.who].cooldown
-			fx("whip", p.eye(), slot)
-			var hit := _targets(p.position, dir, 7.5, 0.2, slot)
-			for q: Player in hit.players:
-				if not town.line_clear(p.position, q.position):
-					continue
-				var behind := Vector3(-sin(q.rotation.y), 0, -cos(q.rotation.y)).dot(Vector3(dir.x, 0, dir.z).normalized()) > 0.45
-				hurt(q, 14.0, slot, dir * 3.0 + Vector3.UP * 2.0)
-				if behind and q.state == Player.OK:
-					q.state = Player.TIED
-					q.state_time = 4.5
-					note(slot, "Tied them up like a spring roll")
-			for n: Npc in hit.npcs:
-				hurt_npc(n, 14.0, slot)
+			if p.carry > 0:
+				return
+			p.block = Rules.SPIN_SECONDS
+			fx("spin", p.position + Vector3.UP, slot)
 		Rules.RAJ:
-			if p.fuel > 12.0:
-				p.charge = 0.0
+			if p.fuel < 12.0:
+				return
+			p.jet = true
 		Rules.FIZZ:
-			p.charge = 0.0
-			if p.ult_time > 0.0:
-				p.charge = 1.8
-				_ability_up(slot)
-				p.cooldown = 0.35
-
-
-## Frank's everyday trick: annoying rather than deadly.
-func _squirt(slot: int) -> void:
-	var p := players[slot]
-	p.cooldown = Rules.CHARS[p.who].cooldown
-	var dir := p.aim()
-	fx("ketchup", p.eye() + dir * 0.5 - Vector3(0, 0.15, 0), slot)
-	var hit := _targets(p.position, dir, 5.5, 0.3, slot)
-	for q: Player in hit.players:
-		if town.line_clear(p.position, q.position):
-			hurt(q, 6.0, slot, dir * 2.0)
-			fx("blinded", q.eye(), q.slot)
-			if q.is_bot and q.state == Player.OK:  # nothing on their screen to look through
-				q.state = Player.STUN
-				q.state_time = 1.2
-	for n: Npc in hit.npcs:
-		hurt_npc(n, 4.0, slot)
+			p.dash = Rules.DASH_SECONDS + 0.2  # the host sees guests a moment late
+			_send_flying(p, "dash", ahead * Rules.DASH_SPEED, Rules.DASH_SECONDS)
+			fx("dash", p.position + Vector3.UP * 0.9, slot)
+	p.move_cooldown = Rules.CHARS[p.who].move_cooldown
 
 
 func _ult(slot: int) -> void:
@@ -1172,35 +1205,17 @@ func _ult(slot: int) -> void:
 		return
 	p.ult = 0.0
 	p.ult_time = Rules.CHARS[p.who].ult_seconds
-	p.cooldown = 0.0
 	p.charge = -1.0
-	_note.rpc("%s: %s!" % [title(slot), Rules.CHARS[p.who].ult], slot)
+	_note.rpc(Text.of("notes.ult_used", {"name": title(slot), "ability": Text.who(p.who, "ult")}), slot)
 	fx("ult", p.eye(), slot)
 	match p.who:
 		Rules.FRANK:
-			p.held = 0
+			_call_plane(slot, sight(p, p.aim(), Rules.PLANE_REACH).at)
 		Rules.LEE:
-			for q in players:
-				if q.active and q.slot != slot and q.state in [Player.OK, Player.STUN] and flat(q.position, p.position) < 13.0:
-					if q.driving:
-						_leave_truck()
-					_fx_tracer.rpc(p.eye(), q.position + Vector3.UP)
-					hurt(q, 10.0, slot)
-					if q.state != Player.DEAD:
-						q.state = Player.TIED
-						q.state_time = 5.0
-					fx("whip", p.eye(), slot)
-		Rules.RAJ:
-			for ring: Array in [[1, 0.0], [8, 2.6], [14, 5.0], [20, 7.4]]:
-				for i: int in ring[0]:
-					var at := p.position + Vector3(ring[1], 0, 0).rotated(Vector3.UP, TAU * i / ring[0])
-					if town.is_free(at):
-						_clouds.append({"at": at, "t": 10.0, "by": slot})
-						_fx_gas.rpc(at, 10.0)
-			_scare(p.position, 10.0)
-			for s in stalls:
-				if s.slot != slot and flat(s.position, p.position) < 10.0:
-					_send_queue_away(s.slot)
+			_fx_steam.rpc(p.position, p.ult_time, slot)
+		Rules.RAJ, Rules.FIZZ:
+			p.held = 0
+			p.beat = 0.0
 
 
 func _earn(slot: int, amount: float) -> void:
@@ -1209,30 +1224,299 @@ func _earn(slot: int, amount: float) -> void:
 		return
 	p.ult = minf(p.ult + amount, 100.0)
 	if p.ult >= 100.0:
-		note(slot, "ULTIMATE READY: press V for %s" % Rules.CHARS[p.who].ult)
+		note(slot, Text.of("notes.ult_ready", {"ability": Text.who(p.who, "ult")}))
 
 
+## What somebody is looking at: {at, what}. `what` is null if there is nothing that close.
+func sight(p: Player, dir: Vector3, reach: float, through_own_cart := false) -> Dictionary:
+	var query := PhysicsRayQueryParameters3D.create(p.eye(), p.eye() + dir * reach)
+	var skip: Array[RID] = []
+	for q in players:
+		skip.append(q.get_rid())
+	if through_own_cart:
+		skip.append(stalls[p.slot].body.get_rid())
+	query.exclude = skip
+	var struck := get_world_3d().direct_space_state.intersect_ray(query)
+	if struck.is_empty():
+		return {"at": query.to, "what": null}
+	return {"at": struck.position, "what": (struck.collider as Node).get_parent()}
+
+
+## Everybody close to a line, nearest first.
+func _along(from: Vector3, to: Vector3, width: float, skip: int) -> Array:
+	var found: Array = []
+	var crowd: Array[Node3D] = []
+	for q in players:
+		if q.active and q.slot != skip and q.state != Player.DEAD:
+			crowd.append(q)
+	for n in npcs:
+		if n.alive():
+			crowd.append(n)
+	for somebody: Node3D in crowd:
+		if flat(Geometry3D.get_closest_point_to_segment(somebody.position + Vector3.UP, from, to), somebody.position) > width + 1.0:
+			continue
+		for height: float in [0.4, 1.0, 1.6]:
+			var at := somebody.position + Vector3(0, height, 0)
+			if at.distance_to(Geometry3D.get_closest_point_to_segment(at, from, to)) < width:
+				found.append([from.distance_to(at), somebody])
+				break
+	found.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	return found.map(func(f: Array) -> Node3D: return f[1])
+
+
+## Frank's sausage: everyone in front of him goes flying.
+func _slap(slot: int) -> void:
+	var p := players[slot]
+	var dir := p.aim()
+	fx("boing", p.eye(), slot)
+	var hit := _targets(p.position, dir, Rules.SLAP_REACH, 1.1, slot)
+	var push := Vector3(dir.x, 0, dir.z).normalized() * 12.0 + Vector3.UP * 5.0
+	for q: Player in hit.players:
+		hurt(q, Rules.SLAP_DAMAGE, slot, push)
+	for n: Npc in hit.npcs:
+		hurt_npc(n, Rules.SLAP_DAMAGE, slot)
+		n.shove = push
+	for s: Stall in hit.stalls:
+		s.launch(push * 0.5, 3)
+		_send_queue_away(s.slot)
+		fx("clang", s.position + Vector3.UP)
+	if hit.truck:
+		_hurt_truck(Rules.SLAP_DAMAGE)
+
+
+func _on_landed(p: Player) -> void:
+	if p.slot == my_slot:
+		send("landed")
+	elif p.is_bot and multiplayer.is_server():
+		_smash(p.slot)
+
+
+## Frank comes down.
+func _smash(slot: int) -> void:
+	var p := players[slot]
+	if p.leap <= 0.0:
+		return
+	p.leap = 0.0
+	if p.state != Player.OK:
+		return
+	fx("slam", p.position, slot)
+	var force := func(at: Vector3) -> float: return 1.0 - 0.55 * flat(at, p.position) / Rules.SMASH_RADIUS
+	var away := func(at: Vector3) -> Vector3: return Vector3(at.x - p.position.x, 0, at.z - p.position.z).normalized()
+	for q in players:
+		if q.active and q != p and absf(q.position.y - p.position.y) < 2.0 and flat(q.position, p.position) < Rules.SMASH_RADIUS:
+			hurt(q, Rules.SMASH_DAMAGE * force.call(q.position), slot, away.call(q.position) * 13.0 * force.call(q.position) + Vector3.UP * 6.0)
+	for n in npcs:
+		if n.alive() and p.position.y < 2.0 and flat(n.position, p.position) < Rules.SMASH_RADIUS:
+			var push: Vector3 = away.call(n.position) * 13.0 * force.call(n.position)
+			hurt_npc(n, Rules.SMASH_DAMAGE * force.call(n.position), slot)
+			n.shove = push
+	for s in stalls:
+		if s.in_use and s.slot != slot and not s.flying and p.position.y < 2.0 and flat(s.position, p.position) < Rules.SMASH_RADIUS:
+			s.launch(away.call(s.position) * 5.0 + Vector3.UP * 6.0, 4)
+			_send_queue_away(s.slot)
+			fx("clang", s.position + Vector3.UP)
+	if truck.on and truck_gap(p.position) < 2.0:
+		_hurt_truck(Rules.SMASH_DAMAGE)
+	_scare(p.position, 9.0)
+
+
+## Lee's noodle brings people to him, and him to everything else.
+func _hook(slot: int) -> void:
+	var p := players[slot]
+	var from := p.eye()
+	var seen := sight(p, p.aim(), Rules.HOOK_REACH)
+	var end: Vector3 = seen.at
+	var caught := _along(from, end, 0.6, slot)
+	if caught:
+		var prey: Node3D = caught[0]
+		end = prey.position + Vector3.UP
+		var to := Vector3(p.position.x - prey.position.x, 0, p.position.z - prey.position.z)
+		var pull := to.normalized() * maxf(to.length() - 1.7, 0.0) * Rules.PUSH_FADE
+		if prey is Player:
+			var q: Player = prey
+			var behind := Vector3(-sin(q.rotation.y), 0, -cos(q.rotation.y)).dot(-to.normalized()) > 0.45
+			if hurt(q, Rules.HOOK_DAMAGE, slot) and q.state != Player.DEAD:
+				if q.driving:
+					_leave_truck()
+				_drop_cart(q)
+				push_player(q, pull / (Rules.FAT if q.who == Rules.FRANK else 1.0) + Vector3.UP * (3.0 + maxf(p.position.y - q.position.y, 0.0) * 2.0))
+				if behind and q.state == Player.OK:
+					q.state = Player.TIED
+					q.state_time = Rules.HOOK_TIED
+					note(slot, Text.of("notes.tied"))
+		else:
+			hurt_npc(prey as Npc, Rules.HOOK_DAMAGE, slot)
+			(prey as Npc).shove = pull
+	elif seen.what is Stall and seen.what.slot != slot:
+		var s: Stall = seen.what
+		if s.in_use and not s.flying:
+			s.launch((p.position - s.position).normalized() * 5.0 + Vector3.UP * 4.0, 2)
+			_send_queue_away(s.slot)
+			fx("clang", s.position + Vector3.UP)
+	elif seen.what:
+		var way := end - (p.position + Vector3.UP)
+		_send_flying(p, "hook", way.normalized() * Rules.HOOK_SPEED, maxf(way.length() - 0.5, 0.0) / Rules.HOOK_SPEED)
+	else:
+		p.cooldown *= 0.4  # hit nothing at all
+	_fx_hook.rpc(slot, end)
+
+
+## Raj's ladle. Works out where it comes down, then leaves the puddle there.
+func _throw_curry(slot: int) -> void:
+	var p := players[slot]
+	var from := p.eye() + p.aim() * 0.4 - Vector3(0, 0.2, 0)
+	var speed := p.aim() * 13.0 + Vector3.UP * 2.5
+	var at := from
+	var v := speed
+	var time := 0.0
+	var space := get_world_3d().direct_space_state
+	while time < 2.5:
+		var next := at + v * 0.04
+		var query := PhysicsRayQueryParameters3D.create(at, next)
+		query.exclude = [p.get_rid()]
+		var struck := space.intersect_ray(query)
+		time += 0.04
+		if struck:
+			at = struck.position if struck.normal.y > 0.7 and not struck.collider is Player and not struck.collider.get_parent() is Stall else town.nearest_free(at)
+			break
+		if npcs.any(func(n: Npc) -> bool: return n.alive() and next.y < 1.8 and flat(n.position, next) < 0.6):
+			at = Vector3(next.x, 0, next.z)
+			break
+		at = next
+		v.y -= Player.GRAVITY * 0.04
+	_fx_lob.rpc(from, speed, time, slot)
+	_later.append({"t": time, "call": _pour.bind(at, slot)})
+
+
+func _pour(at: Vector3, slot: int) -> void:
+	_puddles.append({"at": at, "t": Rules.CURRY_SECONDS, "beat": 0.5, "by": slot})
+	_fx_puddle.rpc(at, Rules.CURRY_SECONDS)
+	for q in players:
+		if q.active and q.slot != slot and absf(q.position.y - at.y) < 1.5 and flat(q.position, at) < 1.3:
+			hurt(q, Rules.CURRY_DAMAGE, slot, Vector3.ZERO, "burn")
+	for s in stalls:
+		if s.in_use and s.slot != slot and flat(s.position, at) < Rules.CURRY_RADIUS + 1.0:
+			_send_queue_away(s.slot)
+
+
+func _tick_puddles(delta: float) -> void:
+	for i in range(_puddles.size() - 1, -1, -1):
+		var c := _puddles[i]
+		c.t -= delta
+		c.beat -= delta
+		var burns: bool = c.beat <= 0.0
+		if burns:
+			c.beat = 0.5
+		for p in players:
+			if p.active and p.slot != c.by and p.state != Player.DEAD and absf(p.position.y - c.at.y) < 0.6 and flat(p.position, c.at) < Rules.CURRY_RADIUS:
+				p.slow = 0.35
+				if burns:
+					hurt(p, Rules.CURRY_BURN * 0.5, c.by, Vector3.ZERO, "burn")
+		for n in npcs:
+			if n.alive() and c.at.y < 0.6 and not (n.kind == Npc.ZOMBIE and n.owner_slot == c.by) and flat(n.position, c.at) < Rules.CURRY_RADIUS:
+				n.slow = 0.35
+				if burns:
+					hurt_npc(n, Rules.CURRY_BURN * 0.5, c.by, false, "burn")
+		if c.t <= 0.0:
+			_puddles.remove_at(i)
+
+
+## Fizz lets go of the can.
 func _ability_up(slot: int) -> void:
 	var p := players[slot]
 	if p.charge < 0.0:
 		return
-	var power := clampf(p.charge / 1.8, 0.1, 1.0)
+	var shaken := p.charge
+	var power := Rules.fizz(shaken)
 	p.charge = -1.0
 	if p.who != Rules.FIZZ or p.state != Player.OK:
 		return
 	p.cooldown = Rules.CHARS[p.who].cooldown
 	var dir := p.aim()
+	var ahead := Vector3(dir.x, 0, dir.z).normalized()
 	_fx_spray.rpc(p.eye() + dir * 0.4 - Vector3(0, 0.15, 0), dir, power, slot)
-	var hit := _targets(p.position, dir, 3.0 + 4.5 * power, 0.42, slot)
-	var push := Vector3(dir.x, 0, dir.z).normalized() * (5.0 + 17.0 * power) + Vector3.UP * (2.5 + 6.0 * power)
+	var hit := _targets(p.position, dir, 3.5 + 5.0 * power, 0.42, slot)
+	var push := ahead * Rules.fly_distance(shaken) * Rules.PUSH_FADE + Vector3.UP * (2.5 + 6.5 * power)
+	var damage := 6.0 + 30.0 * power
 	for q: Player in hit.players:
-		hurt(q, 6.0 + 16.0 * power, slot, push)
+		hurt(q, damage, slot, push)
 	for n: Npc in hit.npcs:
-		hurt_npc(n, 6.0 + 16.0 * power, slot)
+		hurt_npc(n, damage, slot)
+		n.shove = push
 	for s: Stall in hit.stalls:
-		s.launch(push * 0.5, roundi(5 * power))
+		s.launch(ahead * (3.0 + 9.0 * power) + Vector3.UP * (2.0 + 4.0 * power), roundi(6 * power))
 		_send_queue_away(s.slot)
-	push_player(p, -Vector3(dir.x, 0, dir.z).normalized() * 6.0 * power)
+	if hit.truck:
+		_hurt_truck(damage)
+	push_player(p, -ahead * 8.0 * power)
+
+
+## Everyone Fizz dashes through gets hurt once.
+func _tick_dash(p: Player, delta: float) -> void:
+	for somebody: Node3D in p.dashed.keys():
+		p.dashed[somebody] -= delta
+		if p.dashed[somebody] <= 0.0:
+			p.dashed.erase(somebody)
+	if p.dash <= 0.0:
+		return
+	p.dash -= delta
+	var ahead := Vector3(-sin(p.rotation.y), 0, -cos(p.rotation.y))
+	for somebody: Node3D in _along(p.position + Vector3.UP, p.position + Vector3.UP + ahead * 0.3, 1.0, p.slot):
+		if p.dashed.has(somebody):
+			continue
+		p.dashed[somebody] = Rules.DASH_MEMORY
+		if somebody is Player:
+			hurt(somebody as Player, Rules.DASH_DAMAGE, p.slot, ahead * 5.0 + Vector3.UP * 3.0)
+		else:
+			hurt_npc(somebody as Npc, Rules.DASH_DAMAGE, p.slot)
+			(somebody as Npc).shove = ahead * 5.0
+
+
+## Somebody died. If Fizz dashed into them just now, the next dash is free.
+func _dash_again(dead: Node3D) -> void:
+	for p in players:
+		if p.dashed.erase(dead) and p.move_cooldown > 0.0:
+			p.move_cooldown = 0.0
+			note(p.slot, Text.of("notes.dash_again"))
+			fx("powerup", p.position + Vector3.UP)
+
+
+## Raj's vomit and Fizz's jet: a straight line through everyone, ten times a second.
+func _tick_spew(p: Player, delta: float) -> void:
+	p.beat -= delta
+	if p.beat > 0.0 or not p.spewing():
+		return
+	p.beat += 0.1
+	var sick := p.who == Rules.RAJ
+	var dir := p.aim()
+	var ahead := Vector3(dir.x, 0, dir.z).normalized()
+	var seen := sight(p, dir, Rules.VOMIT_REACH if sick else Rules.PEE_REACH, true)
+	var damage := (Rules.VOMIT_DAMAGE if sick else Rules.PEE_DAMAGE) * 0.1
+	var push := ahead * (0.8 if sick else Rules.PEE_PUSH)
+	for somebody: Node3D in _along(p.eye(), seen.at, 0.75, p.slot):
+		if somebody is Player:
+			hurt(somebody as Player, damage, p.slot, push, "puked" if sick else "peed")
+		else:
+			hurt_npc(somebody as Npc, damage, p.slot, false, "puked" if sick else "peed")
+			(somebody as Npc).shove += push * (1.0 if sick else 1.4)
+	if int(p.ult_time * 2.0) == int((p.ult_time + 0.1) * 2.0):
+		return
+	if seen.what is Stall and seen.what.in_use and not seen.what.flying:  # twice a second
+		var s: Stall = seen.what
+		s.launch(ahead * (2.0 if sick else 4.5) + Vector3.UP * 2.5, 1)
+		_send_queue_away(s.slot)
+	elif seen.what == _truck_node:
+		_hurt_truck(damage * 5.0)
+
+
+## Is this player in the steam, without being the one who made it?
+func steamed(p: Player) -> bool:
+	return steam.left > 0.0 and p.slot != steam.by and flat(p.position, steam.at) < Rules.STEAM_RADIUS
+
+
+func _drop_cart(p: Player) -> void:
+	if stalls[p.slot].carried:
+		stalls[p.slot].carried = false
 
 
 # --- Queues, host only ---------------------------------------------------
@@ -1333,7 +1617,7 @@ func _simulate(delta: float) -> void:
 		var fresh := range(Town.HOTSPOTS.size()).filter(func(i: int) -> bool: return i not in hotspot_ids)
 		_set_hotspots(hotspot_ids[1], fresh.pick_random())
 		appetite[hotspot_ids[1]] = 1.0
-		_note.rpc("Lunch rush at the %s. They pay extra" % Town.HOTSPOTS[hotspot_ids[1]].name.trim_prefix("THE "), -1)
+		_note.rpc(Text.of("notes.rush", {"place": Town.place_name(hotspot_ids[1]).trim_prefix("THE ")}), -1)
 	for slot: int in bots:
 		(bots[slot] as Bot).tick(delta)
 	for p in players:
@@ -1352,6 +1636,7 @@ func _simulate(delta: float) -> void:
 		if was_flying and not s.flying:
 			s.position = _landing_spot(s)
 	_tick_clouds(delta)
+	_tick_puddles(delta)
 	_tick_shells(delta)
 	_tick_people(delta)
 	_tick_pickups(delta)
@@ -1382,8 +1667,15 @@ func _tick_player(p: Player, delta: float) -> void:
 	p.pushing = stalls[p.slot].carried
 	p.cooking = flat(p.position, stalls[p.slot].station()) < 1.0 and not queue(p.slot).is_empty()
 	p.ult_time = maxf(p.ult_time - delta, 0.0)
+	p.move_cooldown = maxf(p.move_cooldown - delta, 0.0)
+	p.block = maxf(p.block - delta, 0.0)
+	p.parried = maxf(p.parried - delta, 0.0)
+	p.slow = maxf(p.slow - delta, 0.0)
+	p.leap = maxf(p.leap - delta, 0.0)
+	_tick_dash(p, delta)
 	_earn(p.slot, Rules.ULT_PER_SECOND * delta)
 	if p.state != Player.OK:
+		p.jet = false
 		p.state_time -= delta
 		if p.state_time <= 0.0:
 			if p.state == Player.DEAD:
@@ -1409,19 +1701,23 @@ func _tick_player(p: Player, delta: float) -> void:
 	if p.charge >= 0.0:
 		var before := p.charge
 		p.charge += delta
-		if p.who == Rules.RAJ:
-			p.fuel -= delta * 30.0
-			if p.fuel <= 0.0:
-				p.fuel = 0.0
-				p.charge = -1.0
-			if int(before / 0.35) != int(p.charge / 0.35) or before == 0.0:
-				_clouds.append({"at": p.position, "t": 7.0, "by": p.slot})
-				_fx_gas.rpc(p.position, 7.0)
-				_scare(p.position, 4.0)
-		elif int(before / 0.22) != int(p.charge / 0.22):
+		if int(before / 0.22) != int(p.charge / 0.22):
 			fx("shake", p.eye())
-	elif p.who == Rules.RAJ:
-		p.fuel = minf(p.fuel + delta * 8.0, 100.0)
+	if p.ult_time > 0.0:
+		_tick_spew(p, delta)
+	if p.jet:
+		p.fuel -= delta * Rules.JET_BURN
+		p.beat -= delta
+		if p.fuel <= 0.0 or stalls[p.slot].carried:
+			p.fuel = maxf(p.fuel, 0.0)
+			p.jet = false
+		elif p.beat <= 0.0 and p.position.y < 3.5:
+			p.beat = 0.35
+			_clouds.append({"at": p.position, "t": 5.0, "by": p.slot})
+			_fx_gas.rpc(Vector3(p.position.x, 0, p.position.z), 5.0)
+			_scare(p.position, 4.0)
+	else:
+		p.fuel = minf(p.fuel + delta * Rules.JET_REFILL, 100.0)
 	# Power-ups are collected by walking over them.
 	for i in range(pickups.size() - 1, -1, -1):
 		var item := pickups[i]
@@ -1429,7 +1725,7 @@ func _tick_player(p: Player, delta: float) -> void:
 			var which := ["fast", "storage", "price"].find(item.kind)
 			var ups := stalls[p.slot].ups
 			ups[which] = mini(ups[which] + 1, Rules.POWERUP_MAX)
-			note(p.slot, ["Chilli power: food cooks faster", "Bigger boxes: carry and store more", "Fancy menu: better prices"][which])
+			note(p.slot, Text.of("notes.power_" + item.kind))
 			fx("powerup", item.at)
 			pickups.remove_at(i)
 
@@ -1444,7 +1740,7 @@ func _tick_clouds(delta: float) -> void:
 		if not p.can_act():
 			continue
 		for c in _clouds:
-			if c.by != p.slot and flat(c.at, p.position) < 1.9:
+			if c.by != p.slot and p.position.y < 2.5 and flat(c.at, p.position) < 1.9:
 				p.dose += delta * 1.4
 				if p.dose > 1.3:
 					p.dose = 0.0
@@ -1500,7 +1796,7 @@ func _tick_people(delta: float) -> void:
 	var open := Rules.is_open(hour_now())
 	if open != _was_open:
 		_was_open = open
-		_announce.rpc("OPEN FOR BUSINESS" if open else "CLOSING TIME", "Nine in the morning. Here they come" if open else "Everyone goes home until nine. Time to stock up, or to pay somebody a visit")
+		_announce.rpc(Text.of("events.opening" if open else "events.closing"), Text.of("events.opening_small" if open else "events.closing_small"))
 	var here := 0
 	for n in npcs:
 		if n.kind == Npc.CUSTOMER and n.state not in [Npc.OFF, Npc.DEAD, Npc.LEAVE]:
@@ -1518,6 +1814,15 @@ func _tick_people(delta: float) -> void:
 	for n in npcs:
 		if n.state == Npc.OFF:
 			continue
+		n.slow = maxf(n.slow - delta, 0.0)
+		if n.shove.length_squared() > 1.0:  # sent flying
+			var steps := ceili(n.shove.length() * delta / 0.4)
+			for i in steps:
+				n.position = _slide(n.position, Vector3(n.shove.x, 0, n.shove.z) * delta / steps)
+			n.shove *= exp(-delta * Rules.PUSH_FADE)
+			if n.alive() and n.shove.length() > 4.0:
+				n.stop()
+				continue
 		match n.kind:
 			Npc.CUSTOMER: _tick_customer(n, delta)
 			Npc.INSPECTOR: _tick_inspector(n, delta)
@@ -1615,7 +1920,7 @@ func _tick_customer(n: Npc, delta: float) -> void:
 					stalls[slot].money -= fine
 					if bots.has(slot):
 						bots[slot].suspect()
-					note(slot, "Somebody exploded after eating at your cart. -$%d" % fine)
+					note(slot, Text.of("notes.exploded", {"fine": fine}))
 		Npc.FLEE:
 			if n._goal == Vector3.INF:
 				n._goal = town.nearest_free(n.position + Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)).normalized() * 16.0)
@@ -1714,7 +2019,7 @@ func _tick_inspector(n: Npc, delta: float) -> void:
 						_send_queue_away(s.slot)
 						n.emote = Npc.E_ANGRY
 						fx("alert", s.position + Vector3.UP)
-						_note.rpc("%s was shut down by the health inspector" % title(s.slot), s.slot)
+						_note.rpc(Text.of("notes.shut_down", {"name": title(s.slot)}), s.slot)
 					else:
 						n.emote = Npc.E_HAPPY
 					n.state = Npc.LEAVE
@@ -1726,7 +2031,7 @@ func _bribe(slot: int, index: int) -> void:
 	if n.kind != Npc.INSPECTOR or n.state != Npc.WANDER or flat(n.position, players[slot].position) > 3.0:
 		return
 	if stalls[slot].money < Rules.BRIBE:
-		note(slot, "A bribe costs $%d" % Rules.BRIBE)
+		note(slot, Text.of("notes.bribe_price", {"price": Rules.BRIBE}))
 		return
 	var rival := leader(slot)
 	if rival < 0:
@@ -1737,7 +2042,7 @@ func _bribe(slot: int, index: int) -> void:
 	n.emote = Npc.E_HAPPY
 	n.stop()
 	fx("cash", n.position, -Rules.BRIBE)
-	note(slot, "The inspector is off to see %s instead" % title(rival))
+	note(slot, Text.of("notes.bribed", {"name": title(rival)}))
 
 
 func _tick_bomber(n: Npc, delta: float) -> void:
@@ -1784,9 +2089,9 @@ func _bomber_fed(n: Npc, slot: int, liked: bool) -> void:
 		n.emote = Npc.E_ANGRY
 		n.stop()
 	if liked and target >= 0:
-		note(slot, "The gent in the top hat loved it. He is going to blow up %s for you" % title(target))
+		note(slot, Text.of("notes.bomber_liked", {"name": title(target)}))
 	else:
-		note(slot, "The gent in the top hat did NOT enjoy that")
+		note(slot, Text.of("notes.bomber_hated"))
 
 
 func _tick_zombie(n: Npc, delta: float) -> void:
@@ -1860,7 +2165,7 @@ func _tick_truck(delta: float) -> void:
 		if _truck_timer <= 0.0:
 			_truck_timer = Rules.TRUCK_EVERY
 			truck = {"on": true, "at": Town.TRUCK_ROUTE[0], "yaw": -PI / 2, "hp": 130.0, "step": 1, "leaving": 0.0, "driver": DELIVERY, "crates": Rules.TRUCK_CRATES, "left": Rules.TRUCK_SECONDS}
-			_note.rpc("The food truck is in town. Jack it: it has the only fresh food there is", -1)
+			_note.rpc(Text.of("notes.truck_here"), -1)
 			fx("alert", truck.at)
 		return
 	var was: Vector3 = truck.at
@@ -1880,7 +2185,7 @@ func _tick_truck(delta: float) -> void:
 				_leave_truck()
 			truck.on = false
 			if truck.crates > 0:
-				_note.rpc("The food truck has been towed away", -1)
+				_note.rpc(Text.of("notes.truck_towed"), -1)
 	if not truck.on:
 		return
 	# Do not stand in front of it, whichever way it is going.
@@ -1943,12 +2248,12 @@ func _throw_driver_out() -> void:
 func _jack(slot: int) -> void:
 	if truck.driver == DELIVERY:
 		_throw_driver_out()
-		_note.rpc("%s jacked the food truck" % title(slot), slot)
+		_note.rpc(Text.of("notes.truck_jacked", {"name": title(slot)}), slot)
 	elif truck.driver != NOBODY:
 		var victim := players[truck.driver]
 		_leave_truck()
 		hurt(victim, Rules.MELEE_DAMAGE, slot, Vector3.UP * 3.0)
-		_note.rpc("%s took the food truck from %s" % [title(slot), title(victim.slot)], slot)
+		_note.rpc(Text.of("notes.truck_stolen", {"name": title(slot), "victim": title(victim.slot)}), slot)
 	truck.driver = slot
 	fx("clang", truck.at + Vector3.UP)
 	players[slot].held = 0
@@ -1967,7 +2272,7 @@ func _hurt_truck(damage: float) -> void:
 	truck.hp -= damage
 	if truck.hp <= 0.0 and truck.driver == DELIVERY:
 		_throw_driver_out()
-		_note.rpc("The delivery man has had enough. The food truck is up for grabs", -1)
+		_note.rpc(Text.of("notes.truck_quit"), -1)
 
 
 func _tick_events(delta: float) -> void:
@@ -1975,19 +2280,12 @@ func _tick_events(delta: float) -> void:
 	if _inspector_timer <= 0.0:
 		_inspector_timer = Rules.INSPECTOR_EVERY
 		if _was_open and _find_npc(Npc.INSPECTOR) == null and _spawn_special(Npc.INSPECTOR) != null:
-			_note.rpc("A health inspector is doing the rounds. Bribe him, or don't", -1)
+			_note.rpc(Text.of("notes.inspector"), -1)
 	_bomber_timer -= delta
 	if _bomber_timer <= 0.0:
 		_bomber_timer = Rules.BOMBER_EVERY
 		if _was_open and _find_npc(Npc.BOMBER) == null:
 			_spawn_special(Npc.BOMBER)  # no announcement: watch for the hat
-	var hour := hour_now()
-	if (_last_hour < 12.0 and hour >= 12.0) or hour < _last_hour:
-		for p in players:
-			if p.active and p.who == Rules.FRANK:
-				_call_plane(p.slot)
-				break
-	_last_hour = hour
 
 
 # --- Chaos, host only ----------------------------------------------------
@@ -2000,7 +2298,7 @@ func _tick_chaos(delta: float) -> void:
 	if _chaos_timer > 0.0 or tornado.on:
 		return
 	_chaos_timer = randf_range(Rules.CHAOS_MIN, Rules.CHAOS_MAX)
-	var odds := {"tornado": 4, "quake": 2, "rockets": 2, "weapons": 2}
+	var odds := {"tornado": 4, "rockets": 2, "weapons": 2}
 	if Rules.is_open(hour_now()):
 		if Rules.until_change(clock) > 20.0:
 			odds.payday = 2
@@ -2020,18 +2318,14 @@ func start_chaos(what: String) -> void:
 		"tornado":
 			var from: Vector3 = Town.EXITS.pick_random()
 			tornado = {"on": true, "at": from, "goal": Vector3(randf_range(-20, 20), 0, randf_range(-20, 20)), "left": Rules.TORNADO_SECONDS}
-			_announce.rpc("TORNADO!", "Get out of its way, and your cart too")
-		"quake":
-			_announce.rpc("EARTHQUAKE!", "Hold on to your sausages")
-			for i in 6:
-				_later.append({"t": 0.6 + 0.7 * i, "call": _shake_town})
+			_announce.rpc(Text.of("events.tornado"), Text.of("events.tornado_small"))
 		"rockets":
-			_announce.rpc("ROCKET RAIN!", "The fireworks factory has blown up. Look out above")
+			_announce.rpc(Text.of("events.rockets"), Text.of("events.rockets_small"))
 			for i in 16:
 				_later.append({"t": 1.0 + 0.7 * i, "call": _drop_rocket})
 		"weapons":
 			var spot := randi() % Town.HOTSPOTS.size()
-			_announce.rpc("GUN SALE!", "Weapons dropped at the %s. Finders keepers" % Town.HOTSPOTS[spot].name.trim_prefix("THE "))
+			_announce.rpc(Text.of("events.weapons"), Text.of("events.weapons_small", {"place": Town.place_name(spot).trim_prefix("THE ")}))
 			for i in 5:
 				var kind: int = [Rules.W_ROCKET, Rules.W_PISTOL, Rules.W_MINE, Rules.W_PISTOL, Rules.W_ROCKET][i]
 				var at: Vector3 = town.nearest_free(Town.HOTSPOTS[spot].at + Vector3(3.0, 0, 0).rotated(Vector3.UP, TAU * i / 5.0))
@@ -2039,9 +2333,9 @@ func start_chaos(what: String) -> void:
 				fx("clang", at + Vector3.UP)
 		"payday":
 			double_left = Rules.DOUBLE_SECONDS
-			_announce.rpc("PAYDAY!", "Everybody pays double for %d seconds" % int(Rules.DOUBLE_SECONDS))
+			_announce.rpc(Text.of("events.payday"), Text.of("events.payday_small", {"seconds": int(Rules.DOUBLE_SECONDS)}))
 		"zombies":
-			_announce.rpc("THE DEAD ARE HUNGRY", "Something is coming in from the edge of town")
+			_announce.rpc(Text.of("events.zombies"), Text.of("events.zombies_small"))
 			for i in 6:
 				var n := _spawn_special(Npc.ZOMBIE)
 				if n:
@@ -2080,7 +2374,7 @@ func _tick_tornado(delta: float) -> void:
 			s.launch(Vector3.ZERO, 3)
 			s.swept = Rules.SWEPT_SECONDS
 			fx("clang", s.position + Vector3.UP)
-			_note.rpc("%s's cart is airborne" % title(s.slot), s.slot)
+			_note.rpc(Text.of("notes.cart_flying", {"name": title(s.slot)}), s.slot)
 	for n in npcs:
 		if n.alive() and flat(n.position, tornado.at) < Rules.TORNADO_REACH * 0.8:
 			_leave_queue(n)
@@ -2124,19 +2418,6 @@ func _far_from(at: Vector3, cart := -1) -> Vector3:
 	return spot
 
 
-func _shake_town() -> void:
-	fx("quake", Vector3.ZERO)
-	for p in players:
-		if p.active and not p.driving and p.position.y < 0.3:
-			push_player(p, Vector3(randf_range(-3, 3), 4.0, randf_range(-3, 3)))
-	for s in stalls:
-		if s.in_use and not s.flying and not s.carried:
-			s.launch(Vector3(randf_range(-1.5, 1.5), 2.6, randf_range(-1.5, 1.5)), int(randf() < 0.4))
-	for n in npcs:
-		if n.kind == Npc.CUSTOMER and n.alive() and randf() < 0.25:
-			_scare(n.position, 0.5)
-
-
 func _drop_rocket() -> void:
 	var near: Player = players.filter(func(p: Player) -> bool: return p.active).pick_random()
 	var at := near.position if randf() < 0.5 else Vector3(randf_range(-40, 40), 0, randf_range(-40, 40))
@@ -2156,14 +2437,11 @@ func _announce(big: String, small: String) -> void:
 	sfx.play_flat("alert", -2.0)
 
 
-func _call_plane(slot: int) -> void:
-	var rival := leader(slot)
-	if rival < 0:
-		return
-	var at := stalls[rival].position
-	_note.rpc("%s o'clock. Something is falling out of the sky near %s" % ["Twelve", title(rival)], -1)
-	_fx_plane.rpc(at, 4.5)
-	_later.append({"t": 4.5, "call": func() -> void: explode(at, 7.0, 110.0, slot)})
+## Frank's plane. It lands on the ground, whatever he was looking at.
+func _call_plane(slot: int, at: Vector3) -> void:
+	at = town.nearest_free(at)
+	_fx_plane.rpc(at, Rules.PLANE_SECONDS)
+	_later.append({"t": Rules.PLANE_SECONDS, "call": func() -> void: explode(at, Rules.PLANE_RADIUS, Rules.PLANE_DAMAGE, slot)})
 
 
 func _set_hotspots(a: int, b: int) -> void:
@@ -2325,8 +2603,8 @@ func _note(words: String, slot: int) -> void:
 	hud.message(words, slot)
 
 
-func _hitmark(slot: int) -> void:
-	_earn(slot, Rules.ULT_PER_HIT)
+func _hitmark(slot: int, damage: float) -> void:
+	_earn(slot, Rules.ULT_PER_HIT * clampf(damage / 15.0, 0.1, 1.0))
 	if slot == my_slot:
 		hud.hit = 1.0
 	elif not players[slot].is_bot:
@@ -2364,31 +2642,47 @@ func _fx(what: String, at: Vector3, arg: float) -> void:
 		"swing":
 			players[n].show_swing(false)
 			sfx.play("swing", at, -4.0)
-		"boing", "whip":
+		"boing":
 			players[n].show_swing(true)
 			sfx.play(what, at)
-			if what == "whip" and n != my_slot:
-				sfx.tracer(at - Vector3(0, 0.3, 0), at + players[n].aim() * 6.5)
+			sfx.play("swing", at)
 		"select":
 			sfx.play("tick", at, -6.0)
-		"ketchup":
-			sfx.play("squirt", at, 4.0)
-			players[n].show_swing(false)
-			for i in 6:
-				sfx.burst(at + players[n].aim() * 0.85 * i, Color(0.85, 0.08, 0.05), 7, 1.2 + 0.2 * i, 0.12, 0.4)
-		"blinded":
-			sfx.play("squelch", at, 2.0)
-			sfx.burst(at, Color(0.85, 0.08, 0.05), 14, 2.2, 0.12, 0.6)
+		"leap":
+			sfx.play("strain", at, 2.0)
+			sfx.burst(at, Color(0.6, 0.55, 0.45), 12, 2.5, 0.35, 0.7, 1.0)
+		"slam":
+			sfx.play("slam", at, 7.0)
+			sfx.ring(at, Rules.SMASH_RADIUS)
+			var near := flat(at, players[my_slot].position)
+			players[my_slot].shake = maxf(players[my_slot].shake, clampf(1.8 - near / 9.0, 0.0, 1.6))
+		"spin":
+			sfx.play("spin", at, 3.0)
+		"parry":
+			sfx.play("parry", at, 4.0)
+			sfx.burst(at + players[n].aim() * 0.7, Color(1.0, 0.92, 0.6), 16, 5.0, 0.1, 0.35, 2.0)
+		"dash":
+			sfx.play("splash", at, 4.0)
+			var way := Vector3(-sin(players[n].rotation.y), 0, -cos(players[n].rotation.y))
+			for i in 9:
+				sfx.burst(at + way * i, Color(0.55, 0.8, 1.0, 0.9), 9, 2.6, 0.2, 0.5, 9.0)
+		"burn":
+			sfx.play("burn", at, -2.0)
+			sfx.burst(at - Vector3(0, 1.0, 0), Color(0.95, 0.55, 0.12), 7, 1.8, 0.14, 0.5, 2.0)
 			if n == my_slot:
-				hud.splatter(16, Color(0.72, 0.05, 0.03))
+				_wash = maxf(_wash, 0.45)
+		"puked", "peed":
+			var sick := what == "puked"
+			mess.fling(at, "puke" if sick else "pee", 2, Vector3.UP * 1.5, 2.0)
+			if n == my_slot:
+				hud.splatter(1, Color(0.6, 0.62, 0.16) if sick else Color(0.95, 0.85, 0.3, 0.6))
+				_wash = maxf(_wash, 0.3)
+				players[n].shake = maxf(players[n].shake, 0.5)
 		"ult":
 			sfx.play("powerup", at, 6.0)
 			sfx.burst(at, Color(1.0, 0.85, 0.3), 30, 5.0, 0.16, 0.8)
 			if n != my_slot:
-				sfx.text(at + Vector3(0, 1.0, 0), Rules.CHARS[players[n].who].ult, Color(1.0, 0.85, 0.3))
-		"quake":
-			sfx.play_flat("quake", 2.0)
-			players[my_slot].shake = 1.6
+				sfx.text(at + Vector3(0, 1.0, 0), Text.who(players[n].who, "ult"), Color(1.0, 0.85, 0.3))
 		"hit":
 			sfx.play("slap", at)
 			sfx.play("ouch", at, -5.0, 0.25)
@@ -2457,10 +2751,48 @@ func _fx_gas(at: Vector3, life: float) -> void:
 
 
 @rpc("authority", "reliable", "call_local")
+func _fx_hook(slot: int, to: Vector3) -> void:
+	if not playing:  # still in the lobby
+		return
+	var p := players[slot]
+	p.show_swing(true)
+	sfx.play("whip", p.eye(), 2.0)
+	sfx.rope(p.eye() - Vector3(0, 0.3, 0) + p.aim() * 0.5, to)
+
+
+@rpc("authority", "reliable", "call_local")
+func _fx_lob(from: Vector3, velocity: Vector3, seconds: float, slot: int) -> void:
+	if not playing:  # still in the lobby
+		return
+	players[slot].show_swing(false)
+	sfx.play("swing", from)
+	sfx.lob(from, velocity, seconds)
+
+
+@rpc("authority", "reliable", "call_local")
+func _fx_puddle(at: Vector3, seconds: float) -> void:
+	if not playing:  # still in the lobby
+		return
+	sfx.play("splat", at, 5.0)
+	sfx.puddle(at, Rules.CURRY_RADIUS, seconds)
+
+
+@rpc("authority", "reliable", "call_local")
+func _fx_steam(at: Vector3, seconds: float, slot: int) -> void:
+	steam = {"at": at, "left": seconds, "by": slot}
+	if not playing or seconds <= 0.0:
+		return
+	sfx.play("steam", at, 8.0)
+	sfx.steam(at, Rules.STEAM_RADIUS, seconds, slot == my_slot)
+
+
+@rpc("authority", "reliable", "call_local")
 func _fx_plane(at: Vector3, seconds: float) -> void:
 	if not playing:  # still in the lobby
 		return
 	sfx.plane(at, seconds)
+	sfx.target(at, Rules.PLANE_RADIUS, seconds)
+	hud.plane = [at, seconds]
 
 
 @rpc("authority", "reliable", "call_local")
@@ -2510,6 +2842,7 @@ func _process(delta: float) -> void:
 	if clock < _drawn_clock - 5.0:  # a new match starts clean
 		mess.clear()
 	_drawn_clock = clock
+	steam.left = maxf(steam.left - delta, 0.0)
 	_draw_pickups()
 	_tornado_node.visible = tornado.on
 	if tornado.on:
@@ -2622,16 +2955,16 @@ func _find_focus(me: Player) -> void:
 		var spots: Array = []
 		for i in Rules.SLOTS:
 			var c: Array = stall.cook[i]
-			var words: String = ("Pour (hold)" if me.who == Rules.FIZZ else ("Stretch dough (hold)" if info.prep else "Put on a " + info.raw)) if c[0] < 0.0 else ("Flip" if info.flip and c[1] < 0.0 and c[0] < info.burnt else ("Bin it" if c[0] >= info.burnt else "Take it off"))
+			var words := Text.of("prompts." + (("pour" if me.who == Rules.FIZZ else ("stretch" if info.prep else "put_on")) if c[0] < 0.0 else ("flip" if info.flip and c[1] < 0.0 and c[0] < info.burnt else ("bin_it" if c[0] >= info.burnt else "take_off"))), {"raw": Text.who(me.who, "raw")})
 			spots.append(["slot", i, stall.to_global(Props.slot_pos(i) - (Vector3(0, 0.04, -0.2) if me.who == Rules.FIZZ else Vector3.ZERO)), 0.2, words])
 		for i in 2:
-			spots.append(["top", i, stall.to_global(Props.top_pos(i) + Vector3(0, 0.1, 0)), 0.13, ("Remove " if stall.tray and int(stall.tray[0][2]) & (1 << i) else "Add ") + info.tops[i]])
+			spots.append(["top", i, stall.to_global(Props.top_pos(i) + Vector3(0, 0.1, 0)), 0.13, Text.of("prompts.remove" if stall.tray and int(stall.tray[0][2]) & (1 << i) else "prompts.add", {"topping": Text.who(me.who, "topping_%d" % (i + 1))})])
 		if not stall.tray.is_empty():
 			for i in stall.tray.size():
-				spots.append(["serve", 0, stall.to_global(Props.tray_pos(i) + Vector3(0, 0.06, 0)), 0.15, "Serve"])
+				spots.append(["serve", 0, stall.to_global(Props.tray_pos(i) + Vector3(0, 0.06, 0)), 0.15, Text.of("prompts.serve")])
 			var customer := front_customer(my_slot)
 			if customer:
-				spots.append(["serve", 0, customer.position + Vector3(0, 1.4, 0), 0.45, "Serve"])
+				spots.append(["serve", 0, customer.position + Vector3(0, 1.4, 0), 0.45, Text.of("prompts.serve")])
 		for s: Array in spots:
 			var to: Vector3 = s[2] - from
 			var along := to.dot(dir)
@@ -2650,44 +2983,44 @@ func _find_focus(me: Player) -> void:
 			var to := stall.to_global(at) - from
 			var along := to.dot(dir)
 			if along > 0.0 and (to - dir * along).length() < 0.26:
-				replacing = "Swap the food for this crate (hold)" if me.carry > 0 else "Replace food: throw this batch away (hold)"
+				replacing = Text.of("prompts.swap_food" if me.carry > 0 else "prompts.replace_food")
 	var options: Array = []  # [score, focus]
 	var offer := func(at: Vector3, reach: float, what: Dictionary, bonus := 0.0) -> void:
 		var to := Vector3(at.x - me.position.x, 0, at.z - me.position.z)
 		if to.length() < reach:
 			options.append([to.length() + Vector3(dir.x, 0, dir.z).angle_to(to) * 1.5 - bonus, what])
 	if me.carry > 0:
-		offer.call(stall.position, Rules.REACH + 0.2, {"act": "deposit", "index": 0, "text": "Load the cart"}, 20.0)
+		offer.call(stall.position, Rules.REACH + 0.2, {"act": "deposit", "index": 0, "text": Text.of("prompts.load")}, 20.0)
 	if not stall.carried:
 		if not stall.tray.is_empty() and front_customer(my_slot):
-			offer.call(stall.position, Rules.REACH, {"act": "serve", "index": 0, "text": "Serve"}, 10.0)
+			offer.call(stall.position, Rules.REACH, {"act": "serve", "index": 0, "text": Text.of("prompts.serve")}, 10.0)
 		for i in Town.BINS.size():
 			if bin_cooldowns[i] <= 0.0 and me.has_room():
-				offer.call(Town.BINS[i], 2.7, {"hold": "bin", "index": i, "text": "Dig through the big bin (hold)" if Town.rich_bin(i) else "Dig for scraps (hold)"})
+				offer.call(Town.BINS[i], 2.7, {"hold": "bin", "index": i, "text": Text.of("prompts.dig_big" if Town.rich_bin(i) else "prompts.dig")})
 		for i in stalls.size():
 			if i != my_slot and stalls[i].usable():
-				var where: String = ["on the hot dogs", "in the broth", "on the naan", "in the drinks"][stalls[i].who]
-				offer.call(stalls[i].position, Rules.REACH, {"hold": "pee", "index": i, "text": "Pee " + where + " (hold)", "alt": "Poo " + where + " (hold)", "alt_hold": "poo"})
+				var whose: String = Rules.CHARS[stalls[i].who].id
+				offer.call(stalls[i].position, Rules.REACH, {"hold": "pee", "index": i, "text": Text.of("prompts.pee_" + whose), "alt": Text.of("prompts.poo_" + whose), "alt_hold": "poo"})
 	if truck.on and not stall.carried and truck_gap(me.position) < 1.8:
-		var door := {"hold": "jack", "index": 0, "text": "Throw the driver out (hold)"}
+		var door := {"hold": "jack", "index": 0, "text": Text.of("prompts.throw_out")}
 		if truck.driver == NOBODY:
-			door = {"hold": "jack", "index": 0, "text": "Drive the truck (hold)"}
+			door = {"hold": "jack", "index": 0, "text": Text.of("prompts.drive_truck")}
 			if truck.crates > 0 and me.has_room():
-				door = {"hold": "unload", "index": 0, "text": "Unload fresh food, %d left (hold)" % truck.crates, "alt": "Drive the truck (hold)", "alt_hold": "jack"}
+				door = {"hold": "unload", "index": 0, "text": Text.of("prompts.unload", {"count": truck.crates}), "alt": Text.of("prompts.drive_truck"), "alt_hold": "jack"}
 		options.append([-5.0, door])
 	for i in pickups.size():
 		var p := pickups[i]
 		if p.kind == "crate" and not stall.carried:
-			offer.call(p.at, 2.2, {"act": "pick", "index": i, "text": "Take %s ingredients" % Rules.TIER_NAMES[p.arg]}, 1.0)
+			offer.call(p.at, 2.2, {"act": "pick", "index": i, "text": Text.of("prompts.take_food", {"food": Rules.tier_name(p.arg)})}, 1.0)
 		elif p.kind == "weapon":
-			offer.call(p.at, 2.2, {"act": "pick", "index": i, "text": "Take " + Rules.WEAPON_NAMES[p.arg].to_lower()}, 1.0)
+			offer.call(p.at, 2.2, {"act": "pick", "index": i, "text": Text.of("prompts.take_weapon", {"weapon": Rules.weapon_name(p.arg).to_lower()})}, 1.0)
 	for n in npcs:
 		if n.state == Npc.DEAD and me.who == Rules.LEE and me.has_room():
-			offer.call(n.position, 2.3, {"act": "body", "index": n.index, "text": "Collect mystery meat"}, 0.5)
+			offer.call(n.position, 2.3, {"act": "body", "index": n.index, "text": Text.of("prompts.body")}, 0.5)
 		elif n.state == Npc.DEAD and me.who == Rules.RAJ and n.poison:
-			offer.call(n.position, 2.3, {"act": "raise", "index": n.index, "text": "Smear curry on what is left"}, 0.5)
+			offer.call(n.position, 2.3, {"act": "raise", "index": n.index, "text": Text.of("prompts.raise")}, 0.5)
 		elif n.kind == Npc.INSPECTOR and n.state == Npc.WANDER:
-			offer.call(n.position, 2.8, {"act": "bribe", "index": n.index, "text": "Bribe the inspector ($%d)" % Rules.BRIBE}, 1.0)
+			offer.call(n.position, 2.8, {"act": "bribe", "index": n.index, "text": Text.of("prompts.bribe", {"price": Rules.BRIBE})}, 1.0)
 	options.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 	if options:
 		focus = options[0][1]

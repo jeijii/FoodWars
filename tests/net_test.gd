@@ -26,12 +26,20 @@ func _ready() -> void:
 		game._chaos_timer = 9999.0
 		var me: Player = game.players[2]
 		var left := 80.0
+		var leaping := 0.0
+		var ready_ult := false
+		var used_ult := false
 		while left > 0.0 and game.peers.values().has(2):
 			await get_tree().create_timer(0.1).timeout
 			left -= 0.1
 			if me.driving:
 				me.ult = 100.0
-			if me.ult_time > 0.0 and me.ult_time < 6.0 and not game.tornado.on and me.state == Player.OK and game._last_chaos.is_empty():
+				ready_ult = true
+			if leaping > 0.0 and me.leap <= 0.0 and me.state == Player.OK:
+				print("%s: the host saw it land" % ("PASS" if leaping > 1.5 else "FAIL"))
+			leaping = me.leap
+			used_ult = used_ult or ready_ult and me.ult < 50.0
+			if used_ult and not game.tornado.on and me.state == Player.OK and game._last_chaos.is_empty():
 				game.start_chaos("tornado")
 				game.tornado.at = me.position + Vector3(6, 0, 0)
 				game.tornado.goal = me.position
@@ -129,12 +137,16 @@ func _play() -> void:
 	await _wait_for("put it away", func() -> bool: return me.carry == 0 and me.bag[1] == [Player.CRATE, Rules.T_FRESH, Rules.CRATE_SERVINGS], 2.0)
 	game.send("select", 1)
 	await _wait_for("took it out again", func() -> bool: return me.carry == Rules.T_FRESH, 2.0)
+	game._move_key(true)
+	game._move_key(false)
+	await _wait_for("leaps", func() -> bool: return me.position.y > 1.5 and me.move_cooldown > 6.0, 2.0)
+	await _wait_for("lands", func() -> bool: return me.position.y < 0.3, 3.0)
 	var lying: int = game.pickups.size()
 	game.send("drop")
 	await _wait_for("dropped it", func() -> bool: return me.carry == 0 and me.crates() == 0 and game.pickups.size() == lying + 1, 2.0)
 	await _wait_for("ultimate ready", func() -> bool: return me.ult >= 100.0, 2.0)
 	game.send("ult")
-	await _wait_for("ultimate running", func() -> bool: return me.ult_time > 0.0, 2.0)
+	await _wait_for("called the plane", func() -> bool: return me.ult < 50.0 and game.hud.plane[1] > 0.0, 2.0)
 	await _wait_for("the tornado takes us", func() -> bool: return game.tornado.on and me.state == Player.SWEPT, 12.0)
 	var taken := me.position
 	await _wait_for("up in the air", func() -> bool: return me.position.y > 3.0, 3.0)

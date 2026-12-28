@@ -11,7 +11,7 @@ signal found(games: Array)  # [{lobby, code, players}]
 const APP_ID := 480  # Valve's public test app. Swap in our own once we have one.
 ## App 480 is shared with everyone else who is testing, so our lobbies carry this key and searches ask for it.
 const GAME_KEY := "foodwars-b61e7d94-2f0c-4a7b-9c53-e8a1d7f0364a"
-const VERSION := "8"  # raise it when the network messages change, so mismatched builds cannot meet
+const VERSION := "9"  # raise it when the network messages change, so mismatched builds cannot meet
 const CODE_LETTERS := "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # no I, O, 0 or 1
 const LOBBY_PUBLIC := 2
 const EQUAL := 0
@@ -23,7 +23,7 @@ static var wanted := true  # tests switch Steam off
 static var pending_lobby := 0  # an invite accepted during another game
 
 var ready_to_play := false
-var why_not := "Steam is off"
+var why_not := Text.of("connection.steam_off")
 var lobby := 0
 var code := ""
 var _steam: Object
@@ -40,13 +40,13 @@ func _start_steam() -> void:
 	if not wanted or DisplayServer.get_name() == "headless":
 		return
 	if not Engine.has_singleton("Steam"):
-		why_not = "The GodotSteam extension did not load"
+		why_not = Text.of("connection.no_extension")
 		return
 	_steam = Engine.get_singleton("Steam")
 	if not _started:  # once per run; going back to the menu makes a new Online
 		var result: Dictionary = _steam.steamInitEx(APP_ID, true)
 		if result.status != 0:
-			why_not = "Steam is not running or not signed in. Start it, sign in, then try again"
+			why_not = Text.of("connection.not_running")
 			push_warning("Steam: %s" % result.verbal)
 			return
 		_started = true
@@ -79,7 +79,7 @@ func _process(delta: float) -> void:
 		_waiting -= delta
 		if _waiting <= 0.0:
 			leave()
-			failed.emit("Steam did not answer in time. Try again")
+			failed.emit(Text.of("connection.no_answer"))
 
 
 func host() -> void:
@@ -95,7 +95,7 @@ func join_code(text: String) -> void:
 		return
 	code = text.strip_edges().to_upper()
 	if code.length() != 5:
-		failed.emit("A join code has 5 letters")
+		failed.emit(Text.of("connection.bad_code"))
 		return
 	_search("code")
 
@@ -167,7 +167,7 @@ func _on_lobby_created(result: int, id: int) -> void:
 	_waiting = 0.0
 	if result != OK_RESULT:
 		_hosting = false
-		failed.emit("Steam would not open a lobby (error %d)" % result)
+		failed.emit(Text.of("connection.no_lobby", {"error": result}))
 		return
 	lobby = id
 	code = ""
@@ -181,7 +181,7 @@ func _on_lobby_created(result: int, id: int) -> void:
 	var error: int = peer.call("host_with_lobby", id)
 	if error != OK:
 		leave()
-		failed.emit("Could not open the Steam connection (error %d)" % error)
+		failed.emit(Text.of("connection.no_steam_link", {"error": error}))
 		return
 	hosted.emit(peer)
 
@@ -192,7 +192,7 @@ func _on_lobby_list(lobbies: Array) -> void:
 	_waiting = 0.0
 	if kind == "code":
 		if lobbies.is_empty():
-			failed.emit("No game found with the code %s" % code)
+			failed.emit(Text.of("connection.code_not_found", {"code": code}))
 		else:
 			join_lobby(lobbies[0])
 	elif kind == "browse":
@@ -207,18 +207,18 @@ func _on_lobby_joined(id: int, _permissions: int, _locked: bool, response: int) 
 		return
 	_waiting = 0.0
 	if response != OK_RESULT:
-		failed.emit("Could not get into that game. It may be full or finished")
+		failed.emit(Text.of("connection.closed"))
 		return
 	lobby = id
 	if _steam.getLobbyData(id, "game") != GAME_KEY or _steam.getLobbyData(id, "version") != VERSION:
 		leave()
-		failed.emit("That game is running a different version of Food Wars")
+		failed.emit(Text.of("connection.other_version"))
 		return
 	code = _steam.getLobbyData(id, "code")
 	var peer := _peer()
 	var error: int = peer.call("connect_to_lobby", id)
 	if error != OK:
 		leave()
-		failed.emit("Could not reach the host (error %d)" % error)
+		failed.emit(Text.of("connection.no_host", {"error": error}))
 		return
 	joining.emit(peer)

@@ -1,5 +1,5 @@
 class_name Rules
-## Every tuning number lives here so playtest changes are one-line edits.
+## Every tuning number lives here so playtest changes are one-line edits. Every word is in text.cfg.
 
 const PORT := 24565
 const MAX_PLAYERS := 4
@@ -8,7 +8,7 @@ const MATCH_SECONDS := 900.0
 
 # Ingredient tiers: scraps come from bins, fresh food only from the truck, mystery meat from bodies (Lee only).
 enum { T_NONE, T_SCRAPS, T_FRESH, T_MEAT }
-const TIER_NAMES: Array[String] = ["nothing", "scraps", "FRESH", "mystery meat"]
+const TIER_IDS: Array[String] = ["", "scraps", "fresh", "meat"]
 const TIER_PRICE: Array[float] = [0.0, 1.0, 1.9, 2.2]
 const TIER_COLORS: Array[Color] = [Color.WHITE, Color(0.62, 0.55, 0.42), Color(0.45, 0.8, 0.35), Color(0.8, 0.3, 0.35)]
 const CRATE_SERVINGS := 10
@@ -92,58 +92,73 @@ enum { FRANK, LEE, RAJ, FIZZ }
 
 ## from/to: the perfect window in seconds. burnt: when it is ruined.
 ## prep: hold the button to stretch or pour, and let go inside prep_from..prep_to.
+## cooldown: of the attack. move_cooldown: of the movement or block. Names and descriptions are in text.cfg, under the id.
 const CHARS: Array[Dictionary] = [
-	{"name": "FRANK", "food": "hot dog", "raw": "sausage", "price": 10, "tops": ["ketchup", "mustard"], "flip": true, "prep": false,
-		"from": 2.6, "to": 4.6, "burnt": 7.5, "ability": "KETCHUP SQUIRT", "cooldown": 4.0, "ult": "BIG FLOPPY SAUSAGE", "ult_seconds": 8.0,
-		"how": "Click to grill, flip halfway, take it off golden", "power": "Right click: ketchup in the eyes. They see nothing for a while",
-		"passive": "Noon and midnight: a plane comes down on the richest rival"},
-	{"name": "LEE", "food": "noodles", "raw": "noodle bundle", "price": 7, "tops": ["scallion", "egg"], "flip": false, "prep": false,
-		"from": 3.6, "to": 5.4, "burnt": 8.0, "ability": "NOODLE WHIP", "cooldown": 4.0, "ult": "SPAGHETTI JUNCTION", "ult_seconds": 0.0,
-		"how": "Dunk noodles, pull them out before they turn to mush", "power": "Right click: long whip. From behind it ties people up",
-		"passive": "Bodies make a very popular broth"},
-	{"name": "RAJ", "food": "naan", "raw": "dough ball", "price": 9, "tops": ["curry", "chutney"], "flip": false, "prep": true,
-		"prep_seconds": 1.1, "prep_from": 0.62, "prep_to": 0.9, "from": 3.0, "to": 5.0, "burnt": 7.5, "ability": "GAS TRAIL", "cooldown": 0.0, "ult": "THE VINDALOO", "ult_seconds": 0.0,
-		"how": "Hold to stretch the dough, then slap it on the griddle", "power": "Hold right click: leave a cloud that clears queues and knocks people out",
-		"passive": "Smear curry on a poisoned body and it gets back up"},
-	{"name": "FIZZ", "food": "drink", "raw": "leftover drink", "price": 5, "tops": ["ice", "lemon"], "flip": false, "prep": true,
-		"prep_seconds": 1.5, "prep_from": 0.74, "prep_to": 0.93, "from": 0.0, "to": 999.0, "burnt": 999.0, "ability": "SHAKEN CAN", "cooldown": 2.5, "ult": "SUGAR RUSH", "ult_seconds": 10.0,
-		"how": "Hold to pour, let go just under the rim", "power": "Hold right click to shake, let go to blast people away",
-		"passive": "Nothing to burn, but drinks sell for less"},
+	{"id": "frank", "price": 10, "tops": ["ketchup", "mustard"], "flip": true, "prep": false,
+		"from": 2.6, "to": 4.6, "burnt": 7.5, "cooldown": 3.0, "move_cooldown": 8.0, "ult_seconds": 0.0},
+	{"id": "lee", "price": 7, "tops": ["scallion", "egg"], "flip": false, "prep": false,
+		"from": 3.6, "to": 5.4, "burnt": 8.0, "cooldown": 5.0, "move_cooldown": 7.0, "ult_seconds": 12.0},
+	{"id": "raj", "price": 9, "tops": ["curry", "chutney"], "flip": false, "prep": true, "prep_seconds": 1.1, "prep_from": 0.62, "prep_to": 0.9,
+		"from": 3.0, "to": 5.0, "burnt": 7.5, "cooldown": 5.0, "move_cooldown": 0.0, "ult_seconds": 4.0},
+	{"id": "fizz", "price": 5, "tops": ["ice", "lemon"], "flip": false, "prep": true, "prep_seconds": 1.5, "prep_from": 0.74, "prep_to": 0.93,
+		"from": 0.0, "to": 999.0, "burnt": 999.0, "cooldown": 2.5, "move_cooldown": 6.0, "ult_seconds": 5.0},
 ]
 
-## What the lobby tells you about each character.
-const GUIDE: Array[Dictionary] = [
-	{"trade": "HOT DOGS", "cook": "Click to put a sausage on the grill, click to flip it, click again to take it off. Both sides count.",
-		"power": "Squirt ketchup in their eyes. Rivals can hardly see, and customers run off.",
-		"ult": "For 8 seconds, swing a metre and a half of sausage. Every swing launches people and carts.",
-		"passive": "At noon and midnight a plane comes down on the richest rival's cart.",
-		"good": "Best price per plate", "bad": "Most clicks per plate"},
-	{"trade": "NOODLES", "cook": "Click to dunk noodles in a pot. Pull them out before they turn to mush.",
-		"power": "The longest reach in town. Hit somebody from behind and they are tied up until they struggle free.",
-		"ult": "Noodles fly in every direction and tie up every rival nearby.",
-		"passive": "Collect bodies. They make 8 servings of broth that sell for more than double.",
-		"good": "One click in, one click out", "bad": "Shortest perfect window"},
-	{"trade": "NAAN & CURRY", "cook": "Hold to stretch the dough, let go in the green, then take it off the griddle when it is done.",
-		"power": "Hold to leave a cloud behind you. It clears queues, and knocks out anyone who stays in it.",
-		"ult": "Let everything go at once. Gas fills the whole square for 10 seconds.",
-		"passive": "Smear curry on a customer who exploded. What gets up goes looking for your rivals.",
-		"good": "High price, and good at emptying rival queues", "bad": "Two timings to get right"},
-	{"trade": "COLD DRINKS", "cook": "Hold to pour, let go just under the rim. Pour over it and that serving is gone.",
-		"power": "Hold to shake the can, let go to spray. The longer you shake, the further they fly.",
-		"ult": "For 10 seconds, run like mad, spray at full power without shaking, and pour perfect drinks.",
-		"passive": "Nothing to cook, so nothing can burn.",
-		"good": "Fastest to serve", "bad": "Cheapest food in town"},
-]
+# Frank
+const SLAP_DAMAGE := 24.0
+const SLAP_REACH := 3.3
+const SMASH_DAMAGE := 38.0
+const SMASH_RADIUS := 4.5
+const SMASH_RISE := 9.0  # how hard he jumps; 14 is gravity
+const SMASH_FAR := 11.0
+const PLANE_REACH := 45.0
+const PLANE_SECONDS := 3.4
+const PLANE_RADIUS := 7.0
+const PLANE_DAMAGE := 110.0
+const FAT := 0.5  # share of every push that gets through to him
+# Lee
+const HOOK_DAMAGE := 12.0
+const HOOK_REACH := 18.0
+const HOOK_SPEED := 26.0
+const HOOK_TIED := 2.5
+const SPIN_SECONDS := 1.4
+const PARRY_MAX := 40.0  # the most that is ever sent back
+const STEAM_RADIUS := 14.0
+# Raj
+const CURRY_DAMAGE := 10.0  # when it lands on somebody
+const CURRY_BURN := 9.0  # a second, for standing in it
+const CURRY_SECONDS := 8.0
+const CURRY_RADIUS := 2.4
+const CURRY_SLOW := 0.45
+const JET_BURN := 34.0  # of a tank of 100, a second
+const JET_REFILL := 12.0
+const JET_RISE := 5.2
+const JET_TOP := 9.0
+const VOMIT_DAMAGE := 42.0  # a second
+const VOMIT_REACH := 20.0
+# Fizz
+const SPRAY_NEAR := 2.0  # metres somebody flies without shaking...
+const SPRAY_FAR := 26.0  # ...and how much shaking can add, at the very most
+const SPRAY_RATE := 4.0  # seconds of shaking for the first two thirds of that
+const DASH_DAMAGE := 32.0  # customers have 30
+const DASH_SPEED := 30.0
+const DASH_SECONDS := 0.3
+const DASH_MEMORY := 4.0  # how long after being dashed into a death still counts
+const PEE_DAMAGE := 20.0  # a second
+const PEE_REACH := 15.0
+const PEE_PUSH := 3.2
+
+const PUSH_FADE := 3.5  # a push of 3.5 m/s moves somebody one metre
 
 enum { W_NONE, W_PISTOL, W_ROCKET, W_MINE }
-const WEAPON_NAMES: Array[String] = ["", "PISTOL", "ROCKET LAUNCHER", "LANDMINES"]
+const WEAPON_IDS: Array[String] = ["", "pistol", "rocket", "mine"]
 const WEAPON_AMMO: Array[int] = [0, 8, 2, 2]
 const WEAPON_COOLDOWN: Array[float] = [0.0, 0.28, 1.1, 0.6]
 
 const BOT_LEVELS: Array[Dictionary] = [
-	{"name": "EASY", "think": 0.9, "slop": 1.6, "aggression": 0.12, "notice": 0.15, "speed": 0.8, "aim": 0.5},
-	{"name": "NORMAL", "think": 0.45, "slop": 0.8, "aggression": 0.35, "notice": 0.5, "speed": 0.92, "aim": 0.75},
-	{"name": "HARD", "think": 0.2, "slop": 0.25, "aggression": 0.6, "notice": 0.9, "speed": 1.0, "aim": 0.95},
+	{"think": 0.9, "slop": 1.6, "aggression": 0.12, "notice": 0.15, "speed": 0.8, "aim": 0.5},
+	{"think": 0.45, "slop": 0.8, "aggression": 0.35, "notice": 0.5, "speed": 0.92, "aim": 0.75},
+	{"think": 0.2, "slop": 0.25, "aggression": 0.6, "notice": 0.9, "speed": 1.0, "aim": 0.95},
 ]
 
 
@@ -196,7 +211,25 @@ static func prep_quality(who: int, amount: float) -> float:
 
 
 static func quality_name(q: float) -> String:
-	return "PERFECT" if q > 0.95 else ("good" if q > 0.7 else ("meh" if q > 0.45 else "awful"))
+	return Text.of("food.perfect" if q > 0.95 else ("food.good" if q > 0.7 else ("food.meh" if q > 0.45 else "food.awful")))
+
+
+static func tier_name(tier: int) -> String:
+	return Text.of("food." + TIER_IDS[tier])
+
+
+static func weapon_name(kind: int) -> String:
+	return Text.of("weapons." + WEAPON_IDS[kind])
+
+
+## How much of the full effect a can has after so many seconds of shaking. Every second adds less than the one before.
+static func fizz(seconds: float) -> float:
+	return 1.0 - exp(-maxf(seconds, 0.0) / SPRAY_RATE)
+
+
+## Metres somebody flies when it hits them.
+static func fly_distance(seconds: float) -> float:
+	return SPRAY_NEAR + SPRAY_FAR * fizz(seconds)
 
 
 static func price(who: int, tier: int, quality: float, right: bool, price_ups: int) -> int:
