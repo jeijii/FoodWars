@@ -714,6 +714,112 @@ def icons():
     icon("rocket", lambda d: (d.rectangle((6, 20, 34, 28), fill=(82, 96, 62), outline=K), d.polygon([(34, 16), (44, 24), (34, 32)], fill=(190, 60, 40), outline=K), d.rectangle((16, 28, 20, 37), fill=K)))
     icon("mine", lambda d: (d.ellipse((7, 18, 41, 36), fill=(82, 90, 60), outline=K, width=2), d.ellipse((18, 14, 30, 24), fill=(196, 44, 36), outline=K)))
 
+    ability_icons()
+
+
+def ability_icons():
+    """Dark tiles, one colour per kind: gold attacks, blue moves, purple ultimates, green for what is always on."""
+    K = (24, 18, 16); W = (250, 244, 226); SK = (240, 196, 160); BR = (112, 70, 42); RED = (206, 44, 34); NOOD = (250, 214, 120)
+    BACK = {"attack": ((112, 66, 16), (232, 160, 40)), "move": ((22, 62, 96), (92, 184, 236)), "ult": ((66, 30, 96), (186, 108, 236)), "cook": ((84, 40, 20), (222, 116, 62)), "passive": ((34, 74, 34), (126, 204, 96))}
+    def icon(who, kind, draw):
+        im = Image.new("RGBA", (384, 384), (0, 0, 0, 0)); d = Brush(im, 8)
+        dark, light = BACK[kind]
+        d.polygon([(5, 1), (43, 1), (47, 5), (47, 43), (43, 47), (5, 47), (1, 43), (1, 5)], fill=dark, outline=K, width=2)
+        for i in range(12):  # rays from the middle
+            if i % 2: d.polygon([(24, 24)] + [(24 + 21 * np.cos(a), 24 + 21 * np.sin(a)) for a in (i * np.pi / 6, (i + 1) * np.pi / 6)], fill=tuple(int(c * 1.22) for c in dark))
+        draw(d)
+        d.polygon([(5, 2), (43, 2), (46, 5), (46, 43), (43, 46), (5, 46), (2, 43), (2, 5)], outline=light, width=2)
+        shape = Image.new("L", im.size, 0); ImageDraw.Draw(shape).polygon([v * 8 for q in [(5, 1), (43, 1), (47, 5), (47, 43), (43, 47), (5, 47), (1, 43), (1, 5)] for v in q], fill=255)
+        im.putalpha(shape)
+        im.resize((128, 128), Image.LANCZOS).save(os.path.join(OUT, "icon_%s_%s.webp" % (who, kind)), lossless=True)
+    def thick(d, points, color, width, edge=2):
+        for c, w in ((K, width + edge), (color, width)):
+            for a, b in zip(points, points[1:]): d.line((*a, *b), fill=c, width=w)
+            for x, y in points: d.ellipse((x - w / 2, y - w / 2, x + w / 2, y + w / 2), fill=c)
+    def star(x, y, big, small, n, turn=0.0):
+        return [(x + (small if i % 2 else big) * np.cos(turn + i * np.pi / n), y + (small if i % 2 else big) * np.sin(turn + i * np.pi / n)) for i in range(n * 2)]
+    def man(d, x, y, color, k=1.0):  # a little figure, to show what happens to people
+        thick(d, [(x, y), (x, y + 8 * k)], color, 4 * k); d.ellipse((x - 3 * k, y - 9 * k, x + 3 * k, y - 3 * k), fill=color, outline=K)
+        thick(d, [(x, y + 8 * k), (x - 3 * k, y + 14 * k)], color, 2.4 * k); thick(d, [(x, y + 8 * k), (x + 3 * k, y + 14 * k)], color, 2.4 * k)
+
+    def slap(d):
+        for i in range(3): d.arc((8 + i * 3, 10 + i * 3, 46 - i * 2, 48 - i * 2), 195, 265, fill=W, width=1)
+        thick(d, [(11, 39), (20, 28), (28, 20), (37, 14)], (214, 92, 52), 9)
+        d.line((16, 31, 33, 14), fill=(250, 160, 110), width=2); d.polygon(star(36, 13, 9, 4, 6), fill=(255, 226, 90), outline=K)
+    def smash(d):
+        d.polygon(star(24, 38, 20, 11, 9, 0.2), fill=(250, 180, 60), outline=K)
+        d.polygon([(17, 8), (31, 8), (31, 20), (38, 20), (24, 36), (10, 20), (17, 20)], fill=W, outline=K, width=2)
+        d.line((8, 41, 40, 41), fill=K, width=2); d.line((14, 41, 10, 45), fill=K, width=1); d.line((33, 41, 38, 45), fill=K, width=1)
+    def plane(d):  # a hot dog with wings, coming down
+        BUN = (238, 176, 92)
+        d.polygon([(20, 20), (9, 5), (17, 5), (32, 16)], fill=RED, outline=K); d.polygon([(27, 29), (42, 41), (43, 33), (33, 18)], fill=RED, outline=K)
+        d.polygon([(34, 14), (32, 4), (37, 4), (41, 10)], fill=RED, outline=K); d.polygon([(34, 14), (44, 16), (44, 11), (38, 7)], fill=RED, outline=K)
+        thick(d, [(15, 29), (32, 12)], BUN, 13); thick(d, [(19, 34), (36, 17)], BUN, 11); thick(d, [(12, 36), (38, 10)], (206, 82, 44), 8)
+        zig = [(14 + i * 3.1 + (1.6 if i % 2 else -1.6), 34 - i * 3.1 + (1.6 if i % 2 else -1.6)) for i in range(8)]
+        for a, b in zip(zig, zig[1:]): d.line((*a, *b), fill=(255, 216, 50), width=2)
+        d.line((5, 34, 14, 43), fill=W, width=3)
+    def hook(d):
+        thick(d, [(7, 8), (13, 12), (18, 9), (24, 14), (29, 12), (32, 19)], NOOD, 3)
+        thick(d, [(32, 19), (32, 33), (28, 39), (21, 39), (17, 33)], (206, 212, 220), 4); d.polygon([(12, 34), (18, 24), (22, 34)], fill=(206, 212, 220), outline=K)
+    def spin(d):
+        for i in range(6):
+            a = i * np.pi / 3; pts = [(24 + r * np.cos(a + r * 0.075), 24 + r * np.sin(a + r * 0.075)) for r in range(2, 20, 3)]
+            thick(d, pts, NOOD if i % 2 else (236, 178, 80), 3)
+        d.ellipse((20, 20, 28, 28), fill=W, outline=K)
+    def steam(d):
+        d.rectangle((3, 3, 45, 19), fill=(226, 228, 224)); d.rectangle((3, 29, 45, 45), fill=(226, 228, 224))
+        for x in (6, 15, 24, 33, 42): d.ellipse((x - 6, 13, x + 6, 22), fill=(226, 228, 224)); d.ellipse((x - 6, 26, x + 6, 35), fill=(226, 228, 224))
+        for x in (12, 24, 36): d.line((x, 11, x + 2, 7), fill=(160, 164, 164), width=2); d.line((x - 2, 41, x, 37), fill=(160, 164, 164), width=2)
+        d.rectangle((22, 22, 26, 27), fill=RED); d.line((14, 24, 34, 24), fill=RED, width=1)
+    def curry(d):
+        d.ellipse((5, 30, 43, 44), fill=(222, 122, 22), outline=K, width=2); d.ellipse((12, 33, 32, 40), fill=(250, 170, 50))
+        for x, y, r in ((24, 12, 7), (13, 20, 4), (35, 21, 4)): d.polygon([(x, y - r * 1.7), (x + r, y), (x - r, y)], fill=(240, 140, 30), outline=K); d.pieslice((x - r, y - r, x + r, y + r), 0, 180, fill=(240, 140, 30), outline=K)
+        for x in (15, 26, 35): d.ellipse((x, 34, x + 3, 37), fill=K)
+    def jet(d):
+        for x, y, r in ((13, 38, 7), (24, 41, 7), (34, 37, 7), (18, 31, 5), (29, 31, 5)): d.ellipse((x - r, y - r, x + r, y + r), fill=(150, 196, 60), outline=(70, 100, 24))
+        d.ellipse((13, 12, 24, 28), fill=(84, 112, 176), outline=K); d.ellipse((23, 12, 34, 28), fill=(84, 112, 176), outline=K); d.rectangle((14, 11, 33, 15), fill=BR, outline=K); d.polygon([(24, 3), (30, 10), (18, 10)], fill=W, outline=K)
+    def vomit(d):
+        d.ellipse((3, 8, 25, 32), fill=(150, 190, 80), outline=K, width=2); d.line((9, 14, 14, 17), fill=K, width=2); d.line((21, 13, 16, 17), fill=K, width=2)
+        d.polygon([(18, 21), (46, 12), (46, 39), (18, 28)], fill=(140, 150, 36), outline=K); d.polygon([(20, 23), (46, 19), (46, 28), (20, 26)], fill=(196, 206, 70))
+        for x, y in ((30, 21), (38, 31), (41, 18), (33, 28)): d.rectangle((x, y, x + 3, y + 3), fill=(236, 120, 36))
+    def can(d):
+        for i in range(4): d.line((24 - 12 + i * 8, 15, 24 - 20 + i * 13, 4), fill=W, width=2)
+        d.polygon([(15, 17), (32, 13), (38, 39), (21, 43)], fill=(44, 104, 206), outline=K, width=2); d.polygon([(17, 25), (34, 21), (36, 30), (19, 34)], fill=RED, outline=K)
+        d.polygon([(15, 17), (32, 13), (31, 10), (15, 14)], fill=(210, 214, 220), outline=K)
+        for s in (0, 1): d.arc((4 + s * 30, 20, 14 + s * 30, 36), 100 if s == 0 else 280, 260 if s == 0 else 440, fill=W, width=2)
+    def dash(d):
+        for y, x in ((14, 5), (24, 3), (34, 7)): thick(d, [(x + 2, y), (x + 15, y)], (150, 216, 250), 2)
+        d.polygon([(20, 8), (43, 24), (20, 40), (26, 24)], fill=(92, 184, 236), outline=K, width=2); d.polygon([(25, 15), (38, 24), (30, 24)], fill=W)
+        d.ellipse((36, 8, 41, 14), fill=(190, 232, 252), outline=K); d.ellipse((35, 35, 39, 40), fill=(190, 232, 252), outline=K)
+    def relieve(d):
+        pts = [(9 + i * 3.4, 15 - 1.6 * i + 0.27 * i * i + (0 if i < 3 else 0.0)) for i in range(10)]
+        thick(d, pts, (250, 220, 60), 5); d.ellipse((30, 33, 46, 43), fill=(250, 220, 60), outline=K)
+        d.rectangle((3, 7, 11, 22), fill=(70, 96, 150), outline=K); d.line((11, 14, 16, 13), fill=SK, width=4)
+    def pan(d):
+        for x in (16, 24, 32): d.polygon([(x, 34), (x + 5, 41), (x, 45), (x - 5, 41)], fill=(250, 140, 40), outline=K)
+        d.pieslice((8, 12, 40, 40), 0, 180, fill=(74, 78, 86), outline=K, width=2); d.rectangle((38, 24, 46, 28), fill=BR, outline=K)
+        for x in (17, 24, 31): d.arc((x - 3, 8, x + 3, 15), 90, 270, fill=W, width=2); d.arc((x - 3, 14, x + 3, 21), 270, 450, fill=W, width=2)
+    def fat(d):
+        d.ellipse((9, 14, 39, 43), fill=W, outline=K, width=2); d.ellipse((18, 4, 30, 16), fill=SK, outline=K); d.line((24, 27, 24, 31), fill=K, width=2)
+        thick(d, [(3, 24), (8, 27)], W, 2); thick(d, [(45, 24), (40, 27)], W, 2)
+    def broth(d):
+        d.pieslice((6, 10, 42, 44), 0, 180, fill=(70, 74, 84), outline=K, width=2); d.ellipse((6, 21, 42, 33), fill=(200, 110, 50), outline=K)
+        thick(d, [(17, 26), (31, 11)], W, 4); d.ellipse((28, 5, 34, 11), fill=W, outline=K); d.ellipse((32, 9, 38, 15), fill=W, outline=K)
+    def rise(d):
+        thick(d, [(24, 44), (24, 24)], (130, 176, 90), 9); d.rectangle((15, 14, 33, 27), fill=(130, 176, 90), outline=K)
+        for i in range(4): thick(d, [(17 + i * 4.6, 15), (15 + i * 6, 5 + abs(i - 1.5) * 2)], (130, 176, 90), 3)
+        d.pieslice((4, 34, 44, 56), 180, 360, fill=BR, outline=K)
+    def nofire(d):
+        d.polygon([(24, 6), (34, 20), (35, 32), (24, 40), (13, 32), (14, 22), (19, 24)], fill=(250, 140, 40), outline=K); d.polygon([(24, 22), (29, 30), (24, 37), (19, 30)], fill=(255, 226, 90))
+        d.ellipse((6, 6, 42, 42), outline=RED, width=4); d.line((12, 12, 36, 36), fill=RED, width=4)
+    for who, kinds in {"frank": (slap, smash, plane, fat), "lee": (hook, spin, steam, broth), "raj": (curry, jet, vomit, rise), "fizz": (can, dash, relieve, nofire)}.items():
+        for kind, draw in zip(("attack", "move", "ult", "passive"), kinds): icon(who, kind, draw)
+    icon("all", "cook", pan)
+    # The icon of the finished app: the flying hot dog, larger. Not a texture of the game, so it lives elsewhere.
+    big = Image.new("RGBA", (1024, 1024), (0, 0, 0, 0)); d = Brush(big, 1024 / 48)
+    d.polygon([(8, 3), (40, 3), (45, 8), (45, 40), (40, 45), (8, 45), (3, 40), (3, 8)], fill=(250, 190, 60), outline=K, width=1)
+    plane(d); big.save(os.path.join(OUT, "..", "icon.png"))
+
 
 if __name__ == "__main__":
     with Pool(4) as pool:

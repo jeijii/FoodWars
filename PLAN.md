@@ -99,7 +99,7 @@ mid-2000s shooter look, like Postal 2: full resolution, smooth detailed textures
 
 ## Decisions (2026-12-27)
 
-* Match: 2–4 players, about 15 minutes, first to $1000 wins
+* Match: 2–4 players, about 15 minutes, first to $1.00 wins. Times are tough, so a plate sells for about 1¢ and money is counted in tenths of a cent
 * Economy: 3 ingredient quality tiers, 10 servings per restock. Everyone starts with an empty cart and has to dig for scraps first
 * Core loop: 5–10 second cooking minigame, players can be attacked while cooking
 * Combat: 100 HP, weak melee, dying drops carried ingredients
@@ -120,34 +120,39 @@ mid-2000s shooter look, like Postal 2: full resolution, smooth detailed textures
 * Tab shows a map with what each district pays, the bins and the carts
 * Orders: every cart has two toppings, customers want none, either or both. Wrong order pays 65%
 * Drink Guy: sells for about half as much; pouring over the rim spills the serving
-* Poisoned customers vomit and poop, swell up and explode. The mess stays all match. Owner is fined $20, or $40 if it was poo
-* Killing a customer costs $15. Everyone nearby runs away
+* Poisoned customers vomit and poop, swell up and explode. The mess stays all match. Owner is fined 2¢, or 4¢ if it was poo
+* Killing a customer costs 1.5¢. Everyone nearby runs away. The first two punches in a row only annoy a customer (forgotten after 4 s), as stray clicks happen while serving
 * Noodle Guy bodies: 8 servings that sell for 2.2x scraps
-* Inspector: shuts any cart with anything but fresh stock for 18 s. $40 bribe sends him to the leader
+* Inspector: shuts any cart with anything but fresh stock for 18 s. 4¢ bribe sends him to the leader
 * Bomber: only the person who served him is told whose side he is on
 * Lobby before every game, solo too: four seats, character cards with an ability sheet, ready-up, bot settings. One player per character. Late joiners pick first, then replace a bot
 * Opening hours: customers only come from 9:00 to 21:00 (165 s), then everyone goes home. Night is 65 s, for stocking up and sabotage. The clock at the top counts down to the change
 * Pockets: slot 1 is the character's tool, slots 2 to 4 hold crates or weapons. Number keys or mouse wheel to swap, Q drops what is in hand. Every crate after the first slows you a little. Dying drops everything
 * Everyone has three abilities: an attack (right click), a movement or block (C) and an ultimate (V, fills by itself in 150 s, faster by serving and hitting). They replace the abilities under Characters above
-  * Hot Dog: glizzy slap (3 s) / hulk smash, a leap to where he looks that hurts and throws everyone within 4.5 m (8 s) / plane crash on the spot he looks at, 3.4 s of warning, hurts him too
+  * Hot Dog: glizzy slap (3 s) / hulk smash, a leap to where he looks that hurts and throws everyone within 4.5 m (8 s) / Glizzy Airlines, a giant hot dog with wings that lands where he looks, 3.4 s of warning, hurts him too
   * Noodles: noodle hook, 18 m, pulls people in or pulls him to walls, roofs and the ground, from behind it ties up for 2.5 s (5 s) / noodle spin, 1.4 s, blocks everything and sends it back (7 s) / boil over, steam 14 m around for 12 s in which rivals see only through a thin gap and he sees everything
   * Naan: curry spray, a puddle for 8 s that slows to 45% and does 9 damage a second (5 s) / bean based diet, a gas jetpack with 3 s of fuel that leaves the old poison cloud behind / projectile vomit, a 20 m line for 4 s through everyone
   * Drinks: shaken can, no limit on shaking. 2 m without, never more than 28 m, two thirds of it after 4 s (2.5 s) / water dash, 9 m through people, free again if anyone he dashed into dies within 4 s, customers too (6 s) / relieve, a 15 m jet for 5 s that hurts and pushes
 * Nobody can be thrown out of town: walls stop them, and the edge of the map holds above the roofs
-* Hot Dog passive: pushed half as far. The noon and midnight plane is gone, because the plane is his ultimate now
+* Hot Dog passive: pushed half as far. The noon and midnight plane is gone, because the flying hot dog is his ultimate now
+* The dead are ragdolls (Jolt physics). The host decides who dies, which way they fly and what comes off; each computer lets them fall by itself, nudged to where the host has them
+  * Killed by a hit: up to two limbs, more likely the harder it was. Bullets: what they hit. Explosions and bad food: nothing but bits. Burned, peed or puked on: all in one piece
+  * At most 8 tumble at once for at most 5 s, then they leave the physics world. At most 14 lie around, for 25 s. A killing every 0.2 s costs about 1 ms per frame
+* Abilities are pictures: on screen, in the lobby and on the help page. Texts are as short as they can be
 * Every word on screen is in `text.cfg`, so wording can change without touching code
 * Chaos, every 25 to 45 s: tornado (sweeps up players and carts and drops them elsewhere), rocket rain, gun sale, payday (double prices, daytime), zombies (night). The earthquake was not fun and is gone
 * Customers are 36 people (17 men, 19 women) from a downloaded character pack, moved by our own animations. Mostly ordinary, plus a few in swimwear and stage outfits, who queue for noodles like everybody else. Raj's risen dead keep the body they died with, in green
 * Models can be made from our own photos: `tools/model_maker` is an MCP server for Claude. It builds low-poly shapes painted with cut-outs of the photos, or scans a full set of photos with macOS. No Blender needed, but it reads and writes glb. A file in `assets/models/` takes the place of the built-in asset
 * All other models, textures and sounds are generated by code in this repo
+* `tools/build` makes finished versions for Mac and Windows, so friends do not need Godot
 
 ## Built
 
-All four characters, bots (3 levels), ingredient tiers, power-ups, weapons, sabotage, truck, inspector, bomber, plane, day/night, opening hours, pockets, ultimates, tornado and other disasters, sound and music, Steam.
+All four characters, bots (3 levels), ingredient tiers, power-ups, weapons, sabotage, truck, inspector, bomber, flying hot dog, day/night, opening hours, pockets, ultimates, tornado and other disasters, sound and music, Steam.
 
 ## Still open
 
 * Playtest with real people over Steam, then tune prices and fighting
 * More maps with different themes
-* Exported builds, so friends do not need Godot
+* Try the Windows build on a real Windows PC
 * Our own Steam app ID

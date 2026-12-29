@@ -365,7 +365,7 @@ func refresh(delta: float) -> void:
 			for k in 2:
 				_dishes[i].get_child(k + 1).mesh = Props.topping(who, k) if int(tray[i][2]) & (1 << k) else null
 	_closed.visible = ban > 0.0
-	_tag.text = "%s  $%d" % [get_parent().title(slot), money]
+	_tag.text = "%s  %s" % [get_parent().title(slot), Rules.cash(money, true)]
 	_model.rotation.x = lerpf(_model.rotation.x, sin(Time.get_ticks_msec() * 0.02) * 0.8 if flying else (0.09 if carried else 0.0), 1.0 - exp(-delta * 12.0))
 	var loud := -9.0 if busy > 0 or who == Rules.LEE else -80.0
 	_sound.volume_db = loud

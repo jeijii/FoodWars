@@ -27,6 +27,8 @@ uniform float plain = 0.0;  // 1 = show the picture as it is, without the model'
 #ifdef CROWD
 uniform sampler2D crowd : filter_nearest, repeat_disable;  // a line per person, three pixels per bone
 instance uniform float line = 0.0;
+instance uniform float cut = 0.0;  // the bones that came off, as bits; see Ragdoll
+const int UP[13] = int[13](0, 0, 1, 1, 3, 1, 5, 0, 7, 8, 0, 10, 11);  // what each bone hangs on
 #endif
 varying flat vec4 look;  // shine, panes, plain, glow
 varying flat float dirt;
@@ -38,11 +40,29 @@ void vertex() {
 	vec4 a = vec4(0.0);
 	vec4 b = vec4(0.0);
 	vec4 c = vec4(0.0);
+	int bones[4] = int[4](int(CUSTOM0.x + 0.5), int(CUSTOM0.y + 0.5), int(CUSTOM0.z + 0.5), int(CUSTOM0.w + 0.5));
+	vec4 weight = CUSTOM1;
+	if (cut > 0.5) {  // skin does not reach across a cut
+		int off = int(cut + 0.5);
+		int mine = int(COLOR.a * 255.0 / 16.0 + 0.5);
+		for (int i = 0; i < 4; i++) {
+			int bone = bones[i];
+			bool held = bone == mine || (UP[bone] == mine && (off & (1 << bone)) == 0) || (UP[mine] == bone && (off & (1 << mine)) == 0);
+			weight[i] = held ? weight[i] : 0.0;
+		}
+		float all = weight.x + weight.y + weight.z + weight.w;
+		if (all < 0.01) {
+			bones[0] = mine;
+			weight = vec4(1.0, 0.0, 0.0, 0.0);
+			all = 1.0;
+		}
+		weight /= all;
+	}
 	for (int i = 0; i < 4; i++) {
-		int bone = int(CUSTOM0[i] + 0.5) * 3;
-		a += texelFetch(crowd, ivec2(bone, int(line + 0.5)), 0) * CUSTOM1[i];
-		b += texelFetch(crowd, ivec2(bone + 1, int(line + 0.5)), 0) * CUSTOM1[i];
-		c += texelFetch(crowd, ivec2(bone + 2, int(line + 0.5)), 0) * CUSTOM1[i];
+		int bone = bones[i] * 3;
+		a += texelFetch(crowd, ivec2(bone, int(line + 0.5)), 0) * weight[i];
+		b += texelFetch(crowd, ivec2(bone + 1, int(line + 0.5)), 0) * weight[i];
+		c += texelFetch(crowd, ivec2(bone + 2, int(line + 0.5)), 0) * weight[i];
 	}
 	vec4 at = vec4(VERTEX, 1.0);
 	VERTEX = vec3(dot(a, at), dot(b, at), dot(c, at));
@@ -279,7 +299,10 @@ static func _plain(name: String) -> float:
 # --- Skins: a PNG named after a texture replaces it. Made with tools/skin_editor, or by hand. ---
 
 static func skins() -> String:
-	return skins_at if skins_at else ProjectSettings.globalize_path("res://skins")
+	if skins_at:
+		return skins_at
+	var folder := ProjectSettings.globalize_path("res://skins")
+	return folder if folder.is_absolute_path() else "res://skins"  # a finished build has them packed inside
 
 
 static func has_skin(name: String) -> bool:

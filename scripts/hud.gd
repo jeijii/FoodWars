@@ -49,7 +49,7 @@ func _ready() -> void:
 
 func begin() -> void:
 	_started = true
-	message(Text.of("notes.start_1", {"money": Rules.WIN_MONEY}), -1)
+	message(Text.of("notes.start_1", {"money": Rules.cash(Rules.WIN_MONEY)}), -1)
 	message(Text.of("notes.start_2"), -1)
 	message(Text.of("notes.start_3"), -1)
 
@@ -223,7 +223,7 @@ func _score() -> void:
 		_on.draw_rect(Rect2(18, y, 268 * clampf(float(s.money) / Rules.WIN_MONEY, 0.0, 1.0), h), Rules.COLORS[i].darkened(0.15))
 		_on.draw_rect(Rect2(18, y, 5, h), Rules.COLORS[i])
 		words(Vector2(32, y + h - 7), Text.of("hud.you", {"name": game.title(i)}) if mine else game.title(i), 22 if mine else 17)
-		words(Vector2(278, y + h - 7), "$%d" % s.money, 24 if mine else 18, GOLD if mine else CREAM, HORIZONTAL_ALIGNMENT_RIGHT)
+		words(Vector2(278, y + h - 7), Rules.cash(s.money, true), 24 if mine else 18, GOLD if mine else CREAM, HORIZONTAL_ALIGNMENT_RIGHT)
 		y += h + 5
 
 
@@ -344,27 +344,16 @@ func _status(me: Player, stall: Stall) -> void:
 	bar(Rect2(base.x, base.y - 18, 230, 18), me.hp / Rules.HP, Color(0.85, 0.22, 0.18) if me.hp < 35 else Color(0.35, 0.75, 0.3))
 	words(base + Vector2(8, -2), "%d" % maxi(int(me.hp), 0), 17)
 	var info := Rules.CHARS[me.who]
-	var grey := Color(0.6, 0.55, 0.5)
-	# The attack. While Fizz shakes, the bar shows how much there is to gain.
-	var ready_amount: float = 1.0 - me.cooldown / info.cooldown
-	var label := Text.of("hud.attack", {"key": Text.of("keys.right_click"), "ability": Text.who(me.who, "attack")})
-	if me.charge >= 0.0:
-		ready_amount = Rules.fizz(me.charge)
-		label += "   " + Text.of("hud.fly_distance", {"metres": roundi(Rules.fly_distance(me.charge))})
-	bar(Rect2(base.x, base.y - 48, 230, 12), ready_amount, GOLD if ready_amount >= 1.0 or me.charge >= 0.0 else Color(0.8, 0.55, 0.25))
-	words(base + Vector2(0, -56), label, 18, CREAM if ready_amount >= 1.0 or me.charge >= 0.0 else grey)
-	# Getting about, or not getting hit.
-	ready_amount = me.fuel / 100.0 if me.who == Rules.RAJ else 1.0 - me.move_cooldown / info.move_cooldown
-	if me.block > 0.0:
-		ready_amount = me.block / Rules.SPIN_SECONDS
-	bar(Rect2(base.x, base.y - 92, 230, 12), ready_amount, Color(0.5, 0.85, 1.0) if ready_amount >= 1.0 or me.block > 0.0 or me.who == Rules.RAJ else Color(0.3, 0.5, 0.65))
-	words(base + Vector2(0, -100), Text.of("hud.attack", {"key": "C", "ability": Text.who(me.who, "move")}), 18, CREAM if ready_amount >= 1.0 or (me.who == Rules.RAJ and ready_amount > 0.12) else grey)
-
-	var full := me.ult >= 100.0
+	# Three pictures: attack, movement or block, ultimate. They fill up from the bottom.
+	var at := Vector2(base.x, base.y - 100)
+	var shaking := me.charge >= 0.0
+	_tile(at, me, "attack", Text.of("keys.right_click"), Rules.fizz(me.charge) if shaking else 1.0 - me.cooldown / info.cooldown, me.cooldown, shaking)
+	if shaking:
+		words(at + Vector2(35, -10), Text.of("hud.fly_distance", {"metres": roundi(Rules.fly_distance(me.charge))}), 24, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+	var flies := me.who == Rules.RAJ
+	_tile(at + Vector2(80, 0), me, "move", "C", me.fuel / 100.0 if flies else (me.block / Rules.SPIN_SECONDS if me.block > 0.0 else 1.0 - me.move_cooldown / info.move_cooldown), 0.0 if flies else me.move_cooldown, me.block > 0.0 or flies and me.fuel > 12.0)
 	var on := me.ult_time > 0.0
-	var glow := Color(1.0, 0.85, 0.3).lerp(Color(1.0, 0.4, 0.2), 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.01))
-	bar(Rect2(base.x, base.y - 138, 230, 14), me.ult_time / maxf(info.ult_seconds, 0.1) if on else me.ult / 100.0, glow if full or on else Color(0.55, 0.4, 0.75))
-	words(base + Vector2(0, -146), Text.of("hud.ult_ready" if full else "hud.attack", {"key": "V", "ability": Text.who(me.who, "ult")}), 20 if full else 18, glow if full or on else Color(0.75, 0.7, 0.8))
+	_tile(at + Vector2(160, 0), me, "ult", "V", me.ult_time / maxf(info.ult_seconds, 0.1) if on else me.ult / 100.0, 0.0, on)
 
 	# Stock and power-ups on the right.
 	var x := size.x - 24
@@ -384,12 +373,32 @@ func _status(me: Player, stall: Stall) -> void:
 		y -= 44
 
 
+## One ability. The dark part is what still has to come back, with the seconds left on top.
+func _tile(at: Vector2, me: Player, part: String, key: String, amount: float, wait: float, busy: bool) -> void:
+	var r := Rect2(at, Vector2(70, 70))
+	var ready := amount >= 1.0 or busy
+	icon("%s_%s" % [Rules.CHARS[me.who].id, part], r.get_center(), 70, Color.WHITE if ready else Color(0.62, 0.6, 0.58))
+	if amount < 1.0:
+		_on.draw_rect(Rect2(r.position + Vector2(3, 3), Vector2(64, 64 * (1.0 - clampf(amount, 0.0, 1.0)))), Color(0.03, 0.02, 0.02, 0.5 if busy else 0.72))
+	if wait > 0.0:
+		words(r.get_center() + Vector2(0, 11), str(ceili(wait)), 32, CREAM, HORIZONTAL_ALIGNMENT_CENTER)
+	elif part == "ult" and not ready:
+		words(r.get_center() + Vector2(0, 9), "%d%%" % int(amount * 100), 22, Color(0.85, 0.78, 0.95), HORIZONTAL_ALIGNMENT_CENTER)
+	elif part == "ult":
+		var beat := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.01)
+		_on.draw_rect(r.grow(2.0 + 2.0 * beat), GOLD.lerp(Color(1.0, 0.4, 0.2), beat), false, 4)
+	var wide := font().get_string_size(key, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 10
+	_on.draw_rect(Rect2(r.end - Vector2(wide, 19), Vector2(wide, 19)), GOLD if ready else Color(0.5, 0.46, 0.4))
+	_on.draw_string(font(), r.end - Vector2(wide - 5, 4), key, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.1, 0.08, 0.06))
+
+
 func _prompts(me: Player, stall: Stall) -> void:
 	var c := Vector2(size.x / 2, size.y / 2)
 	var y := size.y - 150
 	if me.state == Player.DEAD:
-		words(c, Text.of("hud.dead"), 64, Color(1.0, 0.35, 0.25), HORIZONTAL_ALIGNMENT_CENTER)
-		words(c + Vector2(0, 44), Text.of("hud.dead_wait", {"seconds": ceili(me.state_time)}), 28, CREAM, HORIZONTAL_ALIGNMENT_CENTER)
+		c.y = 190  # there is something to watch
+		words(c, Text.of("hud.dead"), 58, Color(1.0, 0.35, 0.25), HORIZONTAL_ALIGNMENT_CENTER)
+		words(c + Vector2(0, 38), Text.of("hud.dead_wait", {"seconds": ceili(me.state_time)}), 28, CREAM, HORIZONTAL_ALIGNMENT_CENTER)
 		return
 	if me.state == Player.TIED:
 		words(c + Vector2(0, 90), Text.of("hud.tied"), 44, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
@@ -594,40 +603,34 @@ func _feed() -> void:
 
 
 func _help(me: Player) -> void:
-	var about := {"cook": Text.who(me.who, "cook_short"), "passive": Text.who(me.who, "passive")}
-	for part: String in ["attack", "move", "ult"]:
-		about[part] = Text.who(me.who, part)
-		about[part + "_how"] = Text.who(me.who, part + "_how", {"seconds": Menu.ability_seconds(me.who, part)})
 	var wide := 940.0
-	var rows: Array = []  # [key, words, how far below the one before]
-	for line in Text.section("help"):
-		var key := line.get_slice("|", 0).strip_edges()
-		var rest := line.format(about).trim_prefix(key).strip_edges().trim_prefix("|").strip_edges()
-		var down := 27.0
-		while _fit(rest, 18, wide - 204) < 17:  # too long for one line
-			var cut := rest.length() - 1
-			while cut > 0 and (rest[cut] != " " or _fit(rest.left(cut), 18, wide - 204) < 18):
-				cut -= 1
-			if cut <= 0:
-				break
-			rows.append([key, rest.left(cut), down])
-			rest = rest.substr(cut + 1)
-			key = ""
-			down = 21.0
-		rows.append([key, rest, down])
-	var tall := 74.0
-	for row: Array in rows:
-		tall += row[2]
+	var lines := Text.section("help")
+	var half := ceili(lines.size() / 2.0)
+	var tall := 268.0 + half * 29.0
 	var r := Rect2(size / 2 - Vector2(wide, tall) / 2, Vector2(wide, tall))
 	_on.draw_rect(r, Color(0.08, 0.06, 0.05, 0.95))
 	_on.draw_rect(r, GOLD, false, 3)
-	var y := r.position.y + 44
-	words(Vector2(size.x / 2, y), "%s: %s" % [Text.who(me.who, "name"), Text.who(me.who, "food").to_upper()], 34, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
-	y += 8
-	for row: Array in rows:
-		y += row[2]
-		words(Vector2(r.position.x + 170, y), row[0], 18, GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
-		words(Vector2(r.position.x + 186, y), row[1], _fit(row[1], 18, wide - 204))
+	# Your character in five pictures.
+	for i in 5:
+		var part: String = ["attack", "move", "ult", "cook", "passive"][i]
+		var at := r.position + Vector2(24 + (i % 3) * 304, 24 + 96 * (i / 3))
+		if i > 2:
+			at.x = r.position.x + 24 + (i - 3) * 456
+		var room := 220.0 if i < 3 else 372.0
+		icon("all_cook" if part == "cook" else "%s_%s" % [Rules.CHARS[me.who].id, part], at + Vector2(35, 35), 70)
+		var head: String = Text.of("lobby." + part) if i > 2 else Text.who(me.who, part)
+		words(at + Vector2(80, 19), head, 20, GOLD)
+		if i < 3:
+			words(at + Vector2(80 + font().get_string_size(head, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 12, 19), [Text.of("keys.right_click"), "C", "V"][i], 16, Color(0.75, 0.7, 0.62))
+		var body := Text.who(me.who, part + ("_how" if i < 3 else ""), {"seconds": Menu.ability_seconds(me.who, part)})
+		_on.draw_multiline_string(font(), at + Vector2(80, 41), body, HORIZONTAL_ALIGNMENT_LEFT, room, 17, 2, CREAM, TextServer.BREAK_WORD_BOUND | TextServer.BREAK_MANDATORY)
+	_on.draw_line(r.position + Vector2(24, 222), r.position + Vector2(wide - 24, 222), Color(GOLD, 0.4), 2)
+	# Everything else.
+	for i in lines.size():
+		var at := r.position + Vector2(24 + 456 * (i / half), 254 + 29 * (i % half))
+		words(at + Vector2(118, 0), lines[i].get_slice("|", 0).strip_edges(), 18, GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
+		var rest := lines[i].get_slice("|", 1).strip_edges()
+		words(at + Vector2(132, 0), rest, _fit(rest, 18, 300))
 
 
 func _victory() -> void:
@@ -635,5 +638,5 @@ func _victory() -> void:
 	var mine: bool = game.winner == game.my_slot
 	_on.draw_rect(Rect2(0, size.y / 2 - 120, size.x, 220), Color(0.08, 0.05, 0.03, 0.85))
 	words(Vector2(size.x / 2, size.y / 2 - 20), Text.of("hud.win") if mine else Text.of("hud.lose", {"name": game.title(game.winner)}), 88 + int(8 * sin(win_shown * 5.0)), Rules.COLORS[game.winner].lightened(0.3), HORIZONTAL_ALIGNMENT_CENTER)
-	words(Vector2(size.x / 2, size.y / 2 + 30), Text.of("hud.win_money", {"money": s.money}), 28, CREAM, HORIZONTAL_ALIGNMENT_CENTER)
+	words(Vector2(size.x / 2, size.y / 2 + 30), Text.of("hud.win_money", {"money": Rules.cash(s.money)}), 28, CREAM, HORIZONTAL_ALIGNMENT_CENTER)
 	words(Vector2(size.x / 2, size.y / 2 + 72), Text.of("hud.again_host" if multiplayer.is_server() else "hud.again_guest"), 24, GOLD, HORIZONTAL_ALIGNMENT_CENTER)

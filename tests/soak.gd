@@ -49,7 +49,7 @@ func _ready() -> void:
 		crates = game.truck.crates
 		if game.clock > next:
 			next += 60.0
-			print("%4ds  %s   deaths %s  stock %s" % [int(game.clock), ", ".join(game.stalls.map(func(s: Stall) -> String: return "%s $%d" % [Text.who(s.who, "name"), s.money])),
+			print("%4ds  %s   deaths %s  stock %s" % [int(game.clock), ", ".join(game.stalls.map(func(s: Stall) -> String: return "%s %s" % [Text.who(s.who, "name"), Rules.cash(s.money, true)])),
 				game.players.map(func(p: Player) -> int: return p.deaths), game.stalls.map(func(s: Stall) -> int: return s.total())])
 	print("finished at %ds, winner %s, %.1f s real" % [int(game.clock), game.winner, (Time.get_ticks_msec() - started) / 1000.0])
 	print("abilities used: %s" % used)

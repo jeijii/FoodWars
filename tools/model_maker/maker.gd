@@ -10,7 +10,7 @@ const MANY := 2500  # triangles; customers have about 1,600
 const ROOM := {"trash_bin": AABB(Vector3(-0.88, 0, -0.56), Vector3(1.76, 1.6, 1.12))}  # where something solid is smaller than it looks
 ## Everything that can be replaced, and what it is.
 const ASSETS := {"trash_bin": "the big street bin you dig in", "bench": "street bench", "planter": "stone planter with leaves", "lamp_post": "street lamp", "tree": "palm tree",
-	"truck": "the food truck, front to -Z", "car": "parked cars", "plane": "the plane that drops things",
+	"truck": "the food truck, front to -Z", "car": "parked cars", "plane": "the giant flying hot dog, front to -Z",
 	"crate": "crate of ingredients (or crate_1 scraps, crate_2 mystery meat, crate_3 fresh)", "storage": "bigger storage power-up", "fast": "chilli power-up", "price": "price power-up coin",
 	"sausage": "raw sausage on the grill and in the tub", "noodles": "noodles in the pot", "dough": "naan dough", "ball": "ball of raw food in the tub",
 	"dish_frank": "finished hot dog", "dish_lee": "finished noodle bowl", "dish_raj": "finished naan", "dish_fizz": "finished drink",

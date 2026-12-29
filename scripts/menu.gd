@@ -382,27 +382,38 @@ func _fill_sheet(who: int) -> void:
 		child.free()
 	var c: Dictionary = Rules.CHARS[who]
 	_label(_sheet, Text.who(who, "name"), 40, Hud.GOLD)
-	_label(_sheet, Text.of("lobby.price", {"trade": Text.who(who, "trade"), "price": c.price}), 20)
-	_entry(Text.of("lobby.cooking"), Text.who(who, "cook"), Color(0.95, 0.8, 0.6))
-	for part: String in ["attack", "move", "ult"]:
-		_entry(Text.of("lobby." + part, {"ability": Text.who(who, part)}) + _every(c, part), Text.who(who, part + "_how", {"seconds": ability_seconds(who, part)}), Color(1.0, 0.62, 0.35))
-	_entry(Text.of("lobby.passive"), Text.who(who, "passive"), Color(0.95, 0.8, 0.6))
+	_label(_sheet, Text.of("lobby.price", {"trade": Text.who(who, "trade"), "price": Rules.cash(c.price)}), 20)
+	for part: String in ["attack", "move", "ult", "cook", "passive"]:
+		_entry(who, part, c)
 	for part: Array in [["good", Color(0.6, 1.0, 0.45)], ["bad", Color(1.0, 0.5, 0.4)]]:
 		_label(_sheet, Text.of("lobby." + part[0], {"text": Text.who(who, part[0])}), 17, part[1]).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 
-func _entry(head: String, body: String, color: Color) -> void:
+## A picture, what it is called, which button, and a few words.
+func _entry(who: int, part: String, c: Dictionary) -> void:
+	var ability := part in ["attack", "move", "ult"]
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	_sheet.add_child(row)
+	var picture := TextureRect.new()
+	picture.texture = Art.tex("icon_all_cook" if part == "cook" else "icon_%s_%s" % [c.id, part])
+	picture.custom_minimum_size = Vector2(58, 58)
+	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	picture.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	row.add_child(picture)
 	var pair := VBoxContainer.new()
 	pair.add_theme_constant_override("separation", -3)
-	_sheet.add_child(pair)
-	for l: Label in [_label(pair, head, 19, color), _label(pair, body, 17)]:
-		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		l.add_theme_constant_override("line_spacing", -1)
-
-
-static func _every(c: Dictionary, part: String) -> String:
-	var wait: float = {"attack": c.cooldown, "move": c.move_cooldown}.get(part, 0.0)
-	return "" if wait <= 0.0 else "   " + Text.of("lobby.every", {"seconds": str(wait).trim_suffix(".0")})
+	pair.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(pair)
+	var head := HBoxContainer.new()
+	pair.add_child(head)
+	_label(head, Text.who(who, part) if ability else Text.of("lobby." + part), 20, Hud.GOLD).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if ability:
+		var wait: float = {"attack": c.cooldown, "move": c.move_cooldown}.get(part, 0.0)
+		_label(head, {"attack": Text.of("keys.right_click"), "move": "C", "ult": "V"}[part] + ("" if wait <= 0.0 else "  " + Text.of("lobby.every", {"seconds": str(wait).trim_suffix(".0")})), 17, Color(0.75, 0.7, 0.62))
+	var body := _label(pair, Text.who(who, part + ("_how" if ability else ""), {"seconds": ability_seconds(who, part)}), 17)
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.add_theme_constant_override("line_spacing", -1)
 
 
 ## How long an ability lasts, for the texts that say so.

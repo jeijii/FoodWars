@@ -2,6 +2,7 @@ extends Node3D
 ## Networking, rules and world simulation.
 ## The host simulates everything and sends snapshots; clients send where they stand and what they try to do.
 
+const DICE := -1  # let luck decide what comes off
 const SNAPSHOT_EVERY := 0.05
 const TRUCK_SPEED := 5.0
 const DELIVERY := -1  # truck.driver when it is not a player: the delivery man, or
@@ -10,6 +11,7 @@ const NOBODY := -2
 var town: Town
 var sfx: Sfx
 var mess: Mess
+var gore: Gore
 var hud: Hud
 var menu: Menu
 var online: Online
@@ -84,6 +86,9 @@ func _ready() -> void:
 	mess = Mess.new()
 	mess.sfx = sfx
 	add_child(mess)
+	gore = Gore.new()
+	gore.mess = mess
+	add_child(gore)
 	for i in Rules.MAX_PLAYERS:
 		var player := Player.new()
 		add_child(player)
@@ -168,7 +173,7 @@ func _ready() -> void:
 	sfx.burst(cellar, Color.WHITE)
 	sfx.burst(cellar, Color.WHITE, 4, 1.0, 0.1, 0.5, 0.0, "grain")
 	sfx.gas(cellar, 2.0)
-	sfx.text(cellar, Rules.quality_name(1.0) + Rules.quality_name(0.8) + Rules.quality_name(0.5) + Rules.quality_name(0.0) + "+-$0123456789", Color(1, 1, 1, 0.01))
+	sfx.text(cellar, Rules.quality_name(1.0) + Rules.quality_name(0.8) + Rules.quality_name(0.5) + Rules.quality_name(0.0) + "+-$¢.0123456789", Color(1, 1, 1, 0.01))
 	var samples := Node3D.new()
 	add_child(samples)
 	samples.position = cellar
@@ -191,6 +196,13 @@ func _ready() -> void:
 	var somebody := Person.new()
 	samples.add_child(somebody)
 	somebody.build(Person.customer(0))
+	for look: Dictionary in [Person.customer(0), Person.CHARS[0]]:  # the first death, too
+		var dummy := Person.new()
+		samples.add_child(dummy)
+		dummy.build(look)
+		var fallen := Ragdoll.new()
+		samples.add_child(fallen)
+		fallen.drop(dummy, look, Vector3.ZERO, 1 << Ragdoll.HEAD)
 	get_tree().create_timer(1.0).timeout.connect(samples.queue_free)
 	_crowd = _ambient("crowd_loop")
 	_night = _ambient("night_loop")
@@ -341,6 +353,7 @@ func leave_match() -> void:
 	truck.on = false
 	tornado.on = false
 	mess.clear()
+	gore.clear()
 	hud.end()
 	menu.reopen()
 
@@ -940,7 +953,9 @@ func _attack(slot: int) -> void:
 	for q: Player in hit.players:
 		hurt(q, Rules.MELEE_DAMAGE, slot, dir * 3.5 + Vector3.UP * 1.5)
 	for n: Npc in hit.npcs:
-		hurt_npc(n, Rules.MELEE_DAMAGE, slot)
+		if _shrug_off(n):
+			continue
+		hurt_npc(n, Rules.MELEE_DAMAGE, slot, false, "hit", dir * 4.0 + Vector3.UP * 1.5)
 	if hit.players.is_empty() and hit.npcs.is_empty():
 		for s: Stall in hit.stalls:
 			s.launch(Vector3(dir.x, 0, dir.z).normalized() * 3.0 + Vector3.UP * 2.6, 1)
@@ -948,6 +963,20 @@ func _attack(slot: int) -> void:
 			fx("clang", s.position + Vector3.UP)
 		if hit.truck:
 			_hurt_truck(Rules.MELEE_DAMAGE)
+		elif hit.stalls.is_empty():
+			_maul(p.position + Vector3(dir.x, 0, dir.z).normalized() * 1.2, 1.1, dir * 3.0 + Vector3.UP * 2.5)
+
+
+## The first punches only annoy a customer: no harm done, nobody runs, and they keep their place in the queue.
+func _shrug_off(n: Npc) -> bool:
+	if n.kind != Npc.CUSTOMER or n.state == Npc.FLEE or n.shrugs >= Rules.SHRUGS:
+		return false
+	n.shrugs += 1
+	n.grudge = Rules.SHRUG_SECONDS
+	if n.state != Npc.SICK:
+		n.emote = Npc.E_ANGRY
+	fx("annoyed", n.position + Vector3(0, 1.3, 0))
+	return true
 
 
 func _fire(slot: int) -> void:
@@ -983,14 +1012,16 @@ func _shoot(slot: int, from: Vector3, dir: Vector3) -> void:
 		end = at
 		for p in players:
 			if p.active and p.slot != slot and p.state != Player.DEAD and flat(at, p.position) < 0.5 and at.y > p.position.y - 0.1 and at.y < p.position.y + 1.9:
-				hurt(p, 26.0, slot, dir * 2.5)
+				hurt(p, 26.0, slot, dir * 2.5, "hit", _shot_off(at.y - p.position.y))
 				_fx_tracer.rpc(from + Vector3(0, -0.12, 0), at)
 				return
 		for n in npcs:
 			if n.alive() and flat(at, n.position) < 0.5 and at.y < 1.9:
-				hurt_npc(n, 26.0, slot)
+				hurt_npc(n, 26.0, slot, false, "hit", dir * 5.0, _shot_off(at.y))
 				_fx_tracer.rpc(from + Vector3(0, -0.12, 0), at)
 				return
+		if at.y < 0.6 and _maul(at, 0.7, dir * 4.0 + Vector3.UP * 2.0):
+			break
 		if truck.on and flat(at, truck.at) < 1.6 and at.y < 3.0:
 			_hurt_truck(26.0)
 			break
@@ -1000,7 +1031,7 @@ func _shoot(slot: int, from: Vector3, dir: Vector3) -> void:
 
 
 ## `how` is the effect that goes with it. Returns false if it did not get through.
-func hurt(p: Player, damage: float, by: int, push := Vector3.ZERO, how := "hit") -> bool:
+func hurt(p: Player, damage: float, by: int, push := Vector3.ZERO, how := "hit", cuts := DICE) -> bool:
 	if p.state == Player.DEAD or not p.active or winner >= 0:
 		return false
 	if p.block > 0.0 and by != p.slot:
@@ -1016,8 +1047,46 @@ func hurt(p: Player, damage: float, by: int, push := Vector3.ZERO, how := "hit")
 	if by >= 0:
 		_hitmark(by, damage)
 	if p.hp <= 0.0:
-		_kill(p, by)
+		_kill(p, by, push, _wounds(damage, how) if cuts == DICE else cuts)
 	return true
+
+
+## What comes off somebody who was killed with one hit of this size. Nothing does if they burned or drowned in something.
+func _wounds(damage: float, how := "hit") -> int:
+	var cuts := 0
+	if how == "hit":
+		var luck := clampf((damage - 8.0) / 45.0, 0.0, 0.8)
+		for i in 2:
+			if randf() < luck:
+				cuts |= 1 << randi_range(Ragdoll.HEAD, Ragdoll.SHIN_R)
+	return cuts
+
+
+## Bullets take what they hit.
+func _shot_off(height: float) -> int:
+	if height > 1.45:
+		return 1 << Ragdoll.HEAD
+	if height > 0.95:
+		return 1 << [Ragdoll.ARM_L, Ragdoll.FOREARM_L, Ragdoll.ARM_R, Ragdoll.FOREARM_R].pick_random() if randf() < 0.5 else 0
+	return 1 << [Ragdoll.LEG_L, Ragdoll.SHIN_L, Ragdoll.LEG_R, Ragdoll.SHIN_R].pick_random()
+
+
+## Nothing left but bits.
+func _to_bits() -> int:
+	var cuts := Ragdoll.GIB
+	for i in range(1, Ragdoll.PIECES):
+		if i not in [Ragdoll.FOREARM_L, Ragdoll.FOREARM_R, Ragdoll.SHIN_L, Ragdoll.SHIN_R] or randf() < 0.5:
+			cuts |= 1 << i
+	return cuts
+
+
+## The dead can still be hit.
+func _maul(at: Vector3, reach: float, push: Vector3) -> bool:
+	for n in npcs:
+		if n.state == Npc.DEAD and n.corpse and not n.poison and flat(n.position, at) < reach:
+			_fx_maul.rpc(n.index, n.corpse.limb(), push)
+			return true
+	return false
 
 
 ## Lee's noodles were spinning: whoever it was gets it back.
@@ -1060,7 +1129,7 @@ func _fly(how: String, velocity: Vector3, seconds: float) -> void:
 	players[my_slot].fly(how, velocity, seconds)
 
 
-func _kill(p: Player, by: int) -> void:
+func _kill(p: Player, by: int, push := Vector3.ZERO, cuts := 0) -> void:
 	p.state = Player.DEAD
 	p.deaths += 1
 	p.state_time = minf(Rules.RESPAWN_BASE + Rules.RESPAWN_STEP * (p.deaths - 1), Rules.RESPAWN_MAX)
@@ -1072,7 +1141,8 @@ func _kill(p: Player, by: int) -> void:
 	_dash_again(p)
 	if stalls[p.slot].carried:
 		stalls[p.slot].launch(Vector3(randf_range(-2, 2), 3, randf_range(-2, 2)), 0)
-	fx("die", p.position + Vector3.UP)
+	_fx_corpse.rpc(p.slot, -1, push * (Rules.FAT if p.who == Rules.FRANK else 1.0) + Vector3(p.velocity.x, 0, p.velocity.z) * 0.7, cuts)
+	fx("giblets" if cuts & Ragdoll.GIB else "die", p.position + Vector3.UP)
 	var victim := title(p.slot)
 	if by >= 0 and by != p.slot:
 		_note.rpc(Text.of("notes.killed", {"name": title(by), "victim": victim}), by)
@@ -1080,7 +1150,7 @@ func _kill(p: Player, by: int) -> void:
 		_note.rpc(Text.of("notes.died", {"victim": victim}), p.slot)
 
 
-func hurt_npc(n: Npc, damage: float, by: int, burst := false, how := "hit") -> void:
+func hurt_npc(n: Npc, damage: float, by: int, burst := false, how := "hit", push := Vector3.ZERO, cuts := DICE) -> void:
 	if not n.alive():
 		return
 	n.hp -= damage
@@ -1089,7 +1159,7 @@ func hurt_npc(n: Npc, damage: float, by: int, burst := false, how := "hit") -> v
 		_hitmark(by, damage)
 	_leave_queue(n)
 	if n.hp <= 0.0:
-		_kill_npc(n, by, burst)
+		_kill_npc(n, by, burst, push, _wounds(damage, how) if cuts == DICE else cuts)
 	elif n.kind == Npc.CUSTOMER:
 		n.state = Npc.FLEE
 		n.emote = Npc.E_SCARED
@@ -1098,13 +1168,20 @@ func hurt_npc(n: Npc, damage: float, by: int, burst := false, how := "hit") -> v
 	_scare(n.position, 7.0)
 
 
-func _kill_npc(n: Npc, by: int, burst := false) -> void:
+func _kill_npc(n: Npc, by: int, burst := false, push := Vector3.ZERO, cuts := 0) -> void:
 	_leave_queue(n)
 	n.state = Npc.DEAD
-	n.timer = 25.0
-	n.emote = Npc.E_SKULL if not burst else Npc.E_NONE
+	n.timer = Rules.BODY_SECONDS
+	n.shove = Vector3.ZERO
+	n.emote = Npc.E_NONE
 	n.poison = burst
+	# Only so many can lie around. The oldest makes room.
+	var dead := npcs.filter(func(o: Npc) -> bool: return o.state == Npc.DEAD and o != n)
+	if dead.size() >= Rules.BODIES_MAX:
+		dead.sort_custom(func(a: Npc, b: Npc) -> bool: return a.timer < b.timer)
+		dead[0].state = Npc.OFF
 	_dash_again(n)
+	_fx_corpse.rpc(-1, n.index, push, _to_bits() if burst else cuts)
 	fx("giblets" if burst else "die", n.position + Vector3.UP)
 	if n.kind == Npc.BOMBER:
 		n.state = Npc.OFF
@@ -1112,21 +1189,21 @@ func _kill_npc(n: Npc, by: int, burst := false) -> void:
 	elif n.kind == Npc.CUSTOMER and by >= 0:
 		var fine := mini(Rules.MURDER_FINE, stalls[by].money)
 		stalls[by].money -= fine
-		note(by, Text.of("notes.murder", {"fine": fine}))
+		note(by, Text.of("notes.murder", {"fine": Rules.cash(fine)}))
 	elif n.kind == Npc.INSPECTOR and by >= 0:
 		_note.rpc(Text.of("notes.inspector_dead", {"name": title(by)}), by)
 
 
-func explode(at: Vector3, radius: float, damage: float, by: int) -> void:
-	_fx_explode.rpc(at)
+func explode(at: Vector3, radius: float, damage: float, by: int, sauce := false) -> void:
+	_fx_explode.rpc(at, sauce)
 	for p in players:
 		var d := flat(p.position, at)
 		if p.active and d < radius:
 			var away := Vector3(p.position.x - at.x, 0, p.position.z - at.z).normalized()
-			hurt(p, damage * (1.0 - 0.7 * d / radius), by, away * 11.0 * (1.2 - d / radius) + Vector3.UP * 7.0)
+			hurt(p, damage * (1.0 - 0.7 * d / radius), by, away * 11.0 * (1.2 - d / radius) + Vector3.UP * 7.0, "hit", _to_bits())
 	for n in npcs:
 		if n.alive() and flat(n.position, at) < radius:
-			hurt_npc(n, damage * (1.0 - 0.6 * flat(n.position, at) / radius), by, true)
+			hurt_npc(n, damage * (1.0 - 0.6 * flat(n.position, at) / radius), by, true, "hit", Vector3(n.position.x - at.x, 0, n.position.z - at.z).normalized() * 7.0 + Vector3.UP * 4.0)
 	for s in stalls:
 		var d := flat(s.position, at)
 		if s.in_use and not s.flying and d < radius + 0.5:
@@ -1274,7 +1351,7 @@ func _slap(slot: int) -> void:
 	for q: Player in hit.players:
 		hurt(q, Rules.SLAP_DAMAGE, slot, push)
 	for n: Npc in hit.npcs:
-		hurt_npc(n, Rules.SLAP_DAMAGE, slot)
+		hurt_npc(n, Rules.SLAP_DAMAGE, slot, false, "hit", push)
 		n.shove = push
 	for s: Stall in hit.stalls:
 		s.launch(push * 0.5, 3)
@@ -1308,7 +1385,7 @@ func _smash(slot: int) -> void:
 	for n in npcs:
 		if n.alive() and p.position.y < 2.0 and flat(n.position, p.position) < Rules.SMASH_RADIUS:
 			var push: Vector3 = away.call(n.position) * 13.0 * force.call(n.position)
-			hurt_npc(n, Rules.SMASH_DAMAGE * force.call(n.position), slot)
+			hurt_npc(n, Rules.SMASH_DAMAGE * force.call(n.position), slot, false, "hit", push + Vector3.UP * 5.0)
 			n.shove = push
 	for s in stalls:
 		if s.in_use and s.slot != slot and not s.flying and p.position.y < 2.0 and flat(s.position, p.position) < Rules.SMASH_RADIUS:
@@ -1441,7 +1518,7 @@ func _ability_up(slot: int) -> void:
 	for q: Player in hit.players:
 		hurt(q, damage, slot, push)
 	for n: Npc in hit.npcs:
-		hurt_npc(n, damage, slot)
+		hurt_npc(n, damage, slot, false, "hit", push)
 		n.shove = push
 	for s: Stall in hit.stalls:
 		s.launch(ahead * (3.0 + 9.0 * power) + Vector3.UP * (2.0 + 4.0 * power), roundi(6 * power))
@@ -1468,7 +1545,7 @@ func _tick_dash(p: Player, delta: float) -> void:
 		if somebody is Player:
 			hurt(somebody as Player, Rules.DASH_DAMAGE, p.slot, ahead * 5.0 + Vector3.UP * 3.0)
 		else:
-			hurt_npc(somebody as Npc, Rules.DASH_DAMAGE, p.slot)
+			hurt_npc(somebody as Npc, Rules.DASH_DAMAGE, p.slot, false, "hit", ahead * 7.0 + Vector3.UP * 3.0)
 			(somebody as Npc).shove = ahead * 5.0
 
 
@@ -1497,7 +1574,7 @@ func _tick_spew(p: Player, delta: float) -> void:
 		if somebody is Player:
 			hurt(somebody as Player, damage, p.slot, push, "puked" if sick else "peed")
 		else:
-			hurt_npc(somebody as Npc, damage, p.slot, false, "puked" if sick else "peed")
+			hurt_npc(somebody as Npc, damage, p.slot, false, "puked" if sick else "peed", push * 2.0)
 			(somebody as Npc).shove += push * (1.0 if sick else 1.4)
 	if int(p.ult_time * 2.0) == int((p.ult_time + 0.1) * 2.0):
 		return
@@ -1815,7 +1892,11 @@ func _tick_people(delta: float) -> void:
 		if n.state == Npc.OFF:
 			continue
 		n.slow = maxf(n.slow - delta, 0.0)
-		if n.shove.length_squared() > 1.0:  # sent flying
+		if n.state == Npc.DEAD:
+			if n.corpse and n.corpse.moving and not n.poison:  # it is where the body rolled
+				var at := n.corpse.middle()
+				n.position = Vector3(clampf(at.x, 1.0 - Town.HALF, Town.HALF - 1.0), 0, clampf(at.z, 1.0 - Town.HALF, Town.HALF - 1.0))
+		elif n.shove.length_squared() > 1.0:  # sent flying
 			var steps := ceili(n.shove.length() * delta / 0.4)
 			for i in steps:
 				n.position = _slide(n.position, Vector3(n.shove.x, 0, n.shove.z) * delta / steps)
@@ -1849,6 +1930,12 @@ func _elbow_room(n: Npc) -> Vector3:
 
 func _tick_customer(n: Npc, delta: float) -> void:
 	n.timer -= delta
+	if n.grudge > 0.0:
+		n.grudge -= delta
+		if n.grudge <= 0.0:
+			n.shrugs = 0
+			if n.emote == Npc.E_ANGRY:
+				n.emote = Npc.E_NONE
 	var room := _elbow_room(n) if n.alive() else Vector3.ZERO
 	match n.state:
 		Npc.WANDER:
@@ -1913,14 +2000,14 @@ func _tick_customer(n: Npc, delta: float) -> void:
 					_scare(n.position, 4.0)
 			else:
 				var slot := n.owner_slot
-				_kill_npc(n, -1, true)
+				_kill_npc(n, -1, true, Vector3.UP * 4.0)
 				_scare(n.position, 10.0)
 				if slot >= 0 and stalls[slot].in_use:
 					var fine := mini(Rules.POO_FINE if n.filth == 2 else Rules.POISON_FINE, stalls[slot].money)
 					stalls[slot].money -= fine
 					if bots.has(slot):
 						bots[slot].suspect()
-					note(slot, Text.of("notes.exploded", {"fine": fine}))
+					note(slot, Text.of("notes.exploded", {"fine": Rules.cash(fine)}))
 		Npc.FLEE:
 			if n._goal == Vector3.INF:
 				n._goal = town.nearest_free(n.position + Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)).normalized() * 16.0)
@@ -2031,7 +2118,7 @@ func _bribe(slot: int, index: int) -> void:
 	if n.kind != Npc.INSPECTOR or n.state != Npc.WANDER or flat(n.position, players[slot].position) > 3.0:
 		return
 	if stalls[slot].money < Rules.BRIBE:
-		note(slot, Text.of("notes.bribe_price", {"price": Rules.BRIBE}))
+		note(slot, Text.of("notes.bribe_price", {"price": Rules.cash(Rules.BRIBE)}))
 		return
 	var rival := leader(slot)
 	if rival < 0:
@@ -2206,7 +2293,7 @@ func _tick_truck(delta: float) -> void:
 	for n in npcs:
 		if n.alive() and flat(n.position, nose) < 1.3:
 			if by >= 0:
-				hurt_npc(n, 100.0, by)
+				hurt_npc(n, 100.0, by, false, "hit", way / delta * 0.8 + Vector3.UP * 4.0)
 			else:
 				n.position = _slide(n.position, (n.position - truck.at).normalized().rotated(Vector3.UP, 1.0) * 0.12)
 
@@ -2437,11 +2524,11 @@ func _announce(big: String, small: String) -> void:
 	sfx.play_flat("alert", -2.0)
 
 
-## Frank's plane. It lands on the ground, whatever he was looking at.
+## Frank's flying hot dog. It lands on the ground, whatever he was looking at.
 func _call_plane(slot: int, at: Vector3) -> void:
 	at = town.nearest_free(at)
 	_fx_plane.rpc(at, Rules.PLANE_SECONDS)
-	_later.append({"t": Rules.PLANE_SECONDS, "call": func() -> void: explode(at, Rules.PLANE_RADIUS, Rules.PLANE_DAMAGE, slot)})
+	_later.append({"t": Rules.PLANE_SECONDS, "call": func() -> void: explode(at, Rules.PLANE_RADIUS, Rules.PLANE_DAMAGE, slot, true)})
 
 
 func _set_hotspots(a: int, b: int) -> void:
@@ -2638,7 +2725,7 @@ func _fx(what: String, at: Vector3, arg: float) -> void:
 			sfx.play("cash", at)
 			if n > 0:
 				sfx.play("yum", at, -6.0)
-			sfx.text(at + Vector3(0, 2.3, 0), ("+$%d" if n >= 0 else "-$%d") % absi(n), Color(0.5, 1.0, 0.4) if n >= 0 else Color(1, 0.4, 0.3))
+			sfx.text(at + Vector3(0, 2.3, 0), ("+" if n >= 0 else "-") + Rules.cash(absi(n)), Color(0.5, 1.0, 0.4) if n >= 0 else Color(1, 0.4, 0.3))
 		"swing":
 			players[n].show_swing(false)
 			sfx.play("swing", at, -4.0)
@@ -2691,6 +2778,9 @@ func _fx(what: String, at: Vector3, arg: float) -> void:
 			if n == my_slot:
 				_wash = 1.0
 				players[n].shake = 1.0
+		"annoyed":
+			sfx.play("slap", at, -8.0)
+			sfx.play("ouch", at, -12.0, 0.25)
 		"die":
 			sfx.play("die", at)
 			sfx.burst(at, Color(0.75, 0.1, 0.08), 18, 4.0, 0.12, 0.8)
@@ -2795,11 +2885,37 @@ func _fx_plane(at: Vector3, seconds: float) -> void:
 	hud.plane = [at, seconds]
 
 
+## Somebody drops dead: a player or one of the crowd.
 @rpc("authority", "reliable", "call_local")
-func _fx_explode(at: Vector3) -> void:
+func _fx_corpse(slot: int, index: int, push: Vector3, cuts: int) -> void:
 	if not playing:  # still in the lobby
 		return
-	sfx.explosion(at)
+	if slot >= 0:
+		players[slot].fall(gore, push, cuts)
+	else:
+		npcs[index].fall(gore, push, cuts)
+
+
+@rpc("authority", "reliable", "call_local")
+func _fx_maul(index: int, limb: int, push: Vector3) -> void:
+	var body := npcs[index].corpse
+	if not playing or body == null:
+		return
+	body.hit(push)
+	if limb > 0:
+		body.sever(limb, push)
+	sfx.play("squelch", body.middle(), 0.0, 0.2)
+	sfx.burst(body.middle(), Color(0.7, 0.08, 0.06), 8, 2.5, 0.09, 0.5)
+
+
+@rpc("authority", "reliable", "call_local")
+func _fx_explode(at: Vector3, sauce: bool) -> void:
+	if not playing:  # still in the lobby
+		return
+	sfx.explosion(at, sauce)
+	if sauce:
+		mess.sauce(at)
+	gore.blast(at, 6.0)
 	if playing:
 		players[my_slot].shake = maxf(players[my_slot].shake, clampf(2.2 - flat(at, players[my_slot].position) / 12.0, 0.0, 2.0))
 
@@ -2841,6 +2957,7 @@ func _process(delta: float) -> void:
 		n.refresh(delta, stall_near(n.position) if n.state == Npc.QUEUE else null, host_side)
 	if clock < _drawn_clock - 5.0:  # a new match starts clean
 		mess.clear()
+		gore.clear()
 	_drawn_clock = clock
 	steam.left = maxf(steam.left - delta, 0.0)
 	_draw_pickups()
@@ -2882,7 +2999,7 @@ func _process(delta: float) -> void:
 	_wash = maxf(_wash - delta * 1.8, 0.0)
 	var sick := me.state == Player.STUN
 	_post.set_shader_parameter("wash", Vector3(0.45, 0.6, 0.1) if sick else Vector3(0.7, 0.03, 0.0))
-	_post.set_shader_parameter("wash_amount", 0.75 if sick else maxf(_wash * 0.8, clampf(0.45 - me.hp / 100.0, 0.0, 0.45) + (0.5 if me.state == Player.DEAD else 0.0)))
+	_post.set_shader_parameter("wash_amount", 0.75 if sick else maxf(_wash * 0.8, clampf(0.45 - me.hp / 100.0, 0.0, 0.45 if me.state != Player.DEAD else 0.15) + (0.0 if me.state == Player.DEAD else 0.0)))
 	_find_focus(me)
 	if prep_slot >= 0:
 		prep_time += delta
@@ -3020,7 +3137,7 @@ func _find_focus(me: Player) -> void:
 		elif n.state == Npc.DEAD and me.who == Rules.RAJ and n.poison:
 			offer.call(n.position, 2.3, {"act": "raise", "index": n.index, "text": Text.of("prompts.raise")}, 0.5)
 		elif n.kind == Npc.INSPECTOR and n.state == Npc.WANDER:
-			offer.call(n.position, 2.8, {"act": "bribe", "index": n.index, "text": Text.of("prompts.bribe", {"price": Rules.BRIBE})}, 1.0)
+			offer.call(n.position, 2.8, {"act": "bribe", "index": n.index, "text": Text.of("prompts.bribe", {"price": Rules.cash(Rules.BRIBE)})}, 1.0)
 	options.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 	if options:
 		focus = options[0][1]

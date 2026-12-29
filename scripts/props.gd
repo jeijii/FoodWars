@@ -147,6 +147,11 @@ static func _build(g: Geo, name: String, n: int) -> void:
 			g.xf = Transform3D.IDENTITY
 		"giblet":
 			_giblet(g, n)
+		"stump":  # where something came off, one metre across
+			g.ball("food", Vector3(1.0, 0.5, 1.0), Vector3.ZERO, Color(0.55, 0.05, 0.04), 7)
+			for i in 5:
+				g.ball("food", Vector3(0.36, 0.3, 0.34), Vector3(0.58 * cos(i * 1.26), 0.3 + 0.12 * (i % 2), 0.58 * sin(i * 1.26)), [Color(0.75, 0.14, 0.11), Color(0.88, 0.45, 0.4), Color(0.6, 0.06, 0.05)][i % 3], 5)
+			g.cylinder("grain", 0.24, 0.9, Vector3(0.06, 0.6, 0), Color(0.95, 0.9, 0.78), 6, 0.2, Vector3(0.12, 0, 0.15))
 		"clipboard":
 			g.box("wood", Vector3(0.2, 0.28, 0.015), Vector3(0, 0.02, -0.06), Color(0.8, 0.6, 0.42), 4.0, Vector3(-0.6, 0, 0))
 			g.box("cloth", Vector3(0.17, 0.23, 0.018), Vector3(0, 0.015, -0.058), Color(1.05, 1.05, 1.0), 4.0, Vector3(-0.6, 0, 0))
@@ -154,16 +159,25 @@ static func _build(g: Geo, name: String, n: int) -> void:
 			_truck(g)
 		"car":
 			_car(g, [Color(0.75, 0.25, 0.2), Color(0.35, 0.5, 0.65), Color(0.85, 0.8, 0.65), Color(0.35, 0.45, 0.35), Color(0.85, 0.65, 0.2)][n])
-		"plane":
-			g.loft("metal", [[-4.0, 0.2, 0.2], [-3.0, 0.75, 0.75], [1.5, 0.8, 0.8], [5.0, 0.3, 0.35], [5.4, 0.1, 0.1]], 10, Vector3.ZERO, Color(1.0, 0.85, 0.45), Vector2(4, 4), Vector3(PI / 2, 0, 0))
-			g.box("metal", Vector3(11, 0.16, 1.7), Vector3(0, 0.7, -1.2), Color(0.95, 0.35, 0.25), 0.5)
-			g.box("metal", Vector3(11, 0.16, 1.7), Vector3(0, -0.6, -1.2), Color(0.95, 0.35, 0.25), 0.5)
-			for x: float in [-3.6, 3.6]:
-				g.box("wood", Vector3(0.1, 1.3, 0.1), Vector3(x, 0.05, -1.7), WOODY)
-				g.box("wood", Vector3(0.1, 1.3, 0.1), Vector3(x, 0.05, -0.7), WOODY)
-			g.box("metal", Vector3(3.6, 0.1, 1.0), Vector3(0, 0.1, 4.9), Color(0.95, 0.35, 0.25), 0.5)
-			g.box("metal", Vector3(0.1, 1.4, 1.0), Vector3(0, 0.75, 4.9), Color(0.95, 0.35, 0.25), 0.5)
-			g.box("wood", Vector3(2.6, 0.2, 0.06), Vector3(0, 0, -4.05), WOODY, 1.0, Vector3(0, 0, 0.5))
+		"plane":  # Frank's ultimate: a hot dog the size of a bus, with wings. Front to -Z
+			var lie := Vector3(PI / 2, 0, 0)
+			var red := Color(0.92, 0.2, 0.15)
+			for x: float in [-1.0, 1.0]:
+				g.loft("food", [[-4.1, 0.3, 0.4], [-3.7, 0.75, 0.9], [-2.6, 0.95, 1.1], [2.6, 0.95, 1.1], [3.7, 0.75, 0.9], [4.1, 0.3, 0.4]], 10, Vector3(x * 0.72, -0.25, 0), Color(1.0, 0.72, 0.38), Vector2(3, 4), lie)
+				# Wings and a tail out of diner napkins, red with a white stripe.
+				for part: Array in [[Vector3(4.4, 0.14, 1.9), Vector3(x * 3.5, 0.1, -0.8), Vector3(0, x * -0.16, x * 0.08)], [Vector3(1.9, 0.12, 1.0), Vector3(x * 1.2, 0.5, 4.5), Vector3(0, x * -0.2, 0)]]:
+					g.box("cloth", part[0], part[1], red, 0.5, part[2])
+					g.box("cloth", part[0] * Vector3(1.01, 1.15, 0.26), part[1], Color(1.0, 0.98, 0.92), 0.5, part[2])
+			g.box("cloth", Vector3(0.12, 1.7, 1.1), Vector3(0, 1.3, 4.5), red, 0.5, Vector3(-0.25, 0, 0))
+			g.loft("food", [[-5.3, 0.12, 0.12], [-5.1, 0.42, 0.42], [-4.6, 0.66, 0.66], [-3.5, 0.76, 0.76], [3.5, 0.76, 0.76], [4.6, 0.66, 0.66], [5.1, 0.42, 0.42], [5.3, 0.12, 0.12]], 12, Vector3(0, 0.45, 0), Color(0.82, 0.32, 0.17), Vector2(2, 5), lie)
+			for i in 11:  # mustard
+				g.box("food", Vector3(1.05, 0.16, 0.26), Vector3(0, 1.2, -3.6 + 0.72 * i), Color(1.0, 0.82, 0.05), 1.0, Vector3(0, 0.75 if i % 2 else -0.75, 0))
+			g.ball("metal", Vector3(0.24, 0.24, 0.3), Vector3(0, 0.45, -5.35), STEEL)
+			for s: float in [-1.0, 1.0]:  # the propeller is two forks
+				g.box("metal", Vector3(0.14, 1.1, 0.06), Vector3(0, 0.45 + s * 0.7, -5.45), STEEL)
+				g.box("metal", Vector3(0.46, 0.14, 0.06), Vector3(0, 0.45 + s * 1.25, -5.45), STEEL)
+				for x: float in [-0.19, 0.0, 0.19]:
+					g.box("metal", Vector3(0.08, 0.55, 0.06), Vector3(x, 0.45 + s * 1.55, -5.45), STEEL)
 		_:
 			push_error("No model called " + name)
 

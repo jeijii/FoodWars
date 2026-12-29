@@ -118,6 +118,7 @@ var _last := Vector3.ZERO
 var _previous := Vector3.ZERO
 var _steps := 0.0
 var _bob := 0.0
+var corpse: Ragdoll
 var _ropes: MeshInstance3D
 var _relief: Relief
 var _spew: Spew
@@ -138,6 +139,8 @@ func setup(index: int) -> void:
 	_collider.shape = shape
 	_collider.position.y = 0.9
 	add_child(_collider)
+	collision_layer = 2  # so that the dead and their blood go straight through
+	collision_mask = 3
 	_seen = Node3D.new()
 	add_child(_seen)
 	_person = Person.new()
@@ -189,6 +192,12 @@ func set_active(value: bool) -> void:
 func make_local() -> void:
 	is_local = true
 	camera.current = true
+
+
+func fall(gore: Gore, push: Vector3, cuts: int) -> void:
+	if _built != who:
+		return
+	corpse = gore.drop(_person, Person.CHARS[who], push, cuts)
 
 
 func respawn(at: Vector3) -> void:
@@ -331,7 +340,7 @@ func can_act() -> bool:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if is_local and event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and state != DEAD:
+	if is_local and event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		rotation.y -= event.relative.x * LOOK
 		pitch = clampf(pitch - event.relative.y * LOOK, -1.45, 1.45)
 		view.sway(event.relative)
@@ -485,7 +494,10 @@ func refresh(delta: float, sfx: Sfx) -> void:
 			sfx.play("step", position, -10.0, 0.2)
 	var business := relieving()
 	var cart: Stall = get_parent().stalls[hold_index] if business else null
-	_person.visible = (not is_local or business > 0) and not driving
+	if corpse and (not is_instance_valid(corpse) or state != DEAD and corpse.age > 0.7):
+		corpse = null  # it stays, but it is not us any more
+		_drama = 0.0
+	_person.visible = (not is_local or business > 0) and not driving and not corpse
 	_tag.visible = not is_local and state != DEAD
 	_tag.text = nick
 	_tag.position.y = 3.6 if driving else 2.15
@@ -534,7 +546,7 @@ func refresh(delta: float, sfx: Sfx) -> void:
 	camera.fov = lerpf(camera.fov, 90.0 if sprint and speed > 6.0 else 82.0, 1.0 - exp(-delta * 8.0))
 	view.refresh(delta, self, _bob, amount)
 	# Step outside to watch the performance. Moving the mouse circles round it.
-	_drama = move_toward(_drama, 1.0 if business or driving else 0.0, delta * 3.5)
+	_drama = move_toward(_drama, 1.0 if business or driving or corpse else 0.0, delta * 3.5)
 	if business:
 		var middle: Vector3 = _person.global_position.lerp(cart.to_global(Props.target(cart.who)), 0.45)
 		middle.y = _person.global_position.y + 0.8 if business == 2 else 1.15
@@ -546,6 +558,15 @@ func refresh(delta: float, sfx: Sfx) -> void:
 		if wall and not wall.collider.get_parent() is Stall:
 			wanted = middle.lerp(wall.position, 0.88)
 		_drama_from = Transform3D(Basis.looking_at(middle - wanted), wanted)
+	elif corpse:  # watch yourself roll
+		var body := corpse.middle() + Vector3(0, 0.35, 0)
+		var behind := body + Vector3(0, 0, 1).rotated(Vector3.UP, rotation.y) * 3.2 + Vector3(0, clampf(1.5 - pitch * 2.5, 0.2, 3.5), 0)
+		var query := PhysicsRayQueryParameters3D.create(body, behind)
+		query.exclude = [get_rid()]
+		var wall := get_world_3d().direct_space_state.intersect_ray(query)
+		if wall:
+			behind = body.lerp(wall.position, 0.88)
+		_drama_from = Transform3D(Basis.looking_at(body - behind), behind)
 	elif driving:
 		var cab := at + Vector3(0, 2.3, 0)
 		var behind := cab + Vector3(0, 0, 1).rotated(Vector3.UP, rotation.y) * 7.5 + Vector3(0, clampf(1.6 - pitch * 6.0, -1.5, 7.0), 0)

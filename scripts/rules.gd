@@ -3,6 +3,7 @@ class_name Rules
 
 const PORT := 24565
 const MAX_PLAYERS := 4
+# Times are tough. All money is counted in tenths of a cent, so 10 is 1¢ and 1000 is a whole dollar.
 const WIN_MONEY := 1000
 const MATCH_SECONDS := 900.0
 
@@ -28,6 +29,12 @@ const POWERUP_MAX := 3
 
 const CUSTOMERS := 36
 const NPC_POOL := 42
+
+# The dead. These decide what fights cost to draw: see tests/speed.gd.
+const RAGDOLLS_MAX := 8  # tumbling at once. Any more just fall over
+const RAGDOLL_SECONDS := 5.0  # how long one may tumble before it has to lie still
+const BODIES_MAX := 14  # lying around at once; the oldest goes first
+const BODY_SECONDS := 25.0  # how long they lie there. Also how long Lee has to collect one
 const CUSTOMER_SPEED := 2.3
 const CUSTOMER_PATIENCE := 32.0
 const QUEUE_MAX := 4
@@ -47,6 +54,8 @@ const HP := 100.0
 const MELEE_DAMAGE := 18.0
 const MELEE_RANGE := 2.3
 const MELEE_COOLDOWN := 0.5
+const SHRUGS := 2  # punches in a row a customer only finds annoying, as they are easy to hit while serving
+const SHRUG_SECONDS := 4.0  # without another one, and all is forgiven
 const RESPAWN_BASE := 3.0
 const RESPAWN_STEP := 2.0
 const RESPAWN_MAX := 15.0
@@ -90,6 +99,7 @@ const COLORS: Array[Color] = [Color(0.87, 0.24, 0.2), Color(0.25, 0.5, 0.95), Co
 
 enum { FRANK, LEE, RAJ, FIZZ }
 
+## price: of a perfect plate of scraps, in tenths of a cent.
 ## from/to: the perfect window in seconds. burnt: when it is ruined.
 ## prep: hold the button to stretch or pour, and let go inside prep_from..prep_to.
 ## cooldown: of the attack. move_cooldown: of the movement or block. Names and descriptions are in text.cfg, under the id.
@@ -230,6 +240,13 @@ static func fizz(seconds: float) -> float:
 ## Metres somebody flies when it hits them.
 static func fly_distance(seconds: float) -> float:
 	return SPRAY_NEAR + SPRAY_FAR * fizz(seconds)
+
+
+## Money in words: 12 is "1.2¢", and from a dollar on it is "$1.00". `steady` keeps the ".0", for numbers that go up.
+static func cash(amount: int, steady := false) -> String:
+	if amount >= 1000:
+		return "$%d.%02d" % [amount / 1000, amount % 1000 / 10]
+	return "%d¢" % (amount / 10) if amount % 10 == 0 and not steady else "%d.%d¢" % [amount / 10, amount % 10]
 
 
 static func price(who: int, tier: int, quality: float, right: bool, price_ups: int) -> int:

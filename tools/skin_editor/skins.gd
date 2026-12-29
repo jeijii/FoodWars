@@ -370,7 +370,7 @@ static func nice_name(name: String) -> String:
 		elif asset.begins_with("cart_") or asset.begins_with("dish_"):
 			asset = "%s's %s" % [who.capitalize(), asset.get_slice("_", 0)]
 		else:
-			asset = {"fast": "Chilli power-up", "storage": "Storage power-up", "price": "Price power-up", "ball": "Raw dough", "shell": "Rocket in flight", "bigsausage": "Floppy sausage", "noodlelink": "Noodle whip"}.get(asset, asset.capitalize())
+			asset = {"fast": "Chilli power-up", "storage": "Storage power-up", "price": "Price power-up", "ball": "Raw dough", "shell": "Rocket in flight", "bigsausage": "Floppy sausage", "noodlelink": "Noodle whip", "plane": "Flying hot dog"}.get(asset, asset.capitalize())
 		if Art.base(name).begins_with("body_"):
 			return asset
 		return "%s: %s" % [asset, PARTS.get(Art.base(name), nice_name(Art.base(name)).to_lower())]

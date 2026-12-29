@@ -103,7 +103,7 @@ save("gas_loop", band(white(1.0), 90, 420) * (1 + .8 * np.sign(np.sin(2 * np.pi 
 save("shake", band(white(.12), 1500, 5000) * np.sin(np.pi * t(.12) / .12), .4)
 save("spray", band(white(.8), 900, 7000) * env(.8, 4, .01), .6)
 save("beep", np.sign(np.sin(2 * np.pi * 1400 * t(.07))) * env(.07, 10), .35)
-save("plane", (np.sin(sweep(4.0, 260, 700, 2)) * .4 + band(white(4.0), 100, 900) * .8) * (t(4.0) / 4.0) ** 1.5, .8)
+x = t(4.0); save("plane", (np.sin(sweep(4.0, 1500, 380) + 3 * np.sin(2 * np.pi * 7 * x)) * .5 + band(white(4.0), 100, 900) * (.55 + .45 * np.sign(np.sin(2 * np.pi * 19 * x))) * .7) * (x / 4.0) ** 1.2, .8)  # a falling whistle and a propeller
 save("fuse_loop", band(white(1.0), 3000, 9000) * (1 + .5 * np.sin(2 * np.pi * 23 * t(1.0))), .3)
 x = np.sign(np.sin(2 * np.pi * 42 * t(1.0))) * .3 + np.sin(2 * np.pi * 84 * t(1.0)) * .5 + band(white(1.0), 80, 500) * .4; save("engine_loop", x, .5)
 # Ambience: a murmuring crowd by day, crickets by night

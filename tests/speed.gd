@@ -1,5 +1,6 @@
 extends Node
 ## Measures frame time in a busy match with vsync off: godot --path . res://tests/speed.tscn
+## Add -- gore for only the worst cases: people dying all the time, and as many bodies as there can be.
 ## The view, the crowd and the random numbers are the same every run, so that runs can be compared.
 
 func _ready() -> void:
@@ -18,13 +19,20 @@ func _ready() -> void:
 	RenderingServer.viewport_set_measure_render_time(screen, true)
 	await get_tree().create_timer(3.0).timeout
 	var me: Player = game.players[0]
+	var next_kill := 0
+	var victim := 0
+	var deaths: Array[float] = []
 	print("window %s, drawn at %d%%" % [get_window().size, roundi(get_viewport().scaling_3d_scale * 100)])
-	for view: Array in [["plaza", Vector3(-9, 0, 11), -PI / 4, 0.0], ["street", Vector3(-15, 0, 20), 0.0, 0.0], ["corner", Vector3(-24, 0, -20), PI, 0.0], ["night", Vector3(-9, 0, 11), -PI / 4, 185.0]]:
+	var gory := "gore" in OS.get_cmdline_user_args()
+	for view: Array in [["alive", Vector3(-15, 0, 12), 0.0, 0.0], ["killing", Vector3(-15, 0, 12), 0.0, 0.0], ["lying", Vector3(-15, 0, 12), 0.0, 0.0]] if gory else [["plaza", Vector3(-9, 0, 11), -PI / 4, 0.0], ["street", Vector3(-15, 0, 20), 0.0, 0.0], ["corner", Vector3(-24, 0, -20), PI, 0.0], ["night", Vector3(-9, 0, 11), -PI / 4, 185.0]]:
 		me.place(view[1])
 		me.rotation.y = view[2]
 		me.pitch = 0.0
 		if view[3] > 0.0:
 			game.clock = view[3]
+		if view[0] == "alive":
+			for i in 28:
+				_stand(game, i)
 		await get_tree().create_timer(1.0).timeout
 		var times: Array[float] = []
 		var cpu := 0.0
@@ -34,6 +42,15 @@ func _ready() -> void:
 		var last := start
 		while Time.get_ticks_usec() - start < 5000000:
 			await get_tree().process_frame
+			if view[0] == "killing" and Time.get_ticks_usec() > next_kill:
+				next_kill = Time.get_ticks_usec() + 180000
+				var n: Npc = game.npcs[victim % 28]
+				if not n.alive():
+					_stand(game, victim % 28)
+				var began := Time.get_ticks_usec()
+				game.hurt_npc(n, 500.0, 1, victim % 5 == 0, "hit", Vector3(0, 4, -7))
+				deaths.append((Time.get_ticks_usec() - began) / 1000.0)
+				victim += 1
 			var now := Time.get_ticks_usec()
 			times.append((now - last) / 1000.0)
 			last = now
@@ -44,4 +61,14 @@ func _ready() -> void:
 		var n := times.size()
 		print("%-7s %.2f ms average (%d fps), slowest 1%% %.1f ms, worst %.1f ms | draw cpu %.2f gpu %.2f, process %.2f, physics %.2f | %d draw calls, %dk triangles" % [view[0], 5000.0 / n, n / 5, times[int(n * 0.99)], times[-1],
 			cpu / n, gpu / n, scripts / n, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0, Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000])
+	if deaths:
+		deaths.sort()
+		print("one death costs %.2f ms on average, %.2f at worst" % [deaths.reduce(func(a: float, b: float) -> float: return a + b) / deaths.size(), deaths[-1]])
 	get_tree().quit()
+
+
+func _stand(game: Node, i: int) -> void:
+	var n: Npc = game.npcs[i]
+	n.spawn(Npc.CUSTOMER, Vector3(-18.0 + i % 7, 0, 6.0 - i / 7 * 1.6), i)
+	n.pause = 99.0
+	n.hunger = 99.0

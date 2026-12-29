@@ -172,11 +172,12 @@ func gas(at: Vector3, life: float) -> void:
 	get_tree().create_timer(life + 0.5).timeout.connect(p.queue_free)
 
 
-func explosion(at: Vector3) -> void:
+## With `sauce` it is ketchup and mustard that fly around, not fire.
+func explosion(at: Vector3, sauce := false) -> void:
 	play("explode", at, 8.0)
-	burst(at + Vector3(0, 0.6, 0), Color(1.0, 0.65, 0.2), 26, 9.0, 0.9, 0.55, 2.0)
-	burst(at + Vector3(0, 0.6, 0), Color(0.95, 0.3, 0.1), 18, 6.0, 1.2, 0.7, 0.0)
-	burst(at + Vector3(0, 0.8, 0), Color(0.22, 0.2, 0.19), 22, 4.0, 1.5, 1.6, -1.5)
+	burst(at + Vector3(0, 0.6, 0), Color(1.0, 0.8, 0.08) if sauce else Color(1.0, 0.65, 0.2), 26, 9.0, 0.9, 0.55, 2.0)
+	burst(at + Vector3(0, 0.6, 0), Color(0.85, 0.08, 0.04) if sauce else Color(0.95, 0.3, 0.1), 18, 6.0, 1.2, 0.7, 0.0)
+	burst(at + Vector3(0, 0.8, 0), Color(0.95, 0.72, 0.42) if sauce else Color(0.22, 0.2, 0.19), 22, 4.0, 1.5, 1.6, -1.5)
 	burst(at + Vector3(0, 0.3, 0), Color(0.3, 0.24, 0.2), 24, 11.0, 0.16, 1.2, 14.0, "grain")
 	var light := OmniLight3D.new()
 	light.light_color = Color(1.0, 0.7, 0.3)
@@ -313,7 +314,7 @@ func ring(at: Vector3, radius: float) -> void:
 	t.tween_callback(crack.queue_free)
 
 
-## Where the plane is about to land: a shadow that grows inside a red line.
+## Where the hot dog is about to land: a shadow that grows inside a red line.
 func target(at: Vector3, radius: float, seconds: float) -> void:
 	var shade := _disc(at, Color(0.05, 0.02, 0.02, 0.95))
 	shade.scale = Vector3(0.3, 1, 0.3)
@@ -340,13 +341,14 @@ func shell(from: Vector3, velocity: Vector3) -> void:
 	_shells.append({"node": node, "v": velocity, "t": 0.0})
 
 
+## A hot dog with wings on its way down.
 func plane(target: Vector3, seconds: float) -> void:
 	play_flat("plane", 2.0, maxf(stream("plane").get_length() - seconds, 0.0))  # it gets louder up to the end
 	var node := Geo.put(self, Props.mesh("plane"))
 	var from := target + Vector3(55, 48, 30)
 	node.position = from
 	node.look_at(target)
-	smoke(node, Vector3(0, 0, 2), Color(0.15, 0.14, 0.14, 0.9), 2.4, 0.5, 40, 2.0).emitting = true
+	smoke(node, Vector3(0, 0, 4), Color(1.0, 0.96, 0.9, 0.75), 2.4, 0.5, 40, 2.0).emitting = true
 	_planes.append({"node": node, "from": from, "to": target, "t": 0.0, "for": seconds})
 
 

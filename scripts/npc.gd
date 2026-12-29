@@ -28,9 +28,13 @@ var poison := false  # ate something it should not have
 var owner_slot := -1  # who served it last, or who raised it
 var fuse := -1.0
 var shove := Vector3.ZERO  # which way they were sent flying
+var shrugs := 0  # punches they put up with so far
+var grudge := 0.0  # seconds until those are forgotten
 var slow := 0.0  # seconds left of being stuck in curry
 var net_position := Vector3.ZERO
 var net_yaw := 0.0
+
+var corpse: Ragdoll  # what became of it
 
 var _pace := 0.0
 var _unseen := 0.0  # how long nobody has looked: people behind the camera do not move their arms and legs
@@ -90,9 +94,34 @@ func spawn(new_kind: int, at: Vector3, new_look: int) -> void:
 	timer = 0.0
 	shove = Vector3.ZERO
 	slow = 0.0
+	shrugs = 0
+	grudge = 0.0
 	pause = 0.0
 	hunger = randf_range(1.0, 10.0)
 	stop()
+
+
+## Dies the hard way.
+func fall(gore: Gore, push: Vector3, cuts: int) -> void:
+	if corpse and is_instance_valid(corpse):
+		corpse.vanish()
+	_dress()
+	corpse = gore.drop(_person, _look(), push, cuts, self if kind != BOMBER else null)
+	if kind == BOMBER:
+		corpse = null
+
+
+func _look() -> Dictionary:
+	return [Person.customer(look), Person.INSPECTOR, Person.BOMBER, Person.customer(look, true)][kind]
+
+
+func _dress() -> void:
+	var wanted := "%d/%d" % [kind, look]
+	if wanted != _built:
+		_built = wanted
+		_person.build(_look())
+		if kind == INSPECTOR:
+			Geo.put(_person.hand, Props.mesh("clipboard"))
 
 
 func alive() -> bool:
@@ -173,15 +202,15 @@ func follow(delta: float) -> void:
 
 
 func refresh(delta: float, server: Stall, host_side := true) -> void:
+	if corpse and (not is_instance_valid(corpse) or corpse.gone()):
+		corpse = null
+	if corpse and state != DEAD and (host_side or corpse.age > 0.7 or not corpse.moving):  # news of a death can overtake the last update
+		corpse.vanish()
+		corpse = null
 	visible = state != OFF
 	if not visible:
 		return
-	var wanted := "%d/%d" % [kind, look]
-	if wanted != _built:
-		_built = wanted
-		_person.build([Person.customer(look), Person.INSPECTOR, Person.BOMBER, Person.customer(look, true)][kind])
-		if kind == INSPECTOR:
-			Geo.put(_person.hand, Props.mesh("clipboard"))
+	_dress()
 	var here := _glide.between(position, rotation.y) if host_side else transform
 	_seen.transform = transform.affine_inverse() * here
 	var moved := Vector2(here.origin.x - _last.x, here.origin.z - _last.z).length()
@@ -205,7 +234,7 @@ func refresh(delta: float, server: Stall, host_side := true) -> void:
 	var swell := clampf(1.0 - timer / SICK_SWELL, 0.0, 1.0) if state == SICK else 0.0
 	var wobble := swell * 0.09 * sin(Time.get_ticks_msec() * 0.05)
 	_person.scale = Vector3(1.0 + swell * 0.75 + wobble, 1.0 + swell * 0.12 - wobble, 1.0 + swell * 0.75 + wobble)
-	_person.visible = not (state == DEAD and poison)
+	_person.visible = corpse == null and not (state == DEAD and poison)
 	_heap.visible = state == DEAD and poison
 	# Over the head: the order while queueing, otherwise a mood.
 	var waiting := state == QUEUE and server != null
@@ -222,6 +251,8 @@ func refresh(delta: float, server: Stall, host_side := true) -> void:
 				names.append(Rules.CHARS[server.who].tops[k])
 		if names.is_empty():
 			names.append("plain")
+		if emote == E_ANGRY:
+			names.append("angry")
 	elif emote != E_NONE:
 		names.append(EMOTES[emote])
 	for k in 3:

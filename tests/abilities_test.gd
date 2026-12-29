@@ -156,7 +156,7 @@ func _frank() -> void:
 	await _use(KEY_V)
 	await _wait(1.8)
 	await _shot("plane")
-	_check("a plane is coming down on the rival", me.ult < 5.0 and _flat(game.hud.plane[0], rival.position) < 1.5 and rival.hp > 99.0)
+	_check("a giant hot dog is coming down on the rival", me.ult < 5.0 and _flat(game.hud.plane[0], rival.position) < 1.5 and rival.hp > 99.0)
 	await _wait(1.8)
 	_check("and it lands (%d hp)" % rival.hp, rival.state == Player.DEAD)
 	await _shot("crash")

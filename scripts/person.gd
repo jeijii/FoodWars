@@ -19,6 +19,8 @@ const WOMEN := 19
 const LOOKS := MEN + WOMEN
 ## The bones of a customer, in the order they are in the file. Legs are not attached to the hips, as on everyone else.
 const BONES: Array[String] = ["hips", "chest", "head", "arm_l", "elbow_l", "arm_r", "elbow_r", "leg_l", "knee_l", "foot_l", "leg_r", "knee_r", "foot_r"]
+## Which of those carries each piece of a Ragdoll.
+const PIECE_BONES: Array[int] = [1, 2, 3, 4, 5, 6, 7, 8, 10, 11]
 const ROT := Color(0.78, 1.0, 0.62)  # the risen dead
 
 enum { WALK, CARRY, PUSH, COOK, STUN, TIED, DEAD, VOMIT, ZOMBIE_WALK, SCARED, SQUAT, PEE, POO }
@@ -42,8 +44,11 @@ var _blob: MeshInstance3D
 var _parts_now := {}
 var _undone := false
 var _near := true
+var _no_torso := false
 var _joints := PackedVector3Array()  # customers only: where the bones start
 var _frame: Node3D  # customers only: holds the joints outside the scene, where nothing has to keep track of them
+var rest: Array[Transform3D] = []  # the ten pieces of a Ragdoll, standing up straight
+var _flesh: MeshInstance3D  # customers only
 var _line := -1  # customers only: whose bones these are in the crowd
 
 static var _meshes := {}
@@ -103,6 +108,94 @@ func build(look: Dictionary) -> void:
 	plane.material = Art.sprite("blob")
 	_blob = Geo.put(self, plane, Vector3(0, 0.03, 0))
 	_blob.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	rest.clear()
+	if real:
+		for bone in PIECE_BONES:
+			rest.append(Transform3D(Basis.IDENTITY, _joints[bone]))
+	else:
+		for node in _pieces():
+			var at := node.position
+			var up := node.get_parent()
+			while up != self:
+				at += (up as Node3D).position
+				up = up.get_parent()
+			rest.append(Transform3D(Basis.IDENTITY, at))
+
+
+func _pieces() -> Array[Node3D]:
+	return [_hips, _head, _arms[0], _elbows[0], _arms[1], _elbows[1], _legs[0], _knees[0], _legs[1], _knees[1]]
+
+
+## Where those pieces are right now, seen from the person.
+func piece_poses() -> Array[Transform3D]:
+	var out: Array[Transform3D] = []
+	if _joints:
+		for bone in PIECE_BONES:
+			out.append(_bone(bone))
+	else:
+		for node in _pieces():
+			var at := node.transform
+			var up := node.get_parent()
+			while up != self:
+				at = (up as Node3D).transform * at
+				up = up.get_parent()
+			out.append(at)
+	return out
+
+
+## From here on a Ragdoll decides where everything is.
+func go_limp() -> void:
+	_blob.visible = false
+	if _flesh:
+		_flesh.set_instance_shader_parameter("cut", 0.0)
+
+
+## Puts all pieces somewhere in the world.
+func lie(places: Array[Transform3D]) -> void:
+	if not _joints:
+		var nodes := _pieces()
+		for i in nodes.size():
+			nodes[i].global_transform = places[i]
+		return
+	# The whole model hangs on this node, so keep it close, and tell Godot how far the pieces have strayed.
+	global_transform = Transform3D(Basis.IDENTITY, places[0].origin)
+	var far := 0.0
+	for i in places.size():
+		var t := places[i]
+		t.origin -= places[0].origin
+		far = maxf(far, t.origin.length())
+		if i == 0 and _no_torso:
+			t.basis = Basis.from_scale(Vector3.ZERO)
+		_send(PIECE_BONES[i], t)
+		if i == 0:
+			_send(0, t * Transform3D(Basis.IDENTITY, _joints[0] - _joints[1]))
+		elif i == 7 or i == 9:
+			var foot := PIECE_BONES[i] + 1
+			_send(foot, t * Transform3D(Basis.IDENTITY, _joints[foot] - _joints[foot - 1]))
+	_flesh.extra_cull_margin = far + 0.6
+	_crowd_moved = true
+
+
+## The pieces that came off, as bits.
+func cut_off(cuts: int) -> void:
+	if _flesh:
+		var bones := 0
+		for i in range(1, PIECE_BONES.size()):
+			if cuts & (1 << i):
+				bones |= 1 << PIECE_BONES[i]
+		_flesh.set_instance_shader_parameter("cut", float(bones))
+
+
+func lose_torso() -> void:
+	_no_torso = true
+	if not _joints:
+		(_hips.get_child(0) as MeshInstance3D).visible = false
+
+
+func check_detail() -> void:
+	var eye := get_viewport().get_camera_3d()
+	if eye:
+		set_detail(eye.global_position.distance_squared_to(_hips.global_position if _hips.is_inside_tree() else global_position) < (400.0 if _near else 324.0))
 
 
 static func crowd() -> ImageTexture:
@@ -132,6 +225,7 @@ func _flesh_out(mesh: Mesh) -> void:
 	var body := Geo.put(self, mesh)
 	body.set_instance_shader_parameter("line", float(maxi(_line, 0)))
 	body.extra_cull_margin = 0.6  # arms in the air
+	_flesh = body
 	_follow_joints()
 
 
@@ -172,6 +266,13 @@ func _send(bone: int, t: Transform3D) -> void:
 	_crowd[i] = b.x.x; _crowd[i + 1] = b.y.x; _crowd[i + 2] = b.z.x; _crowd[i + 3] = o.x
 	_crowd[i + 4] = b.x.y; _crowd[i + 5] = b.y.y; _crowd[i + 6] = b.z.y; _crowd[i + 7] = o.y
 	_crowd[i + 8] = b.x.z; _crowd[i + 9] = b.y.z; _crowd[i + 10] = b.z.z; _crowd[i + 11] = o.z
+
+
+func _bone(bone: int) -> Transform3D:
+	var i := (maxi(_line, 0) * BONES.size() + bone) * 12
+	var c := _crowd
+	var b := Basis(Vector3(c[i], c[i + 4], c[i + 8]), Vector3(c[i + 1], c[i + 5], c[i + 9]), Vector3(c[i + 2], c[i + 6], c[i + 10]))
+	return Transform3D(b, Vector3(c[i + 3], c[i + 7], c[i + 11]) + b * _joints[bone])
 
 
 static func _joint(parent: Node3D, pos: Vector3) -> Node3D:
@@ -272,6 +373,8 @@ static func _body(look: Dictionary) -> ArrayMesh:
 	colors.resize(arrays[Mesh.ARRAY_VERTEX].size())
 	colors.fill(ROT if look.risen else Color.WHITE)
 	arrays[Mesh.ARRAY_COLOR] = colors
+	_split(arrays)
+	colors = arrays[Mesh.ARRAY_COLOR]
 	if Art.packed:
 		var page := PackedVector2Array()
 		page.resize(colors.size())
@@ -285,11 +388,62 @@ static func _body(look: Dictionary) -> ArrayMesh:
 	arrays[Mesh.ARRAY_CUSTOM1] = PackedFloat32Array(Array(arrays[Mesh.ARRAY_WEIGHTS]))
 	arrays[Mesh.ARRAY_BONES] = null
 	arrays[Mesh.ARRAY_WEIGHTS] = null
+	arrays[Mesh.ARRAY_TANGENT] = null
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT | Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT)
 	mesh.surface_set_material(0, Art.everybody() if Art.packed else Art.body(wears))
 	mesh.set_meta("joints", bare.get_meta("joints"))
 	return mesh
+
+
+## So that limbs can come off: every triangle belongs to one bone, noted in the alpha of its corners.
+## Corners that two bones share are doubled, or the skin would stretch from one to the other.
+static func _split(arrays: Array) -> void:
+	var bones: PackedInt32Array = PackedInt32Array(Array(arrays[Mesh.ARRAY_BONES]))
+	var weights: PackedFloat32Array = PackedFloat32Array(Array(arrays[Mesh.ARRAY_WEIGHTS]))
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	var index: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var main: PackedInt32Array = []  # the bone that holds each corner most
+	for v in points.size():
+		var best := v * 4
+		for k in range(v * 4 + 1, v * 4 + 4):
+			if weights[k] > weights[best]:
+				best = k
+		main.append(bones[best])
+	var owner: PackedInt32Array = []
+	owner.resize(points.size())
+	owner.fill(-1)
+	var doubles := {}
+	for t in range(0, index.size(), 3):
+		var a := main[index[t]]
+		var b := main[index[t + 1]]
+		var part := b if b == main[index[t + 2]] else a
+		for k in range(t, t + 3):
+			var v := index[k]
+			if owner[v] < 0:
+				owner[v] = part
+				colors[v].a = part * 16.0 / 255.0
+			elif owner[v] != part:
+				var key := v * 16 + part
+				if not doubles.has(key):
+					doubles[key] = points.size()
+					points.append(points[v])
+					normals.append(normals[v])
+					uvs.append(uvs[v])
+					colors.append(Color(colors[v], part * 16.0 / 255.0))
+					bones.append_array(bones.slice(v * 4, v * 4 + 4))
+					weights.append_array(weights.slice(v * 4, v * 4 + 4))
+				index[k] = doubles[key]
+	arrays[Mesh.ARRAY_VERTEX] = points
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_INDEX] = index
+	arrays[Mesh.ARRAY_BONES] = bones
+	arrays[Mesh.ARRAY_WEIGHTS] = weights
 
 
 ## Far away people keep only their painted blob for a shadow.

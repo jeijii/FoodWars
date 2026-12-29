@@ -1,6 +1,6 @@
 # Food Wars
 
-Run a dodgy food cart, sabotage the others, first to $1000. One to four players, bots fill the empty seats.
+Run a dodgy food cart, sabotage the others. Times are tough: food sells for a cent or two, and the first to make $1.00 wins. One to four players, bots fill the empty seats.
 
 ## Run
 
@@ -23,14 +23,30 @@ You have four slots: 1 is your own tool, and 2, 3 and 4 hold crates and weapons.
 Every so often something goes wrong: a tornado that throws people and carts across town, rocket rain, a pile of guns,
 zombies at night, or a payday when everyone pays double.
 
+## Making a finished game to share
+
+Double-click `tools/build/build.command` (Mac) or `tools/build/build.cmd` (Windows). Either one makes both versions:
+
+* `builds/FoodWars-mac.zip`, for Apple and Intel Macs
+* `builds/FoodWars-windows.zip`. Unzip all of it: the game needs the files next to `FoodWars.exe`
+
+Godot needs its export templates for this, once per version: Editor > Manage Export Templates > Download and Install (1.35 GB).
+Whoever plays does not need Godot, but does need Steam running to play with others. What goes in is set in `export_presets.cfg`.
+
+The game is not signed with a paid certificate, so both systems warn about it the first time:
+
+* Mac: try to open it, then System Settings > Privacy & Security > Open Anyway
+* Windows: More info > Run anyway
+
 ## Abilities
 
 Everyone has three. The lobby explains them, and so does H during a match. The ultimate fills up by itself in two and a half minutes,
-and faster by serving and hitting people. They work on customers too, but killing one costs $15.
+and faster by serving and hitting people. They work on customers too, but killing one costs 1.5¢.
+Customers put up with two plain punches in a row, so a stray click while serving does no harm. The third one hurts.
 
 | | Attack (right click) | Movement or block (C) | Ultimate (V) |
 | --- | --- | --- | --- |
-| **Frank**, hot dogs | Glizzy slap: a big swing that sends people and carts flying | Hulk smash: jump to where you look and land hard | Plane crash: calls a plane down on the spot you look at. Hurts Frank too |
+| **Frank**, hot dogs | Glizzy slap: a big swing that sends people and carts flying | Hulk smash: jump to where you look and land hard | Glizzy Airlines: a giant flying hot dog lands where you look. Hurts Frank too |
 | **Lee**, noodles | Noodle hook: reels people in (tied up, if from behind), or pulls Lee to a wall, roof or the ground | Noodle spin: blocks everything and sends it back | Boil over: steam that leaves rivals a thin gap to look through. Lee sees everything |
 | **Raj**, naan | Curry spray: a puddle that slows and burns | Bean based diet: hold to fly on gas, which knocks out whoever stays in it | Projectile vomit: a straight line through everyone |
 | **Fizz**, drinks | Shaken can: shake as long as you like. Longer is further, with less and less to gain | Water dash: hurts who you go through. Free again if one of them dies | Relieve: a jet that hurts and washes people away |
@@ -41,13 +57,30 @@ Fresh food sells for nearly double, and there is only one way to get it: jack th
 the driver out, drive it (WASD) to your cart, get out (E) and unload it crate by crate (hold E). Anyone can take it from you,
 and it gets towed away after 100 seconds.
 
+## Ragdolls and gore
+
+Everybody who dies becomes a ragdoll and flies the way they were hit. Big hits take limbs off, bullets take off what they hit, and explosions
+leave only bits. Bodies can still be hit, shot and blown up. When you die, you watch your own body until you are back.
+
+How much of it there is, and for how long, is at the "The dead" part of `scripts/rules.gd`:
+
+| | | |
+| --- | --- | --- |
+| `RAGDOLLS_MAX` | 8 | tumbling at the same time. Any more just fall over |
+| `RAGDOLL_SECONDS` | 5 | how long one may tumble before it has to lie still |
+| `BODIES_MAX` | 14 | lying around. The oldest makes room |
+| `BODY_SECONDS` | 25 | how long a body stays. Also how long Lee has to collect it |
+
+`DROPS_MAX` and `GIBLETS_EACH` in `scripts/mess.gd` do the same for blood in the air and giblets on the ground.
+`godot --path . res://tests/speed.tscn -- gore` shows what a change costs.
+
 ## Changing the words
 
 Every word the game shows is in `text.cfg`: names, ability descriptions, buttons, messages, the help page. Open it in any text editor,
 change what comes after an `=`, save, and start the game again. Parts in `{braces}` are filled in by the game.
 A missing or broken line does not stop anything; the game shows the name of the line instead and says so in the log.
 Messages about a match are written by the host, so everyone reads the host's wording there.
-Signs in the town and on the carts are pictures: change those with the skin editor. If you ever export the game, add `*.cfg` to the files to include.
+Signs in the town and on the carts are pictures: change those with the skin editor.
 
 ## Skinning the game
 
@@ -143,6 +176,7 @@ The customers are downloaded models. They are CC0 (public domain). `tools/make_p
     godot --path . res://tests/truck_test.tscn -- <folder>           jacking, driving and unloading the food truck
     godot --path . res://tests/chaos_test.tscn -- <folder>           pockets, opening hours and disasters
     godot --path . res://tests/abilities_test.tscn -- <folder>       every ability and `text.cfg` (add 0 to 3 for one character)
+    godot --path . res://tests/gore_test.tscn -- <folder>            ragdolls, lost limbs and how long bodies stay
     python3 tests/models_test.py                                     the model maker
     godot --path . res://tests/speed.tscn                            frame times
     godot --path . res://tests/playtest.tscn -- <folder> <0-3>       pictures of each character's game

@@ -83,13 +83,40 @@ func _ready() -> void:
 				await _wait(0.2)
 				_click()
 				await _wait(0.1)
+		# Hitting the customer by accident is no disaster.
+		var hit := func() -> void:
+			_aim(n.position + Vector3(0, 1.3, 0))
+			game.players[0].swing_cooldown = 0.0
+			game._attack(0)
+		var stood: Vector3 = game.players[0].position
+		game.players[0].position = n.position - (n.position - cart.position).normalized() * 0.2 + cart.basis.x.normalized() * 1.5
+		for k in 2:
+			hit.call()
+			await _wait(0.1)
+		_check("two punches only annoy a customer", n.shrugs == 2 and n.hp == 30.0 and n.state == Npc.QUEUE and n.emote == Npc.E_ANGRY and game.front_customer(0) == n)
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("%s/l_annoyed.png" % out)
+		await _wait(Rules.SHRUG_SECONDS + 0.2)
+		_check("who then forgets about it", n.shrugs == 0 and n.emote != Npc.E_ANGRY and n.state == Npc.QUEUE)
+		game.players[0].position = stood
+		await _wait(0.1)
 		var rate: float = game.going_rate(Town.district(cart.position))
 		var due := roundi(Rules.price(Rules.FRANK, cart.tray[0][1], cart.tray[0][0], true, 0) * rate)
 		var hungry: float = game.appetite[Town.district(cart.position)]
 		await _tap(KEY_E)
 		await _wait(0.2)
-		_check("E serves and earns $%d at %d%%" % [due, roundi(rate * 100)], cart.money == due)
+		_check("E serves and earns %s at %d%%" % [Rules.cash(due), roundi(rate * 100)], cart.money == due)
 		_check("the locals are a little less hungry", game.appetite[Town.district(cart.position)] < hungry)
+		var other: Npc = game.npcs.filter(func(o: Npc) -> bool: return o.kind == Npc.CUSTOMER and o.state == Npc.WANDER)[0]
+		var old: Vector3 = other.position
+		for k in 3:
+			other.position = game.players[0].position + Vector3(0, 0, 1.3)
+			_aim(other.position + Vector3(0, 1.3, 0))
+			game.players[0].swing_cooldown = 0.0
+			game._attack(0)
+		_check("a third in a row does hurt", other.hp < 30.0 and other.state == Npc.FLEE)
+		other.position = old
+		await _wait(0.1)
 	# Do not trust the food? Look at it and hold R.
 	cart.filth = 1
 	_aim(cart.to_global(Vector3(0.76, 1.03, 0.33)))

@@ -37,6 +37,10 @@ func _ready() -> void:
 				ready_ult = true
 			if leaping > 0.0 and me.leap <= 0.0 and me.state == Player.OK:
 				print("%s: the host saw it land" % ("PASS" if leaping > 1.5 else "FAIL"))
+				for n: Npc in game.npcs:
+					if n.kind == Npc.CUSTOMER and n.alive():
+						game._kill_npc(n, -1, false, Vector3(5, 5, 2), 1 << Ragdoll.HEAD)
+						break
 			leaping = me.leap
 			used_ult = used_ult or ready_ult and me.ult < 50.0
 			if used_ult and not game.tornado.on and me.state == Player.OK and game._last_chaos.is_empty():
@@ -141,6 +145,9 @@ func _play() -> void:
 	game._move_key(false)
 	await _wait_for("leaps", func() -> bool: return me.position.y > 1.5 and me.move_cooldown > 6.0, 2.0)
 	await _wait_for("lands", func() -> bool: return me.position.y < 0.3, 3.0)
+	var dead := func() -> Array: return game.npcs.filter(func(n: Npc) -> bool: return n.corpse != null and n.corpse.cuts == 1 << Ragdoll.HEAD)
+	await _wait_for("somebody loses their head here too", func() -> bool: return not dead.call().is_empty(), 3.0)
+	await _wait_for("and ends up where the host has them", func() -> bool: return dead.call().any(func(n: Npc) -> bool: return n.state == Npc.DEAD and not n.corpse.moving and game.flat(n.corpse.middle(), n.net_position) < 1.3), 7.0)
 	var lying: int = game.pickups.size()
 	game.send("drop")
 	await _wait_for("dropped it", func() -> bool: return me.carry == 0 and me.crates() == 0 and game.pickups.size() == lying + 1, 2.0)
