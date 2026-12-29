@@ -4,13 +4,15 @@ extends Node3D
 
 const LINKS := 5
 
-var _right: Node3D
-var _left: Node3D
+var _right: MeshInstance3D
+var _left: MeshInstance3D
 var _tool: MeshInstance3D
 var _crate: MeshInstance3D
 var _links: Array[Node3D] = []
 var _fan: Node3D
 var _who := 0
+var _arms := {}  # by pose
+var _wrists := {}
 var _swing := 0.0
 var _ability := 0.0
 var _poke := 0.0
@@ -23,11 +25,11 @@ func build(who: int) -> void:
 	for child in get_children():
 		child.free()
 	_links.clear()
-	var look: Dictionary = Person.CHARS[who]
-	_right = _arm(look)
-	_left = _arm(look)
+	_arms.clear()
+	_right = _arm()
+	_left = _arm()
 	_left.scale.x = -1.0
-	_tool = Geo.put(_right, null, Vector3(0, 0.02, -0.07))
+	_tool = Geo.put(_right, null)
 	_crate = Geo.put(self, null, Vector3(0, -0.52, -0.62))
 	# The sausage and the noodle are chains of links that lag behind the hand.
 	var parent: Node3D = _right
@@ -43,25 +45,40 @@ func build(who: int) -> void:
 		(node as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
-func _arm(look: Dictionary) -> Node3D:
-	var arm := Node3D.new()
-	add_child(arm)
-	var g := Geo.new()
-	g.asset = "person_" + look.head
-	g.crease = 1.0; g.boxy = 0.45
-	var skin: Color = Person.SKIN[look.skin]
-	var sleeve: Color = look.sleeve
-	var fat := lerpf(1.0, look.bulk, 0.5)
-	# Forearm runs back towards the elbow; fist at the origin with fingers wrapped round.
-	g.loft("skin" if look.short else "cloth", [[0.04, 0.032 * fat, 0.03 * fat], [0.2, 0.046 * fat, 0.044 * fat], [0.95, 0.066 * fat, 0.064 * fat]], 8, Vector3.ZERO, skin if look.short else sleeve, Vector2.ONE, Vector3(PI / 2, 0, 0))
-	g.box("skin", Vector3(0.082, 0.055, 0.1), Vector3(0, -0.002, 0.004), skin, 4.0, Vector3.ZERO, Vector2(0.82, 0.9))
-	for i in 4:  # each finger curls over whatever is held: knuckle, then tip
-		var z := -0.038 + 0.023 * i
-		g.box("skin", Vector3(0.024, 0.05, 0.021), Vector3(-0.018, 0.024, z), skin, 4.0, Vector3(0, 0, PI / 2 - 0.25))
-		g.box("skin", Vector3(0.022, 0.046, 0.0205), Vector3(-0.045, 0.006, z), skin.darkened(0.05), 4.0, Vector3(0, 0, 0.12))
-	g.box("skin", Vector3(0.026, 0.075, 0.026), Vector3(-0.034, 0.036, -0.03), skin.lightened(0.03), 4.0, Vector3(PI / 2 - 0.1, -0.5, 0))
-	g.attach(arm)
-	return arm
+func _arm() -> MeshInstance3D:
+	return Geo.put(self, null)
+
+
+## The arm with the hand in one of the poses in Hands.
+func _grip(arm: MeshInstance3D, pose: int) -> void:
+	var key := pose if arm == _right else pose + 100  # nobody wears two watches
+	if not _arms.has(key):
+		var look: Dictionary = Person.CHARS[_who]
+		var g := Geo.new()
+		g.asset = "person_" + look.head
+		var fat := lerpf(1.0, look.bulk, 0.5)
+		_wrists[pose] = Hands.add(g, Person.SKIN[look.skin], pose, fat, 0.9)
+		var at: Vector3 = Vector3((Hands.CURLS[Hands.FIST if pose in [Hands.TOOL, Hands.PISTOL] else pose][0] as Vector2).x - 0.004, 0, 0.09)
+		if not look.short:  # sleeve, with a turned-up cuff
+			g.tube("cloth", [at + Vector3(0, 0, 0.9), at + Vector3(0, 0, 0.36), at + Vector3(0, 0, 0.13), at + Vector3(0, 0, 0.125), at + Vector3(0, 0, 0.07), at + Vector3(0, 0, 0.068)],
+				[0.075 * fat, 0.066 * fat, 0.051 * fat, 0.057 * fat, 0.054 * fat, 0.036 * fat], 8, look.sleeve, Vector3.UP, Vector2(2, 3))
+		match _who if arm == _right else -1:
+			Rules.FRANK:  # his good watch
+				_band(g, "metal", at, 0.035, 0.02, fat, Color(1.15, 0.85, 0.3))
+				g.cylinder("metal", 0.02, 0.012, at + Vector3(0.028 * fat, 0.012, 0.045), Color(1.15, 0.85, 0.3), 8, 0.017, Vector3(0, 0, -PI / 2 + 0.3))
+				g.cylinder("grain", 0.014, 0.0135, at + Vector3(0.0285 * fat, 0.0125, 0.045), Color(1.1, 1.1, 1.0), 8, -1.0, Vector3(0, 0, -PI / 2 + 0.3))
+			Rules.LEE:
+				_band(g, "cloth", at, 0.02, 0.05, fat, Color(0.78, 0.16, 0.14))
+			Rules.FIZZ:
+				_band(g, "cloth", at, 0.028, 0.012, fat, Color(0.95, 0.4, 0.7))
+				_band(g, "cloth", at, 0.046, 0.012, fat, Color(0.35, 0.8, 0.4))
+		_arms[key] = g.build()
+	arm.mesh = _arms[key]
+
+
+func _band(g: Geo, tex: String, at: Vector3, from: float, wide: float, fat: float, color: Color) -> void:
+	var r := Vector2(0.0315, 0.0265) * fat
+	g.tube(tex, [at + Vector3(0, 0, from + wide), at + Vector3(0, 0, from + wide * 0.85), at + Vector3(0, 0, from + wide * 0.15), at + Vector3(0, 0, from)], [r * 0.9, r * 1.04, r, r * 0.86], 8, color, Vector3.UP, Vector2(2, 0.3))
 
 
 func sway(motion: Vector2) -> void:
@@ -90,21 +107,27 @@ func refresh(delta: float, p: Player, bob: float, amount: float) -> void:
 	var base := Vector3(-_sway.x + cos(bob) * 0.012 * amount, _sway.y - absf(sin(bob)) * 0.014 * amount, 0)
 	var right := Vector3(0.27, -0.27, -0.5)
 	var right_turn := Vector3(0.12, 0.16, 0)
-	var left := Vector3(-0.34, -0.52, -0.4)
+	var left := Vector3(-0.34, -0.56, -0.4)
 	var left_turn := Vector3(0.25, -0.25, 0)
 	var carrying := p.carry > 0
+	var pose := Hands.grip(_who, p.weapon)
+	var pose_left := Hands.FIST
 	_crate.visible = carrying
 	if carrying:
 		_crate.mesh = Props.mesh("crate:%d" % p.carry)
 		_crate.position = base + Vector3(0, -0.5, -0.62)
-		right = Vector3(0.29, -0.36, -0.52); left = Vector3(-0.29, -0.36, -0.52)
-		right_turn = Vector3(0.35, 0.2, 0.5); left_turn = Vector3(0.35, -0.2, -0.5)
+		pose = Hands.OPEN; pose_left = Hands.OPEN  # flat against the sides
+		right = Vector3(0.275, -0.255, -0.56); left = Vector3(-0.275, -0.255, -0.56)
+		right_turn = Vector3(0.3, 0.12, 0.1); left_turn = Vector3(0.3, -0.12, -0.1)
 	elif p.pushing:
-		right = Vector3(0.34, -0.42, -0.62); left = Vector3(-0.34, -0.42, -0.62)
-		right_turn = Vector3(0.3, 0, 0); left_turn = Vector3(0.3, 0, 0)
+		pose = Hands.FIST; pose_left = Hands.FIST  # palms down on the bar
+		right = Vector3(0.3, -0.36, -0.62); left = Vector3(-0.3, -0.36, -0.62)
+		right_turn = Vector3(0.3, 0.1, 1.45); left_turn = Vector3(0.3, -0.1, -1.45)
 	elif p.state == Player.TIED:
+		pose = Hands.FIST
 		right = Vector3(0.07, -0.36 + sin(Time.get_ticks_msec() * 0.03) * 0.01, -0.45); left = Vector3(-0.07, -0.36, -0.45)
 	elif not p.hold_kind.is_empty():
+		pose_left = Hands.OPEN
 		var t := Time.get_ticks_msec() * 0.014
 		right = Vector3(0.16 + sin(t) * 0.05, -0.3 + cos(t) * 0.03, -0.55); left = Vector3(-0.16 - cos(t) * 0.05, -0.3 + sin(t) * 0.03, -0.55)
 	var sausage := _who == Rules.FRANK and _ability > 0.0
@@ -123,6 +146,13 @@ func refresh(delta: float, p: Player, bob: float, amount: float) -> void:
 		right = Vector3(0.1, -0.2, -0.6)
 	_tool.visible = not _fan.visible and not carrying and not p.pushing and not sausage and not whip and p.state == Player.OK
 	_tool.mesh = Props.weapon(p.weapon) if p.weapon > 0 else Props.hand_tool(_who)
+	if sausage or whip:
+		pose = Hands.FIST
+	_grip(_right, pose)
+	_grip(_left, pose_left)
+	_tool.transform = _wrists[pose] * Hands.hold(_who, p.weapon)
+	if p.weapon == Rules.W_MINE and pose == Hands.OPEN and not carrying:  # on the flat of the hand
+		right_turn.z = -1.45
 	if _swing > 0.0:
 		var k := sin(_swing * PI)
 		if p.weapon in [Rules.W_PISTOL, Rules.W_ROCKET]:

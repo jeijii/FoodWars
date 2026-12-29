@@ -18,7 +18,7 @@ func quad(tex: String, a: Vector3, b: Vector3, c: Vector3, d: Vector3, color := 
 	var uvs: Array[Vector2] = [Vector2(0, tiles.y), tiles, Vector2(tiles.x, 0), Vector2.ZERO]
 	if corners:
 		uvs = corners
-	for i: int in [0, 2, 1, 0, 3, 2]:
+	for i: int in ([0, 1, 2, 0, 2, 3] if xf.basis.determinant() < 0.0 else [0, 2, 1, 0, 3, 2]):
 		s[0].append(xf * points[i])
 		s[1].append((xf.basis * (normals[i] if normals else n)).normalized())
 		s[2].append(color)
@@ -138,6 +138,109 @@ func ball(tex: String, radius: Vector3, pos: Vector3, color := Color.WHITE, segs
 		var a := -PI / 2 + PI * i / 4.0
 		rings.append([sin(a) * radius.y, maxf(cos(a) * radius.x, 0.001), maxf(cos(a) * radius.z, 0.001)])
 	loft(tex, rings, segs, pos, color)
+
+
+## Moves everything drawn from here on. Put `xf` back to what this returns when done.
+func place(pos: Vector3, rot := Vector3.ZERO, size := 1.0) -> Transform3D:
+	var old := xf
+	xf = xf * Transform3D(Basis.from_euler(rot).scaled(Vector3.ONE * size), pos)
+	return old
+
+
+## A skin pulled along a bent path: sausages, fingers, bananas, guts. Each radius is a number, or a Vector2 for something
+## flat, whose x is measured along `up`. Shaded smoothly all the way; give it small first and last radii to round the ends.
+func tube(tex: String, path: Array, radii: Array, segs := 6, color := Color.WHITE, up := Vector3.UP, tiles := Vector2.ONE) -> void:
+	var rings: Array[PackedVector3Array] = []
+	var normals: Array[PackedVector3Array] = []
+	var along := PackedFloat32Array([0.0])
+	for i in range(1, path.size()):
+		along.append(along[-1] + path[i - 1].distance_to(path[i]))
+	for i in path.size():
+		var way: Vector3 = (path[mini(i + 1, path.size() - 1)] - path[maxi(i - 1, 0)]).normalized()
+		var side := up - way * up.dot(way)
+		if side.length_squared() < 0.0001:
+			side = way.cross(Vector3.RIGHT if absf(way.x) < 0.9 else Vector3.BACK)
+		up = side.normalized()  # carried along, so that the skin does not twist
+		var across := way.cross(up)
+		var r: Vector2 = radii[i] if radii[i] is Vector2 else Vector2.ONE * float(radii[i])
+		var before: float = (radii[maxi(i - 1, 0)] as Vector2).x if radii[i] is Vector2 else float(radii[maxi(i - 1, 0)])
+		var after: float = (radii[mini(i + 1, path.size() - 1)] as Vector2).x if radii[i] is Vector2 else float(radii[mini(i + 1, path.size() - 1)])
+		var lean := (before - after) / maxf(along[mini(i + 1, path.size() - 1)] - along[maxi(i - 1, 0)], 0.0001)
+		var ring := PackedVector3Array()
+		var out := PackedVector3Array()
+		for k in segs + 1:
+			var a := TAU * (k % segs) / segs
+			ring.append(path[i] + up * cos(a) * r.x + across * sin(a) * r.y)
+			out.append((up * cos(a) * r.y + across * sin(a) * r.x).normalized() + way * clampf(lean, -2.0, 2.0))
+		rings.append(ring)
+		normals.append(out)
+	var total := maxf(along[-1], 0.0001)
+	for i in path.size() - 1:
+		var v0 := tiles.y * along[i] / total
+		var v1 := tiles.y * along[i + 1] / total
+		for k in segs:
+			var u0 := tiles.x * k / segs
+			var u1 := tiles.x * (k + 1) / segs
+			quad(tex, rings[i][k], rings[i][k + 1], rings[i + 1][k + 1], rings[i + 1][k], color, Vector2.ONE,
+				[normals[i][k], normals[i][k + 1], normals[i + 1][k + 1], normals[i + 1][k]], [Vector2(u0, v0), Vector2(u1, v0), Vector2(u1, v1), Vector2(u0, v1)])
+	for last: bool in [false, true]:
+		var ring := rings[-1] if last else rings[0]
+		var mid: Vector3 = path[-1] if last else path[0]
+		if ring[0].distance_to(mid) < 0.003:
+			continue
+		for k in segs:
+			var a := ring[k] if last else ring[k + 1]
+			var b := ring[k + 1] if last else ring[k]
+			tri(tex, mid, a, b, color)
+
+
+## Corners anticlockwise as seen from outside.
+func tri(tex: String, a: Vector3, b: Vector3, c: Vector3, color := Color.WHITE, tile := 3.0) -> void:
+	var s := _surface(asset + "." + tex if asset else tex)
+	var n := (b - a).cross(c - a).normalized()
+	var u := n.cross(Vector3.UP if absf(n.y) < 0.9 else Vector3.BACK).normalized()
+	var v := n.cross(u)
+	for p: Vector3 in ([a, b, c] if xf.basis.determinant() < 0.0 else [a, c, b]):
+		s[0].append(xf * p)
+		s[1].append((xf.basis * n).normalized())
+		s[2].append(color)
+		s[3].append(Vector2(p.dot(u), p.dot(v)) * tile)
+
+
+## An outline [x, y, x, y...] cut out of a sheet, anticlockwise, lying in the XY plane with its middle at z = 0.
+## `bevel` pulls both faces in towards the middle; `rim` is the colour of the edge.
+func slab(tex: String, flat: Array, depth: float, color := Color.WHITE, bevel := 1.0, rim := Color(-1, 0, 0), tile := 3.0) -> void:
+	var line := PackedVector2Array()
+	var mid := Vector2.ZERO
+	for i in range(0, flat.size(), 2):
+		line.append(Vector2(flat[i], flat[i + 1]))
+		mid += line[-1]
+	mid /= line.size()
+	if rim.r < 0.0:
+		rim = color.darkened(0.12)
+	var h := depth / 2.0
+	var face := PackedVector2Array()
+	for p in line:
+		face.append(mid + (p - mid) * bevel)
+	var index := Geometry2D.triangulate_polygon(face)
+	for i in range(0, index.size(), 3):
+		var a := face[index[i]]
+		var b := face[index[i + 1]]
+		var c := face[index[i + 2]]
+		if (b - a).cross(c - a) < 0.0:
+			var swap := b
+			b = c
+			c = swap
+		tri(tex, Vector3(a.x, a.y, h), Vector3(b.x, b.y, h), Vector3(c.x, c.y, h), color, tile)
+		tri(tex, Vector3(a.x, a.y, -h), Vector3(c.x, c.y, -h), Vector3(b.x, b.y, -h), color, tile)
+	for i in line.size():
+		var k := (i + 1) % line.size()
+		var size := Vector2(line[i].distance_to(line[k]), depth) * tile
+		if bevel == 1.0:
+			quad(tex, Vector3(line[i].x, line[i].y, -h), Vector3(line[k].x, line[k].y, -h), Vector3(line[k].x, line[k].y, h), Vector3(line[i].x, line[i].y, h), rim, size)
+		else:
+			quad(tex, Vector3(line[i].x, line[i].y, 0), Vector3(line[k].x, line[k].y, 0), Vector3(face[k].x, face[k].y, h), Vector3(face[i].x, face[i].y, h), rim, size)
+			quad(tex, Vector3(face[i].x, face[i].y, -h), Vector3(face[k].x, face[k].y, -h), Vector3(line[k].x, line[k].y, 0), Vector3(line[i].x, line[i].y, 0), rim, size)
 
 
 ## A stuffed bin bag with a knot on top.

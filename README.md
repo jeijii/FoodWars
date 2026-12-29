@@ -41,7 +41,9 @@ The game is not signed with a paid certificate, so both systems warn about it th
 ## Abilities
 
 Everyone has three. The lobby explains them, and so does H during a match. The ultimate fills up by itself in two and a half minutes,
-and faster by serving and hitting people. They work on customers too, but killing one costs 1.5¢.
+and faster by serving and hitting people. They work on customers too, and hurting them costs you nothing.
+You lose money when rivals get at your cart: 1.5¢ when they hit, throw, splash or blow it up (at most once every 10 seconds), and 2¢ to 4¢
+for every customer who explodes from food they ruined.
 Customers put up with two plain punches in a row, so a stray click while serving does no harm. The third one hurts.
 
 | | Attack (right click) | Movement or block (C) | Ultimate (V) |
@@ -156,7 +158,7 @@ Raise `VERSION` in the same file whenever network messages change.
 
 ## Code
 
-`rules.gd` has every number worth tuning, and `text.cfg` every word. `main.gd` is the host's simulation and the networking. `props.gd`, `person.gd`
+`rules.gd` has every number worth tuning, and `text.cfg` every word. `main.gd` is the host's simulation and the networking. `props.gd`, `food.gd`, `hands.gd`, `person.gd`
 and `town.gd` build all the models in code through `geo.gd`. `tools/` paints the textures and synthesises the sounds
 (`python tools/make_textures.py`, needs numpy and pillow).
 

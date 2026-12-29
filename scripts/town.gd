@@ -15,6 +15,7 @@ const HOTSPOTS: Array[Dictionary] = [
 	{"id": "petrol", "at": Vector3(25, 0, 0)}, {"id": "bazaar", "at": Vector3(0, 0, 30)}, {"id": "warehouse", "at": Vector3(30, 0, 35)},
 	{"id": "flea_market", "at": Vector3(-23.5, 0, -23)}, {"id": "building_site", "at": Vector3(-23, 0, 24.5)}, {"id": "car_park", "at": Vector3(23, 0, -24.5)}]
 const STARTS: Array[Vector3] = [Vector3(-23.5, 0, -22), Vector3(22.5, 0, -23), Vector3(-22.5, 0, 23.5), Vector3(30, 0, 36)]
+const TRIFLES_SEEN := 24.0  # metres
 const RICH_BIN := 27.0  # bins this far out have better leftovers in them
 const EXITS: Array[Vector3] = [Vector3(-15, 0, -47), Vector3(15, 0, -47), Vector3(-15, 0, 47), Vector3(15, 0, 47), Vector3(-47, 0, -15), Vector3(-47, 0, 15), Vector3(47, 0, -15), Vector3(47, 0, 15)]
 const TRUCK_ROUTE: Array[Vector3] = [Vector3(-44, 0, -44), Vector3(-15, 0, -44), Vector3(-15, 0, -15), Vector3(15, 0, -15), Vector3(15, 0, -44), Vector3(44, 0, -44),
@@ -29,6 +30,7 @@ var sky: ShaderMaterial
 var places := {}  # kind of thing -> where one stands, for the skin editor
 var _warm := 5  # frames of night at the start, or the game stops to prepare it at the first dusk
 var _streetscape := {}  # map square -> Geo
+var _trifles := {}  # by where they are, see `_trifle`
 var _hands: Array[MeshInstance3D] = []  # of the town hall clock: hour, minute, hour, minute...
 var _lamps: Array[OmniLight3D] = []
 var _random := RandomNumberGenerator.new()
@@ -61,6 +63,11 @@ func _ready() -> void:
 		if square.y == 0:
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_streetscape.clear()
+	for spot: Vector2i in _trifles:
+		var node := (_trifles[spot] as Geo).attach(self)
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.visibility_range_end = TRIFLES_SEEN
+	_trifles.clear()
 	set_hour(Rules.START_HOUR)
 
 
@@ -75,6 +82,15 @@ func _stand(g: Geo, at := Vector3.ZERO, grime := 0.0, yaw := 0.0, glow := 0.0, s
 	if not _streetscape.has(square):
 		_streetscape[square] = Geo.new()
 	(_streetscape[square] as Geo).merge(g, place, grime, glow)
+
+
+## Small things with a lot of corners, like what is in the bins: only drawn when somebody is near enough to tell.
+func _trifle(g: Geo, at := Vector3.ZERO) -> void:
+	var mid := at + g.bounds().get_center()
+	var spot := Vector2i(roundi(mid.x / 6.0), roundi(mid.z / 6.0))
+	if not _trifles.has(spot):
+		_trifles[spot] = Geo.new()
+	(_trifles[spot] as Geo).merge(g, Transform3D(Basis.IDENTITY, at))
 
 
 static func district(at: Vector3) -> int:
@@ -802,15 +818,27 @@ func _goods(g: Geo, at: Vector3, yaw: float) -> void:
 	places.fruit_stand = AABB(at - Vector3(1, 0, 1), Vector3(2, 1.2, 2))
 	g.xf = Transform3D(Basis(Vector3.UP, yaw), at)
 	g.box("wood", Vector3(0.7, 0.7, 1.7), Vector3(0, 0.35, 0), Color(0.8, 0.8, 0.8))
+	var fruit := Geo.new()
+	fruit.asset = "fruit_stand"
+	fruit.xf = g.xf
 	for i in 3:
 		g.box("crate", Vector3(0.66, 0.16, 0.52), Vector3(0, 0.77, -0.56 + 0.56 * i), Color.WHITE, 0.0)
-		var c: Color = [Color(0.95, 0.35, 0.2), Color(0.95, 0.75, 0.2), Color(0.5, 0.75, 0.25), Color(0.8, 0.45, 0.6)][_random.randi() % 4]
-		if i == 1:
-			for k in 4:
-				g.box("food", Vector3(0.24, 0.16 + 0.05 * (k % 3), 0.17), Vector3(-0.15 + 0.3 * (k % 2), 0.92, -0.1 + 0.22 * (k / 2)), c.darkened(0.12 * (k % 3)), 3.0, Vector3(0, 0.1 * k - 0.15, 0))
-		else:
-			for k in 9:
-				g.ball("food", Vector3(0.085, 0.07, 0.08), Vector3(-0.2 + 0.2 * (k % 3), 0.88, -0.72 + 0.56 * i + 0.16 * (k / 3)), c.darkened(0.08 * (k % 3)), 5)
+		var sort: String = ["tomato", "orange", "apple", "bananas", "melon", "corn"][_random.randi() % 6]
+		var z := -0.56 + 0.56 * i
+		match sort:
+			"melon":
+				for k in 4:
+					Food.add(fruit, sort, Vector3(-0.15 + 0.3 * (k % 2), 0.9, z - 0.11 + 0.22 * (k / 2)), Vector3(0, 1.4 + 0.3 * k, 0))
+			"bananas":
+				for k in 4:
+					Food.add(fruit, sort, Vector3(-0.15 + 0.3 * (k % 2), 0.88, z - 0.11 + 0.21 * (k / 2)), Vector3(0.1, 0.4 * k - 0.6, 0), 1.2)
+			"corn":
+				for k in 6:
+					Food.add(fruit, sort, Vector3(-0.02 + 0.04 * (k % 2), 0.88 + 0.03 * (k % 2), z - 0.2 + 0.08 * k), Vector3(0, PI / 2 + PI * (k % 2) + 0.1 * sin(k * 3.0), 0), 1.3)
+			_:
+				for k in 9:
+					Food.add(fruit, sort, Vector3(-0.2 + 0.2 * (k % 3), 0.88 + 0.02 * (k % 2), z - 0.16 + 0.16 * (k / 3)), Vector3(0.3 * sin(k * 2.0), k, 0.3 * cos(k * 3.0)), 1.35)
+	_trifle(fruit)
 	g.xf = old
 	g.asset = was
 	_collider(Vector3(0.7, 0.9, 1.7), at + Vector3(0, 0.45, 0), yaw)
@@ -818,6 +846,8 @@ func _goods(g: Geo, at: Vector3, yaw: float) -> void:
 
 func _dumpster(at: Vector3) -> void:
 	_stand(dumpster_model(), at)
+	if not Geo.made("trash_bin"):
+		_trifle(rubbish_model(), at)
 	_collider(Vector3(1.7, 1.3, 1.05), at + Vector3(0, 0.65, 0))
 
 
@@ -828,13 +858,43 @@ static func dumpster_model() -> Geo:
 	g = Geo.new()
 	g.asset = "trash_bin"
 	var c := Color(0.42, 0.62, 0.42)
-	g.box("corrugated", Vector3(1.7, 1.0, 1.05), Vector3(0, 0.62, 0), c, 0.8, Vector3(PI, 0, 0), Vector2(0.92, 0.85))
-	g.box("trash", Vector3(1.55, 0.3, 0.9), Vector3(0, 1.12, 0), Color(1.2, 1.2, 1.15), 1.0, Vector3.ZERO, Vector2(0.75, 0.6))
-	g.box("metal", Vector3(1.78, 0.07, 0.07), Vector3(0, 1.12, 0.52), c.darkened(0.3))
-	g.box("metal", Vector3(1.78, 0.07, 0.07), Vector3(0, 1.12, -0.52), c.darkened(0.3))
-	g.box("corrugated", Vector3(1.72, 0.05, 0.9), Vector3(0, 1.52, -0.7), c.darkened(0.2), 0.8, Vector3(1.15, 0, 0))
+	var edge := c.darkened(0.3)
+	# An open steel box with somewhere to look: walls, rim, pockets for the lorry's forks, wheels and a lid hanging back.
+	g.box("corrugated", Vector3(1.7, 0.96, 1.05), Vector3(0, 0.62, 0), c, 0.8, Vector3(PI, 0, 0), Vector2(0.92, 0.85))
+	for z: float in [-0.52, 0.52]:
+		g.box("metal", Vector3(1.8, 0.09, 0.08), Vector3(0, 1.12, z), edge)
+		g.box("metal", Vector3(1.6, 0.06, 0.05), Vector3(0, 0.19, z * 0.87), edge)
+	for x: float in [-0.86, 0.86]:
+		g.box("metal", Vector3(0.08, 0.09, 1.0), Vector3(x, 1.12, 0), edge)
+		g.box("metal", Vector3(0.1, 0.17, 0.62), Vector3(x * 1.02, 0.78, 0), edge)
+		g.box("rubber", Vector3(0.102, 0.09, 0.625), Vector3(x * 1.02, 0.78, 0), Color(0.3, 0.3, 0.3))
+		for z: float in [-0.34, 0.34]:
+			g.cylinder("rubber", 0.075, 0.05, Vector3(x * 0.8, 0.075, z), Color.WHITE, 8, -1.0, Vector3(0, 0, PI / 2))
+	for x: float in [-0.43, 0.43]:
+		var lid := g.place(Vector3(x, 1.14, -0.54), Vector3(-0.28, 0, 0))
+		g.box("corrugated", Vector3(0.83, 0.84, 0.04), Vector3(0, 0.42, 0), c.darkened(0.2), 0.8)
+		g.box("metal", Vector3(0.83, 0.05, 0.07), Vector3(0, 0.83, 0.01), edge)
+		g.box("metal", Vector3(0.24, 0.03, 0.05), Vector3(0, 0.7, 0.04), edge)
+		g.xf = lid
 	for s: float in [-1.0, 1.0]:
 		g.box("sign_scraps", Vector3(1.0, 0.28, 0.02), Vector3(0, 0.66, s * 0.525), Color.WHITE, 0.0)
-	for i in 4:
-		g.sack(Vector3(0.3, 0.26, 0.26), Vector3([-1.15, 1.18, -0.45, 0.5][i], [0.26, 0.26, 1.42, 1.4][i], [0.2, -0.1, 0.1, -0.02][i]), Color(0.75, 0.75, 0.82), i * 1.3)
+	# What everybody comes for. The heap is highest in the middle and spills over the front.
+	g.boxy = 1.0
+	g.crease = 1.0
+	g.loft("trash", [[1.08, 0.81, 0.48], [1.14, 0.7, 0.4], [1.22, 0.38, 0.22], [1.25, 0.1, 0.06]], 8, Vector3.ZERO, Color.WHITE, Vector2(4, 0.7))
+	g.boxy = 0.0
+	g.crease = 0.6
+	for i in 5:
+		g.sack([Vector3(0.3, 0.26, 0.26), Vector3(0.27, 0.24, 0.24), Vector3(0.27, 0.22, 0.24), Vector3(0.24, 0.2, 0.22), Vector3(0.2, 0.18, 0.18)][i], [Vector3(-1.15, 0.26, 0.2), Vector3(1.18, 0.24, -0.1), Vector3(-0.5, 1.36, -0.16), Vector3(0.52, 1.33, -0.2), Vector3(-1.05, 0.2, -0.32)][i], [Color(0.75, 0.75, 0.82), Color(0.75, 0.75, 0.82), Color(0.75, 0.75, 0.82), Color(0.6, 0.95, 0.65), Color(0.6, 0.95, 0.65)][i], i * 1.3)
+	return g
+
+
+## What there is to find in one, and what fell out.
+static func rubbish_model() -> Geo:
+	var g := Geo.new()
+	g.asset = "trash_bin"
+	for it: Array in [["bones", -0.2, 1.3, 0.2, 0.4, 0.7, 1.3, 1.5], ["pizza", 0.32, 1.24, 0.24, 0.35, 0.3, -0.1, 1.5], ["peel", 0.06, 1.27, 0.3, 0.5, 0.2, 0.0, 1.4], ["tin", -0.42, 1.22, 0.3, 0.8, 0.5, 0.6, 1.4], ["bottle", 0.62, 1.22, 0.14, 0.9, 0.6, 0.3, 1.4], ["drumstick", 0.1, 1.31, 0.08, -0.4, 1.9, 0.0, 1.5], ["burger", -0.02, 1.33, -0.14, 0.5, 0.3, 0.3, 1.5],
+		["carton", -0.68, 1.2, 0.14, 0.5, 0.4, 1.1, 1.5], ["rat", 0.42, 1.21, 0.4, 0.35, -2.2, 0.1, 1.4], ["bread", -0.24, 1.23, 0.36, -0.9, 0.2, 0.3, 1.4], ["egg", 0.66, 1.2, 0.34, 0.2, 0.9, 0.0, 1.5], ["core", 0.22, 1.25, 0.36, 0.9, 0.0, 0.8, 1.4],
+		["peel", -0.55, 0.0, 0.68, 0.0, 0.8, 0.0, 1.4], ["bottle", 0.45, 0.045, 0.72, PI / 2, 0.0, 0.9, 1.4], ["tin", 0.9, 0.055, 0.5, PI / 2, 0.0, 0.4, 1.4]]:
+		Food.add(g, it[0], Vector3(it[1], it[2], it[3]), Vector3(it[4], it[5], it[6]), it[7])
 	return g

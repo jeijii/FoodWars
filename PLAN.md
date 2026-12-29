@@ -110,6 +110,14 @@ mid-2000s shooter look, like Postal 2: full resolution, smooth detailed textures
 * Stock is visible on the cart: sausages and dough run out of the tub, broth and drink levels sink in the pots (sight glass on the side), same level on the HUD pot
 * Multiplayer: Steam lobbies through GodotSteam, test app 480 with our own lobby key, join by 5-letter code
 * Look: Postal 2 era, normal-sized people. Angular low-poly shapes, nothing smoothly round
+* Models: GoldSrc style, few polygons but a recognisable shape and soft shading. No plain balls or boxes standing in for food, hands, weapons or body parts
+* Hands: one model with real fingers, in five grips (tool, can, pistol, fist, flat), used in first person and on everyone's body
+* Every trade has its own cart, recognisable from across the plaza, with the player colour on the roof or curtains. Where things are cooked, stored and served is the same on all four
+  * Hot Dog: New York street cart, rusty steel, gas bottle, tilted umbrella, giant hot dog on top
+  * Noodles: dark lacquer with drawers, curved tiled roof, curtains, two glowing lanterns
+  * Naan: painted barrow on bicycle wheels, clay tandoor on the end, peaked tent with tassels and marigolds
+  * Drinks: chrome and enamel soda bar, light bulbs round the roof, giant cup on top
+* Bins, crates and market stalls hold real things (fish bones, banana peel, pizza, a rat, fruit), only drawn within 24 m
 * Skins: a separate developer tool (`tools/skin_editor`) puts our own pictures on any asset, or on every asset that shares a texture. Not part of the game. Skins live in `skins/` and ship with the project; without one the built-in texture is used
 * Map: one small town, 96 m across, nine districts: plaza, town hall, park, petrol station, bazaar, warehouse yard, flea market, building site, car park
 * Everyone starts in a different corner, not in the middle
@@ -121,7 +129,8 @@ mid-2000s shooter look, like Postal 2: full resolution, smooth detailed textures
 * Orders: every cart has two toppings, customers want none, either or both. Wrong order pays 65%
 * Drink Guy: sells for about half as much; pouring over the rim spills the serving
 * Poisoned customers vomit and poop, swell up and explode. The mess stays all match. Owner is fined 2¢, or 4¢ if it was poo
-* Killing a customer costs 1.5¢. Everyone nearby runs away. The first two punches in a row only annoy a customer (forgotten after 4 s), as stray clicks happen while serving
+* Money is only lost to rivals: a cart they hit, throw or blow up costs its owner 1.5¢, at most every 10 s. Not for storms, and killing customers is free
+* When a customer is hurt, everyone nearby runs away. The first two punches in a row only annoy a customer (forgotten after 4 s), as stray clicks happen while serving
 * Noodle Guy bodies: 8 servings that sell for 2.2x scraps
 * Inspector: shuts any cart with anything but fresh stock for 18 s. 4¢ bribe sends him to the leader
 * Bomber: only the person who served him is told whose side he is on

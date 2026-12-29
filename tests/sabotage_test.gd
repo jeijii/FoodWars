@@ -50,6 +50,31 @@ func _ready() -> void:
 		_check("seen from outside", seen)
 		_check("back on their feet", me.relieving() == 0 and not me._person.visible)
 		turn += 1
+	# Money goes when a rival gets at the cart, and never for hurting customers.
+	var cart: Stall = game.stalls[1]
+	for s: Stall in game.stalls:
+		s.money = 100
+		s.spared = 0.0
+	var crowd: Array = game.npcs.filter(func(n: Npc) -> bool: return n.kind == Npc.CUSTOMER and n.alive())
+	game.hurt_npc(crowd[0], 500.0, 0)
+	_check("killing a customer is free", crowd[0].state == Npc.DEAD and game.stalls[0].money == 100)
+	me.place(cart.position + cart.basis.z * 1.5)
+	var at_cart := cart.position - me.position
+	me.rotation.y = atan2(-at_cart.x, -at_cart.z)
+	for n: Npc in game.npcs:  # nobody in the way
+		n.state = Npc.OFF
+	me.swing_cooldown = 0.0
+	game._attack(0)
+	_check("a rival's punch costs the cart's owner", cart.flying and cart.money == 100 - Rules.CART_FINE and game.stalls[0].money == 100)
+	game._wrecked(cart, 0)
+	_check("but not twice in a row", cart.money == 100 - Rules.CART_FINE)
+	cart.spared = 0.0
+	game._wrecked(cart, 1)
+	game._wrecked(cart, -1)
+	_check("nor for accidents and bad weather", cart.money == 100 - Rules.CART_FINE)
+	game._wrecked(cart, 0)
+	_check("later it does again", cart.money == 100 - 2 * Rules.CART_FINE)
+	await _wait(1.5)
 	# From the side, watching somebody else.
 	var culprit: Player = game.players[2]
 	var mark: Stall = game.stalls[1]

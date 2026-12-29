@@ -9,6 +9,7 @@ var who := 0
 var in_use := false
 var carried := false
 var money := 0
+var spared := 0.0  # until this time on the clock, more hits cost the owner nothing. Host only
 var supply: Array[int] = [0, 0, 0, 0]  # servings by ingredient tier
 var filth := 0  # 1 = somebody peed in it, 2 = worse. Nothing may show this: exploding customers are the only sign
 var poisoned: bool:
@@ -112,6 +113,7 @@ func reset(character: int) -> void:
 	swept = 0.0
 	velocity = Vector3.ZERO
 	money = 0
+	spared = 0.0
 	poisoned = false
 	ban = 0.0
 	idle = 0.0

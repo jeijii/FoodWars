@@ -38,24 +38,30 @@ static func _build(g: Geo, name: String, n: int) -> void:
 				g.box("crate", Vector3(0.52, 0.28, 0.03), Vector3(0, 0.16, z), tint, 0.0)
 			for x: float in [-0.25, 0.25]:
 				g.box("crate", Vector3(0.03, 0.28, 0.4), Vector3(x, 0.16, 0), tint, 0.0)
-			if n == 1:
-				g.box("trash", Vector3(0.47, 0.14, 0.35), Vector3(0, 0.22, 0), Color(1.2, 1.2, 1.1), 2.0, Vector3(0.05, 0, 0.08), Vector2(0.8, 0.8))
-			for i in (9 if n > 1 else 3):
-				var at := Vector3(-0.16 + 0.16 * (i % 3), 0.27 + 0.03 * (i % 2), -0.11 + 0.11 * (i / 3))
-				var c: Color = [Color(0.6, 0.5, 0.35), Color(0.5, 0.42, 0.3), [Color(1.0, 0.5, 0.35), Color(1.0, 0.85, 0.35), Color(0.55, 0.85, 0.3)][i % 3], Color(0.7, 0.2, 0.2)][n]
-				if i % 3 == 1:
-					g.box("food", Vector3(0.13, 0.15, 0.08), at, c, 3.0, Vector3(0.2, i, 0.25))
-				else:
-					g.ball("food", Vector3(0.09, 0.075, 0.075), at, c, 6)
+			g.box("trash", Vector3(0.47, 0.1, 0.35), Vector3(0, 0.17, 0), [Color.WHITE, Color.WHITE, Color(0.5, 0.42, 0.3), Color(0.75, 0.25, 0.22)][n], 2.0)
+			var full: Array = [[], [["bones", -0.09, 0.265, 0.09, 0.2, 1.2, 1.1], ["pizza", 0.13, 0.262, 0.08, 0.35, -0.6, 0.15], ["tin", 0.15, 0.225, -0.075, 0.7, -0.35, 0.0], ["peel", -0.15, 0.24, -0.08, 0.1, 0.5, 0.0], ["core", 0.03, 0.26, -0.11, 0.9, 0.0, 0.7], ["bottle", -0.02, 0.27, 0.0, 1.35, 0.5, 0.0], ["drumstick", 0.04, 0.26, 0.1, 0.15, 1.9, 0.0]],
+				[["tomato", -0.17, 0.28, 0.1, 0.1, 0.0, 0.1], ["tomato", -0.18, 0.28, -0.02, -0.2, 1.0, 0.0], ["tomato", -0.1, 0.32, 0.045, 0.2, 2.0, -0.2], ["lettuce", 0.15, 0.3, 0.07, 0.2, 0.4, -0.15], ["lettuce", 0.0, 0.28, 0.1, -0.2, 1.0, 0.1], ["corn", 0.13, 0.31, -0.08, 0.15, 1.3, 0.0], ["corn", 0.1, 0.27, -0.13, 0.1, 1.7, 0.0], ["aubergine", -0.1, 0.29, -0.11, 0.1, -1.2, 0.0], ["carrot", 0.02, 0.33, 0.0, 0.0, 0.7, 0.0], ["fish", -0.02, 0.33, -0.06, 0.2, 2.0, 1.2]],
+				[["steak", -0.13, 0.27, 0.09, 0.25, 0.5, 0.1], ["ribs", 0.09, 0.27, 0.05, 0.1, 0.25, 0.15], ["ham", -0.11, 0.27, -0.09, 0.15, 1.0, 0.0], ["links", 0.16, 0.28, -0.1, 0.2, 0.7, 0.0], ["steak", 0.03, 0.25, -0.02, -0.2, 2.0, 0.0], ["rat", -0.01, 0.31, 0.09, 0.0, 1.9, 2.7]]][n]
+			for it: Array in full:
+				Food.add(g, it[0], Vector3(it[1], it[2], it[3]), Vector3(it[4], it[5], it[6]))
+			if n == 3:  # best not to ask
+				var turn := g.place(Vector3(0.05, 0.31, -0.1), Vector3(1.25, 0.7, 0.15))
+				Hands.add(g, Person.SKIN.pale, Hands.OPEN, 1.0, 0.0)
+				g.xf = turn
 		"sausage":
-			g.loft("food", [[-0.2, 0.014, 0.014], [-0.17, 0.042, 0.042], [0.0, 0.05, 0.05], [0.17, 0.042, 0.042], [0.2, 0.014, 0.014]], 7, Vector3.ZERO, Color.WHITE, Vector2(1, 3), Vector3(PI / 2, 0, 0))
+			Food._link(g, 0.18, 0.046, Color.WHITE)
 		"noodles":
-			for i in 5:
-				g.ball("food", Vector3(0.055, 0.03, 0.055), Vector3(sin(i * 1.26) * 0.05, 0.01 * (i % 2), cos(i * 1.26) * 0.05), Color.WHITE, 6)
-		"dough":
-			g.loft("food", [[-0.012, 0.13, 0.15, 0.01], [0.012, 0.135, 0.16, 0.01], [0.022, 0.09, 0.1, 0.01]], 9)
+			Food.nest(g, 0.125, 0.011, 8, Color.WHITE)
+		"dough":  # tear-shaped, with bubbles
+			g.crease = 1.0
+			var lie := g.place(Vector3(0, 0.005, 0), Vector3(-PI / 2, 0, 0))
+			g.slab("food", NAAN, 0.026, Color.WHITE, 0.9)
+			for i in 7:
+				g.loft("food", [[0.0, 0.026 - 0.002 * i, 0.022], [0.007, 0.014, 0.013], [0.009, 0.003, 0.003]], 6, Vector3(0.075 * sin(i * 2.4), 0.03 + 0.08 * cos(i * 1.9), 0.012), Color(0.86, 0.8, 0.74) if i % 2 else Color(1.0, 0.97, 0.92), Vector2.ONE, Vector3(PI / 2, 0, 0))
+			g.xf = lie
 		"ball":
-			g.ball("food", Vector3(0.056, 0.044, 0.056), Vector3.ZERO, Color.WHITE, 7)
+			g.crease = 1.0
+			g.loft("food", [[-0.044, 0.024, 0.024], [-0.03, 0.05, 0.048], [-0.002, 0.057, 0.055], [0.028, 0.04, 0.042, 0.003], [0.04, 0.012, 0.014, 0.004]], 8)
 		"log":  # you know what this is
 			g.crease = 1.0; g.boxy = 0.45
 			g.loft("food", [[-0.1, 0.008, 0.008], [-0.085, 0.024, 0.026], [-0.05, 0.032, 0.03, 0.004], [-0.01, 0.028, 0.03], [0.03, 0.034, 0.032, -0.003], [0.075, 0.026, 0.026], [0.1, 0.009, 0.009, 0.006]], 6, Vector3.ZERO, Color(0.42, 0.25, 0.12))
@@ -66,39 +72,70 @@ static func _build(g: Geo, name: String, n: int) -> void:
 		"liquid":
 			g.box("broth", Vector3(2, 0.004, 2), Vector3.ZERO, Color.WHITE, 0.5)
 		"cup":
-			g.loft("cloth", [[0.0, 0.038, 0.038], [0.15, 0.055, 0.055]], 9, Vector3.ZERO, Color(0.95, 0.95, 1.0), Vector2(2, 1))
-			g.loft("cloth", [[0.05, 0.047, 0.047], [0.1, 0.052, 0.052]], 9, Vector3.ZERO, Color(0.85, 0.25, 0.2), Vector2(2, 1), Vector3.ZERO, false)
+			g.crease = 1.0
+			g.loft("cloth", [[0.0, 0.036, 0.036], [0.143, 0.054, 0.054], [0.145, 0.057, 0.057], [0.152, 0.057, 0.057]], 10, Vector3.ZERO, Color(0.95, 0.95, 1.0), Vector2(2, 1))
+			g.loft("cloth", [[0.045, 0.0425, 0.0425], [0.1, 0.0495, 0.0495]], 10, Vector3.ZERO, Color(0.85, 0.25, 0.2), Vector2(2, 1), Vector3.ZERO, false)
 		"dish":
 			_dish(g, n)
 		"bottle":
 			var c: Color = [Color(0.85, 0.12, 0.08), Color(0.98, 0.75, 0.08)][n]
-			g.loft("grain", [[0, 0.042, 0.042], [0.02, 0.046, 0.046], [0.15, 0.044, 0.044], [0.18, 0.022, 0.022], [0.2, 0.02, 0.02], [0.27, 0.005, 0.005]], 8, Vector3.ZERO, c)
-			g.box("cloth", Vector3(0.065, 0.07, 0.096), Vector3(0, 0.085, 0), Color(1, 0.98, 0.9))
+			g.crease = 1.0
+			g.loft("grain", [[0, 0.038, 0.038], [0.006, 0.045, 0.045], [0.05, 0.046, 0.046], [0.1, 0.042, 0.042], [0.15, 0.045, 0.045], [0.172, 0.034, 0.034], [0.178, 0.024, 0.024]], 9, Vector3.ZERO, c)
+			g.loft("grain", [[0.176, 0.028, 0.028], [0.196, 0.027, 0.027], [0.2, 0.017, 0.017], [0.25, 0.009, 0.009], [0.268, 0.005, 0.005]], 8, Vector3.ZERO, c.darkened(0.25))
+			g.loft("cloth", [[0.052, 0.0468, 0.0468], [0.1, 0.043, 0.043], [0.13, 0.0446, 0.0446]], 9, Vector3.ZERO, Color(1, 0.98, 0.9), Vector2(2, 1), Vector3.ZERO, false)
+			g.loft("grain", [[0.078, 0.0455, 0.0455], [0.092, 0.0446, 0.0446]], 9, Vector3.ZERO, c.darkened(0.1), Vector2(2, 1), Vector3.ZERO, false)
 		"bowl":
-			g.loft("grain", [[0, 0.05, 0.05], [0.05, 0.1, 0.1], [0.075, 0.115, 0.115]], 9, Vector3.ZERO, Color(0.85, 0.87, 0.9), Vector2.ONE, Vector3.ZERO, true)
-			g.loft("food", [[0.06, 0.1, 0.1], [0.08, 0.1, 0.1]], 9, Vector3.ZERO, [Color(0.35, 0.65, 0.2), Color(1.0, 0.9, 0.7), Color(0.95, 0.5, 0.08), Color(0.35, 0.7, 0.2), Color(0.75, 0.92, 1.0), Color(1.0, 0.88, 0.2)][n])
-			for i in 5:
-				var at := Vector3(sin(i * 1.26) * 0.05, 0.095, cos(i * 1.26) * 0.05)
+			g.crease = 1.0
+			g.loft("grain", [[0, 0.052, 0.052], [0.01, 0.054, 0.054], [0.03, 0.084, 0.084], [0.07, 0.112, 0.112], [0.077, 0.116, 0.116], [0.077, 0.106, 0.106], [0.066, 0.103, 0.103]], 10, Vector3.ZERO, Color(0.85, 0.87, 0.9), Vector2(3, 1), Vector3.ZERO, false)
+			g.loft("food", [[0.055, 0.1, 0.1], [0.066, 0.1, 0.1], [0.074, 0.05, 0.05]], 9, Vector3.ZERO, [Color(0.35, 0.65, 0.2), Color(1.0, 0.95, 0.85), Color(0.95, 0.5, 0.08), Color(0.35, 0.7, 0.2), Color(0.75, 0.92, 1.0), Color(1.0, 0.92, 0.4)][n])
+			for i in ([14, 5, 6, 6, 8, 5] as Array[int])[n]:
+				var a := i * 2.4
+				var out := sqrt((i + 0.5) / float(([14, 5, 6, 6, 8, 5] as Array[int])[n])) * 0.082
+				var at := Vector3(sin(a) * out, 0.084 - out * 0.12, cos(a) * out)
 				match n:
-					0: g.box("food", Vector3(0.02, 0.02, 0.05), at, Color(0.4, 0.8, 0.3), 1.0, Vector3(0, i, 0.3))
-					1: g.ball("food", Vector3(0.035, 0.045, 0.035), at, Color(1.0, 0.93, 0.82), 6)
-					4: g.box("grain", Vector3(0.045, 0.045, 0.045), at, Color(0.85, 0.97, 1.05), 1.0, Vector3(i, i, 0))
-					5: g.ball("food", Vector3(0.035, 0.03, 0.03), at, Color(1.05, 0.9, 0.15), 6)
+					0: g.tube("food", [at - Vector3(0, 0.008, 0), at + Vector3(0.004, 0.009, 0.003)], [0.012, 0.012], 6, [Color(0.45, 0.82, 0.3), Color(0.72, 0.92, 0.5), Color(0.92, 1.0, 0.8)][i % 3], Vector3.BACK)
+					1: g.loft("food", [[-0.03, 0.012, 0.012], [-0.012, 0.03, 0.03], [0.01, 0.028, 0.028], [0.032, 0.014, 0.014], [0.036, 0.004, 0.004]], 7, at + Vector3(0, 0.014, 0), Color(1.0, 0.93, 0.82) if i % 2 else Color(0.95, 0.78, 0.6), Vector2.ONE, Vector3(1.2, a, 0))
+					2: Food._chunk(g, at, 0.024, i, [Color(0.85, 0.42, 0.12), Color(1.0, 0.72, 0.25), Color(0.7, 0.25, 0.08)][i % 3])
+					3:
+						var turn := g.place(at + Vector3(0, 0.002, 0), Vector3(-0.25, a, 0.2))
+						Food._leaf(g, [Vector3(0, 0, -0.028), Vector3(0, 0.01, 0), Vector3(0, 0.004, 0.032)], [0.004, 0.017, 0.003], Color(0.25, 0.5, 0.18), Color(0.62, 1.0, 0.45) if i % 2 else Color(0.2, 0.45, 0.16))
+						g.xf = turn
+					4: g.box("grain", Vector3(0.04, 0.036, 0.04), at, Color(0.85, 0.97, 1.05), 1.0, Vector3(i, i, 0), Vector2(0.85, 0.85))
+					5: _lemon(g, at + Vector3(0, 0.014, 0), 0.036, Vector3(0.5 + 0.2 * i, a, 0.2))
 		"tongs":
 			for s: float in [-1.0, 1.0]:
-				g.box("metal", Vector3(0.012, 0.016, 0.34), Vector3(s * 0.022, 0, -0.16), STEEL, 2.0, Vector3(0, s * 0.07, 0))
+				g.tube("metal", [Vector3(s * 0.004, 0, 0.055), Vector3(s * 0.013, 0, 0.03), Vector3(s * 0.014, 0, -0.06), Vector3(s * 0.034, 0, -0.18), Vector3(s * 0.026, 0, -0.3)], [Vector2(0.007, 0.002), Vector2(0.008, 0.002), Vector2(0.008, 0.002), Vector2(0.007, 0.002), Vector2(0.007, 0.002)], 4, STEEL)
+				var tip := g.place(Vector3(s * 0.024, 0, -0.315), Vector3(0, PI / 2 + s * 0.14, 0))
+				g.slab("metal", [-0.022, -0.009, 0.0, -0.017, 0.012, -0.013, 0.018, -0.004, 0.014, 0.0, 0.018, 0.004, 0.012, 0.013, 0.0, 0.017, -0.022, 0.009], 0.004, STEEL.lightened(0.15))
+				g.xf = tip
+			g.cylinder("cloth", 0.012, 0.03, Vector3(0, 0, 0.05), Color(1.0, 0.45, 0.35), 7)
 		"ladle":
-			g.box("metal", Vector3(0.016, 0.016, 0.36), Vector3(0, 0, -0.16), STEEL, 2.0)
-			g.loft("metal", [[-0.05, 0.03, 0.03], [0.0, 0.06, 0.06]], 8, Vector3(0, 0, -0.38), STEEL)
+			g.crease = 1.0
+			g.tube("rubber", [Vector3(0, 0, 0.09), Vector3(0, 0, 0.08), Vector3(0, 0, -0.03), Vector3(0, 0, -0.04)], [0.007, 0.011, 0.01, 0.007], 6, Color.WHITE)
+			g.tube("metal", [Vector3(0, 0, -0.03), Vector3(0, 0.004, -0.2), Vector3(0, 0.012, -0.3), Vector3(0, 0.002, -0.33)], [Vector2(0.004, 0.007), Vector2(0.004, 0.007), Vector2(0.004, 0.008), Vector2(0.004, 0.012)], 4, STEEL)
+			g.loft("metal", [[-0.045, 0.022, 0.022], [-0.032, 0.046, 0.046], [0.0, 0.058, 0.058]], 9, Vector3(0, 0, -0.385), STEEL, Vector2(2, 1), Vector3.ZERO, false)
+			g.inward = true
+			g.loft("metal", [[-0.04, 0.02, 0.02], [-0.028, 0.043, 0.043], [0.0, 0.058, 0.058]], 9, Vector3(0, 0, -0.385), STEEL.darkened(0.25))
+			g.inward = false
+			g.cylinder("broth", 0.047, 0.004, Vector3(0, -0.02, -0.385), Color(0.85, 0.55, 0.25), 9)
 		"peel":
-			g.box("wood", Vector3(0.025, 0.025, 0.4), Vector3(0, 0, -0.14), WOODY, 4.0)
-			g.box("metal", Vector3(0.15, 0.01, 0.17), Vector3(0, 0, -0.4), STEEL, 3.0)
+			g.tube("wood", [Vector3(0, 0, 0.1), Vector3(0, 0, 0.09), Vector3(0, 0, 0.03), Vector3(0, 0, -0.05), Vector3(0, 0, -0.06)], [0.008, 0.014, 0.011, 0.0125, 0.009], 6, WOODY, Vector3.UP, Vector2(0.3, 1))
+			g.tube("metal", [Vector3(0, 0, -0.05), Vector3(0, 0.008, -0.17), Vector3(0, 0.002, -0.27)], [Vector2(0.004, 0.007), Vector2(0.004, 0.007), Vector2(0.003, 0.014)], 4, STEEL)
+			var blade := g.place(Vector3(0, 0, -0.33), Vector3(-PI / 2, 0, 0))
+			g.slab("metal", [-0.062, 0.075, -0.066, -0.03, -0.05, -0.062, -0.015, -0.072, 0.015, -0.072, 0.05, -0.062, 0.066, -0.03, 0.062, 0.075], 0.005, STEEL)
+			for x: float in [-0.032, 0.0, 0.032]:
+				g.box("rubber", Vector3(0.01, 0.085, 0.0056), Vector3(x, 0.01, 0), Color(0.8, 0.8, 0.8))
+			g.xf = blade
 		"can":
-			g.loft("metal", [[-0.075, 0.03, 0.03], [-0.065, 0.036, 0.036], [0.065, 0.036, 0.036], [0.075, 0.03, 0.03]], 9, Vector3.ZERO, Color(0.4, 0.65, 1.2))
-			g.loft("cloth", [[-0.03, 0.037, 0.037], [0.035, 0.037, 0.037]], 9, Vector3.ZERO, Color(0.95, 0.35, 0.2), Vector2(2, 1), Vector3.ZERO, false)
+			g.loft("metal", [[-0.075, 0.027, 0.027], [-0.066, 0.036, 0.036], [0.058, 0.036, 0.036], [0.072, 0.029, 0.029], [0.076, 0.029, 0.029], [0.076, 0.026, 0.026], [0.071, 0.025, 0.025]], 10, Vector3.ZERO, Color(0.8, 0.82, 0.86))
+			g.loft("cloth", [[-0.064, 0.0365, 0.0365], [0.056, 0.0365, 0.0365]], 10, Vector3.ZERO, Color(0.2, 0.42, 0.95), Vector2(2, 1), Vector3.ZERO, false)
+			g.loft("cloth", [[-0.02, 0.0372, 0.0372], [0.026, 0.0372, 0.0372]], 10, Vector3.ZERO, Color(0.98, 0.42, 0.2), Vector2(2, 1), Vector3(0, 0, 0), false)
+			g.box("metal", Vector3(0.012, 0.003, 0.022), Vector3(0, 0.0735, 0.004), STEEL.lightened(0.2))
 		"bigsausage":  # one link of the floppy sword
+			g.crease = 1.0
 			g.loft("food", [[0.0, 0.05, 0.05], [0.06, 0.062, 0.062], [0.2, 0.066, 0.066], [0.24, 0.055, 0.055]], 8, Vector3.ZERO, Color(0.85, 0.32, 0.18), Vector2(1, 2), Vector3(-PI / 2, 0, 0))
 		"longsausage":  # the same as others see it
+			g.crease = 1.0
 			g.loft("food", [[0.0, 0.05, 0.05], [0.08, 0.066, 0.066], [0.7, 0.07, 0.07, 0.05], [1.3, 0.066, 0.066, 0.16], [1.45, 0.03, 0.03, 0.2]], 8, Vector3.ZERO, Color(0.85, 0.32, 0.18), Vector2(1, 6), Vector3(-PI / 2, 0, 0))
 		"noodlelink":
 			g.loft("food", [[0.0, 0.018, 0.018], [0.26, 0.018, 0.018]], 6, Vector3.ZERO, Color(1.0, 0.88, 0.55), Vector2(1, 3), Vector3(-PI / 2, 0, 0))
@@ -106,55 +143,130 @@ static func _build(g: Geo, name: String, n: int) -> void:
 			g.ball("metal", Vector3(0.07, 0.09, 0.07), Vector3(0, -0.02, -0.06), Color(0.95, 0.6, 0.2))
 			g.cylinder("metal", 0.02, 0.12, Vector3(0, 0.09, -0.06), STEEL)
 		"pistol":
-			g.box("metal", Vector3(0.034, 0.045, 0.24), Vector3(0, 0.03, -0.1), DARK, 3.0)
-			g.box("metal", Vector3(0.026, 0.025, 0.19), Vector3(0, -0.004, -0.09), Color(0.35, 0.35, 0.38), 3.0)
-			g.box("wood", Vector3(0.032, 0.12, 0.05), Vector3(0, -0.05, 0.0), Color(0.55, 0.4, 0.3), 5.0, Vector3(0.25, 0, 0))
-			g.box("metal", Vector3(0.008, 0.012, 0.012), Vector3(0, 0.058, -0.21), DARK)
-		"rocket":
-			g.cylinder("metal", 0.055, 0.85, Vector3(0, 0.05, -0.12), Color(0.42, 0.48, 0.32), 9, -1.0, Vector3(PI / 2, 0, 0))
-			g.cylinder("metal", 0.075, 0.1, Vector3(0, 0.05, 0.34), Color(0.35, 0.4, 0.28), 9, 0.055, Vector3(-PI / 2, 0, 0))
-			g.cylinder("metal", 0.065, 0.2, Vector3(0, 0.05, -0.62), Color(0.8, 0.25, 0.18), 9, 0.01, Vector3(-PI / 2, 0, 0))
-			g.box("wood", Vector3(0.035, 0.13, 0.05), Vector3(0, -0.06, -0.05), Color(0.5, 0.36, 0.26), 4.0)
+			g.crease = 1.0
+			var side := g.place(Vector3.ZERO, Vector3(0, PI / 2, 0))  # x runs forwards from here
+			var steel := Color(0.42, 0.42, 0.46)
+			g.slab("metal", [-0.04, 0.066, 0.19, 0.066, 0.196, 0.072, 0.196, 0.098, 0.186, 0.104, -0.034, 0.104, -0.044, 0.094], 0.03, steel, 0.985)
+			g.slab("metal", [-0.036, 0.046, 0.05, 0.046, 0.06, 0.054, 0.172, 0.054, 0.172, 0.067, -0.044, 0.067, -0.056, 0.074, -0.05, 0.058], 0.024, steel.darkened(0.25))
+			g.slab("wood", [-0.05, -0.066, -0.004, -0.066, 0.0, -0.05, 0.012, 0.047, -0.038, 0.047, -0.034, 0.02], 0.03, Color(0.62, 0.42, 0.28), 0.93)
+			g.slab("metal", [-0.054, -0.074, -0.002, -0.074, 0.0, -0.064, -0.052, -0.064], 0.026, steel.darkened(0.3))
+			g.tube("metal", [Vector3(0.01, 0.014, 0), Vector3(0.036, 0.01, 0), Vector3(0.056, 0.022, 0), Vector3(0.058, 0.048, 0)], [Vector2(0.002, 0.005), Vector2(0.002, 0.005), Vector2(0.002, 0.005), Vector2(0.002, 0.005)], 4, steel.darkened(0.25))
+			g.box("metal", Vector3(0.005, 0.024, 0.006), Vector3(0.024, 0.034, 0), STEEL, 3.0, Vector3(0, 0, 0.25))
+			g.box("metal", Vector3(0.012, 0.022, 0.008), Vector3(-0.05, 0.092, 0), steel.darkened(0.3), 3.0, Vector3(0, 0, 0.5))
+			g.box("metal", Vector3(0.05, 0.016, 0.002), Vector3(0.07, 0.092, -0.0152), STEEL.lightened(0.2))
+			for i in 5:
+				g.box("rubber", Vector3(0.004, 0.026, 0.0315), Vector3(-0.03 + 0.009 * i, 0.086, 0), Color(0.7, 0.7, 0.7))
+			g.box("metal", Vector3(0.01, 0.009, 0.004), Vector3(0.182, 0.108, 0), steel.darkened(0.3))
+			for z: float in [-0.006, 0.006]:
+				g.box("metal", Vector3(0.008, 0.009, 0.006), Vector3(-0.03, 0.108, z), steel.darkened(0.3))
+			g.cylinder("metal", 0.009, 0.004, Vector3(0.1965, 0.086, 0), STEEL, 7, -1.0, Vector3(0, 0, PI / 2))
+			g.cylinder("rubber", 0.006, 0.006, Vector3(0.1965, 0.086, 0), Color(0.3, 0.3, 0.3), 6, -1.0, Vector3(0, 0, PI / 2))
+			g.xf = side
+		"rocket":  # everybody knows this one: a tube, a wooden sleeve, two grips and a fat green onion on the end
+			g.crease = 1.0
+			var green := Color(0.46, 0.52, 0.34)
+			var lie := g.place(Vector3(0, 0.09, 0), Vector3(-PI / 2, 0, 0))  # y runs forwards from here
+			g.loft("metal", [[-0.42, 0.062, 0.062], [-0.4, 0.06, 0.06], [-0.3, 0.032, 0.032], [0.38, 0.032, 0.032]], 9, Vector3.ZERO, green.darkened(0.25), Vector2(2, 3))
+			g.loft("wood", [[-0.24, 0.036, 0.036], [-0.225, 0.043, 0.043], [-0.06, 0.043, 0.043], [-0.045, 0.036, 0.036]], 9, Vector3.ZERO, Color(0.72, 0.48, 0.3), Vector2(1, 1))
+			g.loft("metal", [[0.34, 0.036, 0.036], [0.36, 0.037, 0.037], [0.39, 0.036, 0.036]], 9, Vector3.ZERO, green.darkened(0.4))
+			g.loft("metal", [[0.38, 0.018, 0.018], [0.43, 0.026, 0.026], [0.47, 0.056, 0.056], [0.55, 0.056, 0.056], [0.65, 0.022, 0.022], [0.665, 0.01, 0.01]], 9, Vector3.ZERO, green)
+			g.loft("metal", [[0.485, 0.0572, 0.0572], [0.505, 0.0572, 0.0572]], 9, Vector3.ZERO, Color(0.9, 0.72, 0.2), Vector2(2, 1), Vector3.ZERO, false)
+			g.xf = lie
+			var side := g.place(Vector3.ZERO, Vector3(0, PI / 2, 0))
+			g.slab("wood", [-0.05, -0.062, -0.006, -0.062, 0.012, 0.046, -0.032, 0.046], 0.03, Color(0.55, 0.38, 0.26), 0.93)
+			g.box("metal", Vector3(0.12, 0.02, 0.026), Vector3(0.0, 0.054, 0), green.darkened(0.45))
+			g.tube("metal", [Vector3(0.01, 0.012, 0), Vector3(0.05, 0.012, 0), Vector3(0.058, 0.05, 0)], [Vector2(0.002, 0.005), Vector2(0.002, 0.005), Vector2(0.002, 0.005)], 4, green.darkened(0.45))
+			g.box("wood", Vector3(0.036, 0.09, 0.028), Vector3(0.17, 0.012, 0), Color(0.55, 0.38, 0.26), 3.0, Vector3(0, 0, -0.12), Vector2(1.15, 1))
+			g.box("metal", Vector3(0.008, 0.05, 0.012), Vector3(0.3, 0.145, 0), DARK)
+			g.box("metal", Vector3(0.012, 0.05, 0.02), Vector3(0.02, 0.145, 0), DARK)
+			g.xf = side
 		"shell":
-			g.cylinder("metal", 0.06, 0.4, Vector3.ZERO, Color(0.45, 0.5, 0.35), 8, -1.0, Vector3(PI / 2, 0, 0))
-			g.cylinder("metal", 0.065, 0.16, Vector3(0, 0, -0.27), Color(0.85, 0.25, 0.18), 8, 0.01, Vector3(-PI / 2, 0, 0))
+			g.crease = 1.0
+			var green := Color(0.46, 0.52, 0.34)
+			g.loft("metal", [[-0.24, 0.02, 0.02], [-0.22, 0.026, 0.026], [0.02, 0.022, 0.022], [0.08, 0.066, 0.066], [0.18, 0.066, 0.066], [0.31, 0.024, 0.024], [0.33, 0.01, 0.01]], 9, Vector3.ZERO, green, Vector2(2, 2), Vector3(-PI / 2, 0, 0))
+			g.loft("metal", [[0.1, 0.0672, 0.0672], [0.125, 0.0672, 0.0672]], 9, Vector3.ZERO, Color(0.9, 0.72, 0.2), Vector2(2, 1), Vector3(-PI / 2, 0, 0), false)
+			for i in 4:
+				var fin := g.place(Vector3.ZERO, Vector3(0, 0, TAU * i / 4.0))
+				g.box("metal", Vector3(0.006, 0.07, 0.09), Vector3(0, 0.05, 0.19), green.darkened(0.3), 2.0, Vector3(0.3, 0, 0))
+				g.xf = fin
 		"mine":
-			g.cylinder("metal", 0.2, 0.07, Vector3(0, 0.035, 0), Color(0.5, 0.52, 0.36), 10, 0.17)
-			g.cylinder("metal", 0.06, 0.04, Vector3(0, 0.085, 0), Color(0.9, 0.2, 0.15), 8)
-		"fast":
-			g.loft("food", [[0, 0.02, 0.02, 0.1], [0.12, 0.05, 0.05, 0.02], [0.3, 0.075, 0.075], [0.36, 0.03, 0.03]], 8, Vector3.ZERO, Color(1.0, 0.18, 0.08))
-			g.cylinder("food", 0.014, 0.12, Vector3(0, 0.41, 0), Color(0.3, 0.65, 0.2), 6)
-		"storage":
-			g.box("crate", Vector3(0.38, 0.38, 0.38), Vector3(0, 0.2, 0), Color(1.1, 0.95, 0.75), 0.0)
-			g.box("cloth", Vector3(0.4, 0.06, 0.4), Vector3(0, 0.2, 0), Color(0.3, 0.55, 0.95))
-		"price":
-			g.cylinder("metal", 0.2, 0.05, Vector3(0, 0.22, 0), Color(1.25, 0.95, 0.25), 12, -1.0, Vector3(PI / 2, 0, 0))
-			g.box("metal", Vector3(0.04, 0.24, 0.06), Vector3(0, 0.22, 0), Color(0.9, 0.62, 0.1))
-			g.box("metal", Vector3(0.14, 0.035, 0.06), Vector3(0, 0.27, 0), Color(0.9, 0.62, 0.1), 1.0, Vector3(0, 0, 0.3))
-			g.box("metal", Vector3(0.14, 0.035, 0.06), Vector3(0, 0.17, 0), Color(0.9, 0.62, 0.1), 1.0, Vector3(0, 0, 0.3))
-		"bomb":
-			g.ball("rubber", Vector3(0.17, 0.17, 0.17), Vector3(0, 0, 0), Color(1.0, 1.0, 1.1), 10)
-			g.cylinder("metal", 0.05, 0.05, Vector3(0, 0.17, 0), DARK)
-			g.cylinder("cloth", 0.012, 0.12, Vector3(0.02, 0.24, 0), Color(0.9, 0.8, 0.6), 5, -1.0, Vector3(0, 0, -0.4))
+			g.crease = 0.7
+			var green := Color(0.52, 0.55, 0.36)
+			g.loft("metal", [[0.0, 0.17, 0.17], [0.012, 0.195, 0.195], [0.04, 0.195, 0.195], [0.062, 0.15, 0.15], [0.062, 0.105, 0.105], [0.054, 0.1, 0.1]], 12, Vector3.ZERO, green, Vector2(6, 1))
+			g.loft("rubber", [[0.05, 0.092, 0.092], [0.074, 0.088, 0.088], [0.08, 0.07, 0.07]], 10, Vector3.ZERO, Color(1.3, 1.3, 1.1))
+			for i in 6:
+				var turn := g.place(Vector3.ZERO, Vector3(0, TAU * i / 6.0, 0))
+				g.box("metal", Vector3(0.022, 0.03, 0.02), Vector3(0, 0.028, 0.196), green.darkened(0.3))
+				g.box("metal", Vector3(0.014, 0.008, 0.055), Vector3(0, 0.081, 0.045), green.darkened(0.35))
+				g.xf = turn
+			g.cylinder("metal", 0.026, 0.02, Vector3(0, 0.088, 0), Color(0.95, 0.2, 0.14), 8, 0.02)
+			g.tube("metal", [Vector3(-0.05, 0.02, 0.19), Vector3(-0.045, 0.022, 0.235), Vector3(0.045, 0.022, 0.235), Vector3(0.05, 0.02, 0.19)], [0.006, 0.006, 0.006, 0.006], 4, DARK)
+		"fast":  # a chilli, bent the way they are
+			g.tube("food", [Vector3(0.1, 0.0, 0), Vector3(0.07, 0.05, 0), Vector3(0.02, 0.13, 0), Vector3(-0.004, 0.23, 0), Vector3(0.0, 0.31, 0), Vector3(0.0, 0.345, 0)], [0.004, 0.014, 0.034, 0.05, 0.05, 0.02], 8, Color(1.0, 0.18, 0.08), Vector3.BACK)
+			g.tube("food", [Vector3(0, 0.318, 0), Vector3(0, 0.345, 0), Vector3(0.006, 0.38, 0), Vector3(0.03, 0.43, 0)], [0.052, 0.032, 0.012, 0.014], 7, Color(0.35, 0.65, 0.2), Vector3.BACK)
+		"storage":  # a crate on somebody's back: straps, a buckle and a lid
+			g.box("crate", Vector3(0.38, 0.33, 0.38), Vector3(0, 0.175, 0), Color(1.1, 0.95, 0.75), 0.0)
+			g.box("wood", Vector3(0.41, 0.04, 0.41), Vector3(0, 0.36, 0), WOODY, 2.0, Vector3.ZERO, Vector2(0.94, 0.94))
+			for x: float in [-0.11, 0.11]:
+				g.box("cloth", Vector3(0.045, 0.39, 0.4), Vector3(x, 0.192, 0), Color(0.3, 0.55, 0.95))
+				g.box("cloth", Vector3(0.045, 0.012, 0.42), Vector3(x, 0.386, 0), Color(0.3, 0.55, 0.95))
+				for z: float in [-0.205, 0.205]:
+					g.box("metal", Vector3(0.065, 0.045, 0.012), Vector3(x, 0.24, z), Color(1.1, 0.95, 0.5))
+			for x: float in [-0.2, 0.2]:
+				g.tube("wood", [Vector3(x, 0.2, -0.07), Vector3(x * 1.13, 0.22, -0.06), Vector3(x * 1.13, 0.22, 0.06), Vector3(x, 0.2, 0.07)], [0.009, 0.009, 0.009, 0.009], 4, WOODY.darkened(0.3))
+		"price":  # a fat coin
+			var gold := Color(1.25, 0.95, 0.25)
+			var stand := g.place(Vector3(0, 0.22, 0), Vector3(PI / 2, 0, 0))
+			g.loft("metal", [[-0.026, 0.19, 0.19], [-0.02, 0.2, 0.2], [0.02, 0.2, 0.2], [0.026, 0.19, 0.19], [0.026, 0.168, 0.168], [0.018, 0.162, 0.162]], 16, Vector3.ZERO, gold, Vector2(4, 0.3))
+			g.loft("metal", [[-0.027, 0.162, 0.162], [-0.018, 0.168, 0.168]], 16, Vector3.ZERO, gold.darkened(0.15))
+			g.xf = stand
+			for part: Array in [[0.12, 0.03, 0.0, 0.295], [0.03, 0.07, -0.055, 0.26], [0.12, 0.03, 0.0, 0.222], [0.03, 0.07, 0.055, 0.185], [0.12, 0.03, 0.0, 0.148], [0.022, 0.23, 0.0, 0.222]]:
+				g.box("metal", Vector3(part[0], part[1], 0.062), Vector3(part[2], part[3], 0), Color(0.85, 0.56, 0.1))
+		"bomb":  # sticks of dynamite and an alarm clock
+			for i in 6:
+				var at := Vector3(-0.075 + 0.075 * (i % 3), 0, -0.036 + 0.072 * (i / 3))
+				g.loft("cloth", [[-0.15, 0.03, 0.03], [-0.145, 0.036, 0.036], [0.145, 0.036, 0.036], [0.15, 0.03, 0.03]], 8, at, Color(0.85, 0.16, 0.12), Vector2(1, 3))
+				g.tube("cloth", [at + Vector3(0, 0.14, 0), at + Vector3(0, 0.19, 0), Vector3(at.x * 0.3, 0.22, 0), Vector3(0, 0.21, 0)], [0.006, 0.006, 0.006, 0.006], 4, Color(0.9, 0.8, 0.6))
+			for y: float in [-0.085, 0.085]:
+				g.box("rubber", Vector3(0.234, 0.035, 0.15), Vector3(0, y, 0), Color.WHITE)
+			for z: float in [-0.078]:
+				g.cylinder("metal", 0.066, 0.036, Vector3(0, 0, z), Color(1.15, 0.85, 0.3), 10, -1.0, Vector3(PI / 2, 0, 0))
+				g.cylinder("grain", 0.054, 0.004, Vector3(0, 0, z - 0.019), Color(1.05, 1.03, 0.95), 10, -1.0, Vector3(PI / 2, 0, 0))
+				g.box("rubber", Vector3(0.007, 0.042, 0.004), Vector3(0, 0.018, z - 0.022), Color(0.4, 0.4, 0.4))
+				g.box("grain", Vector3(0.007, 0.03, 0.004), Vector3(0.012, 0.004, z - 0.022), Color(0.8, 0.1, 0.08), 1.0, Vector3(0, 0, -1.2))
+			for x: float in [-0.04, 0.04]:
+				g.tube("cloth", [Vector3(x, 0.05, -0.08), Vector3(x * 1.6, 0.13, -0.1), Vector3(x, 0.17, -0.04)], [0.005, 0.005, 0.005], 4, Color(1.0, 0.85, 0.2) if x > 0 else Color(0.3, 0.5, 1.0))
 		"heap":
+			g.crease = 1.0
 			for i in 9:
 				var a := i * 2.4
-				g.ball("food", Vector3(0.12 + 0.04 * (i % 3), 0.08, 0.1), Vector3(sin(a), 0, cos(a)) * (0.09 * (i % 4)) + Vector3(0, 0.05 + 0.02 * (i % 3), 0), [Color(0.62, 0.08, 0.07), Color(0.8, 0.28, 0.25), Color(0.45, 0.04, 0.05)][i % 3], 7)
-			g.xf = Transform3D(Basis.from_euler(Vector3(0.2, 0.6, 0)), Vector3(0.12, 0.1, -0.1))
-			_giblet(g, 1)
-			g.xf = Transform3D(Basis.from_euler(Vector3(-1.2, 0.2, 0.5)), Vector3(-0.2, 0.16, 0.05))
-			_giblet(g, 3)
-			g.xf = Transform3D.IDENTITY
+				Food._chunk(g, Vector3(sin(a), 0, cos(a)) * (0.09 * (i % 4)) + Vector3(0, 0.04 + 0.02 * (i % 3), 0), 0.12 + 0.02 * (i % 3), i, [Color(0.62, 0.08, 0.07), Color(0.8, 0.28, 0.25), Color(0.45, 0.04, 0.05)][i % 3])
+			for it: Array in [[1, 0.12, 0.13, -0.1, 0.2, 0.6, 0.2], [3, -0.2, 0.15, 0.05, -1.2, 0.2, 0.5], [2, 0.02, 0.13, 0.12, 0.0, 0.8, 0.0]]:
+				var turn := g.place(Vector3(it[1], it[2], it[3]), Vector3(it[4], it[5], it[6]))
+				_giblet(g, it[0])
+				g.xf = turn
+			Food.add(g, "ribs", Vector3(-0.03, 0.12, -0.09), Vector3(0.5, 0.9, 0.3), 1.2)
 		"giblet":
 			_giblet(g, n)
 		"stump":  # where something came off, one metre across
-			g.ball("food", Vector3(1.0, 0.5, 1.0), Vector3.ZERO, Color(0.55, 0.05, 0.04), 7)
-			for i in 5:
-				g.ball("food", Vector3(0.36, 0.3, 0.34), Vector3(0.58 * cos(i * 1.26), 0.3 + 0.12 * (i % 2), 0.58 * sin(i * 1.26)), [Color(0.75, 0.14, 0.11), Color(0.88, 0.45, 0.4), Color(0.6, 0.06, 0.05)][i % 3], 5)
-			g.cylinder("grain", 0.24, 0.9, Vector3(0.06, 0.6, 0), Color(0.95, 0.9, 0.78), 6, 0.2, Vector3(0.12, 0, 0.15))
+			g.crease = 1.0
+			g.loft("food", [[-0.35, 0.8, 0.8], [0.0, 1.0, 1.0], [0.18, 0.86, 0.9], [0.24, 0.3, 0.3]], 8, Vector3.ZERO, Color(0.6, 0.06, 0.05))
+			for i in 7:  # torn strips round the edge
+				var turn := g.place(Vector3.ZERO, Vector3(0, TAU * i / 7.0 + 0.2 * sin(i * 3.0), 0))
+				var long := 0.3 + 0.3 * absf(sin(i * 2.2))
+				g.tube("food", [Vector3(0, 0.0, 0.82), Vector3(0, 0.25, 0.86), Vector3(0, 0.25 + long, 0.7 + 0.3 * (i % 2))], [Vector2(0.12, 0.3), Vector2(0.1, 0.24), Vector2(0.02, 0.05)], 5, [Color(0.75, 0.14, 0.11), Color(0.9, 0.5, 0.42), Color(0.55, 0.05, 0.05)][i % 3], Vector3.BACK)
+				g.xf = turn
+			g.tube("grain", [Vector3(0.05, 0.1, 0), Vector3(0.08, 0.6, 0.02), Vector3(0.12, 0.95, 0.03)], [0.27, 0.22, 0.27], 7, Food.BONE, Vector3.BACK)
+			g.cylinder("food", 0.14, 0.03, Vector3(0.122, 0.955, 0.03), Color(0.65, 0.1, 0.08), 6)
 		"clipboard":
 			g.box("wood", Vector3(0.2, 0.28, 0.015), Vector3(0, 0.02, -0.06), Color(0.8, 0.6, 0.42), 4.0, Vector3(-0.6, 0, 0))
 			g.box("cloth", Vector3(0.17, 0.23, 0.018), Vector3(0, 0.015, -0.058), Color(1.05, 1.05, 1.0), 4.0, Vector3(-0.6, 0, 0))
+			var tilt := g.place(Vector3(0, 0.015, -0.058), Vector3(-0.6, 0, 0))
+			g.box("metal", Vector3(0.08, 0.03, 0.03), Vector3(0, 0.125, 0), STEEL)
+			for i in 6:  # a long list of what is wrong with your cart
+				for z: float in [-0.0095, 0.0095]:
+					g.box("rubber", Vector3(0.1 + 0.03 * (i % 2), 0.007, 0.001), Vector3(-0.01, 0.075 - 0.03 * i, z), Color.WHITE)
+			g.xf = tilt
 		"truck":
 			_truck(g)
 		"car":
@@ -184,53 +296,105 @@ static func _build(g: Geo, name: String, n: int) -> void:
 
 static func _giblet(g: Geo, n: int) -> void:
 	match n:
-		0:  # meat
-			g.ball("food", Vector3(0.09, 0.06, 0.07), Vector3.ZERO, Color(0.68, 0.1, 0.08), 6)
-			g.ball("food", Vector3(0.05, 0.05, 0.06), Vector3(0.05, 0.02, 0.02), Color(0.88, 0.5, 0.45), 6)
+		0:  # meat, with some fat on it
+			g.crease = 1.0
+			Food._chunk(g, Vector3.ZERO, 0.075, 2, Color(0.68, 0.1, 0.08))
+			Food._chunk(g, Vector3(0.05, 0.018, 0.02), 0.045, 5, Color(0.92, 0.58, 0.5))
+			Food._chunk(g, Vector3(-0.045, 0.02, -0.02), 0.035, 3, Color(0.5, 0.05, 0.05))
 		1:  # bone
-			g.cylinder("grain", 0.018, 0.24, Vector3.ZERO, Color(0.95, 0.9, 0.78), 6, -1.0, Vector3(0, 0, PI / 2))
-			for s: float in [-1.0, 1.0]:
-				g.ball("grain", Vector3(0.03, 0.028, 0.03), Vector3(0.12 * s, 0.014, 0.012), Color(0.95, 0.9, 0.78), 6)
-				g.ball("grain", Vector3(0.03, 0.028, 0.03), Vector3(0.12 * s, -0.01, -0.014), Color(0.95, 0.9, 0.78), 6)
-			g.ball("food", Vector3(0.06, 0.035, 0.035), Vector3(-0.05, 0, 0), Color(0.68, 0.1, 0.08), 6)
+			Food._bone(g, Vector3(-0.12, 0, 0), Vector3(0.12, 0, 0), 0.017)
+			g.tube("food", [Vector3(-0.095, 0, 0), Vector3(-0.06, 0.004, 0), Vector3(-0.02, 0, 0.004), Vector3(0.02, 0.012, 0.01)], [0.016, 0.034, 0.03, 0.005], 6, Color(0.68, 0.1, 0.08))
 		2:  # guts
-			for i in 7:
-				g.ball("food", Vector3(0.05, 0.035, 0.035), Vector3(-0.15 + 0.05 * i, 0.02 * sin(i * 1.9), 0.045 * cos(i * 1.7)), Color(0.9, 0.5, 0.48), 6)
+			var path: Array = []
+			var radii: Array = []
+			for i in 13:
+				path.append(Vector3(-0.15 + 0.025 * i, 0.022 + 0.016 * sin(i * 1.3), 0.055 * sin(i * 1.05)))
+				radii.append(0.008 if i in [0, 12] else 0.021 + 0.005 * sin(i * 2.6))
+			g.tube("food", path, radii, 6, Color(0.92, 0.52, 0.5), Vector3.UP, Vector2(1, 6))
 		3:  # hand
-			g.box("grain", Vector3(0.075, 0.03, 0.09), Vector3.ZERO, Color(0.9, 0.7, 0.55))
-			for i in 4:
-				g.box("grain", Vector3(0.015, 0.02, 0.07), Vector3(-0.028 + 0.019 * i, 0.004, -0.075), Color(0.9, 0.7, 0.55), 1.0, Vector3(-0.3, 0, 0))
-			g.ball("food", Vector3(0.035, 0.022, 0.03), Vector3(0, 0, 0.055), Color(0.6, 0.06, 0.06), 6)
-		4:  # eye
-			g.ball("grain", Vector3(0.045, 0.045, 0.045), Vector3.ZERO, Color(1.05, 1.03, 0.98), 8)
-			g.ball("grain", Vector3(0.022, 0.022, 0.01), Vector3(0, 0, -0.04), Color(0.2, 0.35, 0.5), 6)
+			var back := g.place(Vector3(0, 0.0, -0.03), Vector3(0, 0, PI / 2))
+			Hands.add(g, Color(0.9, 0.7, 0.55), Hands.CAN, 1.0, 0.0)
+			g.xf = back
+			Food._chunk(g, Vector3(0, 0.045, 0.06), 0.028, 4, Color(0.6, 0.06, 0.06))
+			g.tube("grain", [Vector3(0, 0.045, 0.06), Vector3(0.002, 0.045, 0.1)], [0.01, 0.012], 5, Food.BONE)
+		4:  # eye, and what it hung on
+			g.crease = 1.0
+			g.loft("grain", [[-0.045, 0.016, 0.016], [-0.03, 0.034, 0.034], [0.0, 0.045, 0.045], [0.03, 0.034, 0.034], [0.04, 0.022, 0.022]], 9, Vector3.ZERO, Color(1.05, 1.03, 0.98), Vector2.ONE, Vector3(-PI / 2, 0, 0))
+			g.cylinder("grain", 0.022, 0.004, Vector3(0, 0, -0.041), Color(0.25, 0.5, 0.75), 9, 0.018, Vector3(-PI / 2, 0, 0))
+			g.cylinder("grain", 0.01, 0.004, Vector3(0, 0, -0.044), Color(0.04, 0.04, 0.05), 7, -1.0, Vector3(-PI / 2, 0, 0))
+			g.tube("food", [Vector3(0, 0, 0.038), Vector3(0.012, -0.012, 0.07), Vector3(-0.012, -0.028, 0.1), Vector3(0.01, -0.034, 0.13)], [0.014, 0.009, 0.007, 0.003], 5, Color(0.75, 0.15, 0.13))
 		5:  # boot, still occupied
-			g.box("grain", Vector3(0.1, 0.09, 0.25), Vector3.ZERO, Color(0.24, 0.17, 0.12), 1.0, Vector3.ZERO, Vector2(0.8, 0.75))
-			g.cylinder("food", 0.04, 0.08, Vector3(0, 0.07, 0.06), Color(0.68, 0.1, 0.08), 7)
+			var leather := Color(0.42, 0.28, 0.18)
+			var side := g.place(Vector3.ZERO, Vector3(0, PI / 2, 0))  # x runs towards the toes
+			g.slab("grain", [-0.09, -0.035, 0.14, -0.035, 0.15, -0.012, 0.12, 0.012, 0.055, 0.028, 0.02, 0.055, 0.012, 0.11, -0.085, 0.11, -0.095, 0.03], 0.088, leather, 0.88)
+			g.slab("rubber", [-0.1, -0.05, 0.15, -0.05, 0.16, -0.034, -0.1, -0.034], 0.094, Color(0.9, 0.9, 0.9))
+			g.box("rubber", Vector3(0.05, 0.02, 0.092), Vector3(-0.074, -0.058, 0), Color(0.9, 0.9, 0.9))
+			for i in 4:
+				g.box("cloth", Vector3(0.006, 0.006, 0.05), Vector3(0.022 + 0.013 * i, 0.09 - 0.017 * i, 0) if i < 3 else Vector3(0.075, 0.03, 0), Color(0.95, 0.9, 0.8))
+			g.tube("cloth", [Vector3(-0.036, 0.09, 0), Vector3(-0.036, 0.135, 0), Vector3(-0.036, 0.14, 0)], [Vector2(0.037, 0.04), Vector2(0.036, 0.038), Vector2(0.03, 0.032)], 8, Color(0.95, 0.95, 0.9), Vector3.RIGHT)
+			g.tube("food", [Vector3(-0.036, 0.13, 0), Vector3(-0.036, 0.155, 0), Vector3(-0.036, 0.16, 0)], [0.029, 0.031, 0.016], 7, Color(0.68, 0.1, 0.08), Vector3.RIGHT)
+			g.tube("grain", [Vector3(-0.036, 0.15, 0), Vector3(-0.034, 0.195, 0.003)], [0.011, 0.013], 5, Food.BONE, Vector3.RIGHT)
+			g.xf = side
+
+
+const NAAN := [-0.03, -0.13, 0.03, -0.132, 0.085, -0.1, 0.112, -0.045, 0.108, 0.02, 0.08, 0.085, 0.035, 0.14, 0.005, 0.158, -0.03, 0.142, -0.078, 0.085, -0.108, 0.02, -0.113, -0.045, -0.085, -0.1]
+
+
+static func _lemon(g: Geo, at: Vector3, r: float, rot: Vector3) -> void:
+	var old := g.place(at, rot)
+	g.cylinder("food", r, 0.01, Vector3.ZERO, Color(1.05, 0.86, 0.1), 9)
+	g.cylinder("food", r * 0.86, 0.0112, Vector3.ZERO, Color(1.1, 1.08, 0.8), 9)
+	for i in 6:
+		var turn := g.place(Vector3.ZERO, Vector3(0, TAU * i / 6.0, 0))
+		for s: float in [-1.0, 1.0]:
+			var a := Vector3(0, 0.0062 * s, r * 0.12)
+			var b := Vector3(r * 0.32, 0.0062 * s, r * 0.72)
+			var c := Vector3(-r * 0.32, 0.0062 * s, r * 0.72)
+			if s > 0.0:
+				g.tri("food", a, c, b, Color(1.05, 0.93, 0.3))
+			else:
+				g.tri("food", a, b, c, Color(1.05, 0.93, 0.3))
+		g.xf = turn
+	g.xf = old
 
 
 ## Finished food. Toppings are added separately so they can be switched on.
 static func _dish(g: Geo, who: int) -> void:
+	g.crease = 1.0
 	match who:
 		Rules.FRANK:
-			var bun := Color(1.0, 0.72, 0.38)
+			# A paper boat, a bun that is open at the top, and a sausage too long for it.
 			for s: float in [-1.0, 1.0]:
-				g.loft("food", [[-0.14, 0.015, 0.02], [-0.11, 0.035, 0.04], [0.11, 0.035, 0.04], [0.14, 0.015, 0.02]], 7, Vector3(s * 0.035, 0.035, 0), bun, Vector2.ONE, Vector3(PI / 2, 0, 0))
-			g.loft("food", [[-0.16, 0.01, 0.01], [-0.14, 0.026, 0.026], [0.14, 0.026, 0.026], [0.16, 0.01, 0.01]], 7, Vector3(0, 0.06, 0), Color(0.78, 0.34, 0.18), Vector2.ONE, Vector3(PI / 2, 0, 0))
+				g.box("cloth", Vector3(0.004, 0.045, 0.27), Vector3(s * 0.066, 0.024, 0), Color(1.0, 0.97, 0.9), 4.0, Vector3(0, 0, -s * 0.35))
+				g.box("cloth", Vector3(0.0045, 0.012, 0.271), Vector3(s * 0.071, 0.038, 0), Color(0.88, 0.2, 0.16), 4.0, Vector3(0, 0, -s * 0.35))
+				g.box("cloth", Vector3(0.12, 0.04, 0.004), Vector3(0, 0.022, s * 0.136), Color(1.0, 0.97, 0.9), 4.0, Vector3(s * 0.3, 0, 0))
+				g.tube("food", [Vector3(s * 0.018, 0.034, -0.142), Vector3(s * 0.027, 0.036, -0.128), Vector3(s * 0.034, 0.039, -0.09), Vector3(s * 0.036, 0.04, 0), Vector3(s * 0.034, 0.039, 0.09), Vector3(s * 0.027, 0.036, 0.128), Vector3(s * 0.018, 0.034, 0.142)],
+					[Vector2(0.01, 0.01), Vector2(0.027, 0.021), Vector2(0.034, 0.026), Vector2(0.035, 0.027), Vector2(0.034, 0.026), Vector2(0.027, 0.021), Vector2(0.01, 0.01)], 7, Color(1.0, 0.7, 0.36), Vector3.UP, Vector2(1, 3))
+			g.box("cloth", Vector3(0.12, 0.004, 0.27), Vector3(0, 0.004, 0), Color(0.95, 0.9, 0.82), 4.0)
+			g.box("food", Vector3(0.05, 0.03, 0.23), Vector3(0, 0.025, 0), Color(1.0, 0.86, 0.6))
+			g.tube("food", [Vector3(0, 0.07, -0.18), Vector3(0, 0.068, -0.172), Vector3(0, 0.063, -0.15), Vector3(0, 0.058, 0), Vector3(0, 0.063, 0.15), Vector3(0, 0.068, 0.172), Vector3(0, 0.07, 0.18)], [0.007, 0.012, 0.024, 0.026, 0.024, 0.012, 0.007], 7, Color(0.78, 0.32, 0.17), Vector3.UP, Vector2(1, 3))
 		Rules.LEE:
-			g.loft("grain", [[0, 0.05, 0.05], [0.05, 0.095, 0.095], [0.085, 0.11, 0.11]], 9, Vector3.ZERO, Color(0.95, 0.96, 1.0))
-			g.loft("cloth", [[0.055, 0.1, 0.1], [0.07, 0.106, 0.106]], 9, Vector3.ZERO, Color(0.25, 0.4, 0.8), Vector2.ONE, Vector3.ZERO, false)
-			g.cylinder("broth", 0.1, 0.012, Vector3(0, 0.082, 0), Color(0.85, 0.55, 0.25), 9)
-			for i in 4:
-				g.ball("food", Vector3(0.045, 0.022, 0.045), Vector3(sin(i * 1.57) * 0.04, 0.095, cos(i * 1.57) * 0.04), Color(1.0, 0.86, 0.5), 6)
+			g.loft("grain", [[0, 0.052, 0.052], [0.012, 0.05, 0.05], [0.03, 0.078, 0.078], [0.08, 0.108, 0.108], [0.087, 0.112, 0.112], [0.087, 0.104, 0.104], [0.072, 0.1, 0.1]], 10, Vector3.ZERO, Color(0.95, 0.96, 1.0), Vector2(3, 1), Vector3.ZERO, false)
+			g.loft("cloth", [[0.056, 0.0945, 0.0945], [0.07, 0.103, 0.103]], 10, Vector3.ZERO, Color(0.25, 0.4, 0.8), Vector2.ONE, Vector3.ZERO, false)
+			g.cylinder("broth", 0.102, 0.012, Vector3(0, 0.072, 0), Color(0.85, 0.55, 0.25), 10)
+			var old := g.place(Vector3(0, 0.072, 0))
+			Food.nest(g, 0.085, 0.0075, 6, Color(1.0, 0.86, 0.5))
+			g.xf = old
+			for s: float in [-1.0, 1.0]:  # chopsticks across the rim
+				g.tube("wood", [Vector3(-0.13, 0.098, 0.045 + s * 0.006), Vector3(0.15, 0.094, 0.062 + s * 0.012)], [0.003, 0.0048], 4, Color(0.75, 0.3, 0.2))
 		Rules.RAJ:
-			g.cylinder("metal", 0.14, 0.015, Vector3(0, 0.008, 0), STEEL, 10)
-			g.loft("food", [[0.015, 0.1, 0.12, 0.01], [0.035, 0.105, 0.125, 0.01], [0.045, 0.06, 0.07, 0.01]], 9, Vector3(-0.02, 0, 0), Color(0.98, 0.78, 0.48))
+			g.loft("metal", [[0.0, 0.135, 0.135], [0.006, 0.145, 0.145], [0.02, 0.155, 0.155], [0.02, 0.149, 0.149], [0.007, 0.14, 0.14]], 12, Vector3.ZERO, STEEL, Vector2(4, 1))
+			var old := g.place(Vector3(-0.015, 0.026, 0.0), Vector3(-PI / 2, 0.35, 0))
+			g.slab("food", NAAN, 0.03, Color(0.98, 0.78, 0.48), 0.88, Color(0.92, 0.64, 0.36))
+			for i in 8:  # blisters, some of them burnt
+				g.loft("food", [[0.0, 0.021 - 0.001 * i, 0.018], [0.005, 0.012, 0.01], [0.0065, 0.003, 0.003]], 6, Vector3(0.072 * sin(i * 2.4), 0.01 + 0.085 * cos(i * 1.9), 0.0145), Color(0.6, 0.34, 0.16) if i % 2 else Color(1.0, 0.86, 0.6), Vector2.ONE, Vector3(PI / 2, 0, 0))
+			g.xf = old
 		Rules.FIZZ:
-			g.loft("cloth", [[0.0, 0.04, 0.04], [0.16, 0.058, 0.058]], 9, Vector3.ZERO, Color(0.95, 0.95, 1.0))
-			g.loft("cloth", [[0.05, 0.048, 0.048], [0.11, 0.055, 0.055]], 9, Vector3.ZERO, Color(0.25, 0.45, 0.9), Vector2(2, 1), Vector3.ZERO, false)
-			g.cylinder("broth", 0.053, 0.01, Vector3(0, 0.155, 0), Color(0.6, 0.28, 0.12), 9)
-			g.cylinder("cloth", 0.007, 0.16, Vector3(0.025, 0.2, 0), Color(1.0, 0.4, 0.35), 5, -1.0, Vector3(0, 0, -0.2))
+			g.loft("cloth", [[0.0, 0.038, 0.038], [0.155, 0.056, 0.056], [0.156, 0.06, 0.06], [0.164, 0.06, 0.06], [0.164, 0.052, 0.052], [0.158, 0.051, 0.051]], 10, Vector3.ZERO, Color(0.95, 0.95, 1.0), Vector2(2, 1), Vector3.ZERO, false)
+			g.loft("cloth", [[0.045, 0.0438, 0.0438], [0.115, 0.052, 0.052]], 10, Vector3.ZERO, Color(0.25, 0.45, 0.9), Vector2(2, 1), Vector3.ZERO, false)
+			g.loft("cloth", [[0.07, 0.0472, 0.0472], [0.088, 0.0493, 0.0493]], 10, Vector3.ZERO, Color(1.0, 0.55, 0.2), Vector2(2, 1), Vector3.ZERO, false)
+			g.cylinder("broth", 0.052, 0.01, Vector3(0, 0.153, 0), Color(0.6, 0.28, 0.12), 10)
+			g.tube("cloth", [Vector3(0.012, 0.13, 0), Vector3(0.026, 0.225, 0), Vector3(0.034, 0.24, 0), Vector3(0.066, 0.258, 0)], [0.0065, 0.0065, 0.0065, 0.0065], 6, Color(1.0, 0.35, 0.3), Vector3.BACK, Vector2(1, 4))
 
 
 static func topping(who: int, which: int) -> ArrayMesh:
@@ -239,26 +403,44 @@ static func topping(who: int, which: int) -> ArrayMesh:
 		return _cache[key]
 	var g := Geo.new()
 	g.asset = "dish_" + OWNERS[who]
+	g.crease = 1.0
 	var i := who * 2 + which
 	match i:
-		0, 1:
-			for k in 7:
-				g.box("food", Vector3(0.012, 0.012, 0.045), Vector3((0.014 if k % 2 else -0.014) + (0.012 if i else -0.012), 0.09, -0.11 + 0.036 * k), Color(0.95, 0.1, 0.05) if i == 0 else Color(1.0, 0.82, 0.05), 1.0, Vector3(0, 0.7 if k % 2 else -0.7, 0))
+		0, 1:  # one squirt from end to end
+			var path: Array = []
+			var radii: Array = []
+			for k in 13:
+				path.append(Vector3((0.013 if k % 2 else -0.013) + (0.008 if i else -0.008), 0.086 + 0.0004 * absf(k - 6.0) ** 1.3, -0.132 + 0.022 * k))
+				radii.append(0.0025 if k in [0, 12] else 0.0062)
+			g.tube("food", path, radii, 5, Color(0.95, 0.1, 0.05) if i == 0 else Color(1.0, 0.82, 0.05))
 		2:
-			for k in 7:
-				g.cylinder("food", 0.012, 0.012, Vector3(sin(k * 2.4) * 0.06, 0.115, cos(k * 2.4) * 0.05), Color(0.35, 0.85, 0.25), 6)
-		3:
-			g.ball("food", Vector3(0.036, 0.02, 0.03), Vector3(0.03, 0.115, -0.02), Color(1.1, 1.1, 1.05))
-			g.ball("food", Vector3(0.018, 0.012, 0.018), Vector3(0.03, 0.13, -0.02), Color(1.1, 0.6, 0.1))
-		4:
-			g.ball("food", Vector3(0.06, 0.015, 0.05), Vector3(-0.03, 0.05, 0.03), Color(1.0, 0.5, 0.05))
-		5:
-			g.ball("food", Vector3(0.05, 0.015, 0.045), Vector3(0.0, 0.052, -0.05), Color(0.35, 0.75, 0.15))
+			for k in 10:
+				var at := Vector3(sin(k * 2.4) * (0.02 + 0.006 * k), 0.112, cos(k * 2.4) * (0.02 + 0.005 * k))
+				g.tube("food", [at - Vector3(0, 0.005, 0), at + Vector3(0.002, 0.006, 0.002)], [0.0095, 0.0095], 6, Color(0.35, 0.85, 0.25) if k % 3 else Color(0.8, 1.0, 0.6), Vector3.BACK)
+		3:  # half an egg, cut side up
+			for s: float in [-1.0, 1.0]:
+				var old := g.place(Vector3(0.028 + 0.012 * s, 0.112, -0.022 + 0.032 * s), Vector3(0.15, 0.5 * s, -0.2))
+				g.loft("food", [[-0.02, 0.01, 0.014], [-0.008, 0.022, 0.028], [0.004, 0.024, 0.031]], 8, Vector3.ZERO, Color(1.1, 1.1, 1.05))
+				g.loft("food", [[0.003, 0.0125, 0.0125], [0.006, 0.0115, 0.0115]], 7, Vector3(0, 0, 0.004), Color(1.1, 0.6, 0.1))
+				g.xf = old
+		4, 5:  # a puddle with bits in it
+			var red := i == 4
+			var mid := Vector3(-0.03, 0.043, 0.03) if red else Vector3(0.0, 0.043, -0.05)
+			var c := Color(1.0, 0.46, 0.05) if red else Color(0.35, 0.75, 0.15)
+			g.boxy = 0.25
+			g.loft("food", [[0.0, 0.062, 0.048], [0.007, 0.056, 0.043], [0.011, 0.036, 0.028, 0.004]], 8, mid, c, Vector2.ONE, Vector3(0, 0.6, 0))
+			g.boxy = 0.0
+			for k in 4:
+				var at := mid + Vector3(sin(k * 1.9) * 0.03, 0.012, cos(k * 1.9) * 0.02)
+				if red:
+					Food._chunk(g, at, 0.013, k, Color(0.72, 0.3, 0.1))
+				else:
+					Food._leaf(g, [at - Vector3(0, 0, 0.012), at + Vector3(0, 0.005, 0), at + Vector3(0, 0, 0.014)], [0.003, 0.009, 0.002], Color(0.25, 0.55, 0.15), Color(0.5, 0.88, 0.3))
 		6:
 			for k in 3:
-				g.box("grain", Vector3(0.03, 0.03, 0.03), Vector3(sin(k * 2.1) * 0.025, 0.165, cos(k * 2.1) * 0.025), Color(0.85, 0.97, 1.05), 1.0, Vector3(k, k, 0))
-		7:
-			g.cylinder("food", 0.032, 0.01, Vector3(-0.045, 0.17, 0), Color(1.05, 0.9, 0.15), 9, -1.0, Vector3(PI / 2, 0, 0.2))
+				g.box("grain", Vector3(0.03, 0.028, 0.03), Vector3(sin(k * 2.1) * 0.025, 0.162, cos(k * 2.1) * 0.025), Color(0.85, 0.97, 1.05), 1.0, Vector3(k, k, 0), Vector2(0.85, 0.85))
+		7:  # hooked on the rim
+			_lemon(g, Vector3(-0.056, 0.172, 0), 0.032, Vector3(PI / 2, 0.2, 0))
 	_cache[key] = g.build()
 	return _cache[key]
 
@@ -302,6 +484,384 @@ static func _car(g: Geo, c: Color) -> void:
 		g.box("metal", Vector3(1.72, 0.14, 0.14), Vector3(0, 0.45, z), STEEL)
 
 
+## Cloth or tiles: the same sheet from both sides, darker underneath. Corners anticlockwise from above.
+static func _sheet(g: Geo, tex: String, a: Vector3, b: Vector3, c: Vector3, d: Vector3, color: Color, tiles := Vector2.ONE, under := "", under_color := Color(-1, 0, 0)) -> void:
+	g.quad(tex, a, b, c, d, color, tiles)
+	g.quad(under if under else tex, b, a, d, c, under_color if under_color.r >= 0.0 else color.darkened(0.25), tiles)
+
+
+## Something that shines by itself, whatever the light.
+static func _glowing(g: Geo, amount: float, draw: Callable) -> void:
+	var lit := Geo.new()
+	lit.asset = g.asset
+	lit.crease = 1.0
+	draw.call(lit)
+	g.merge(lit, Transform3D.IDENTITY, 0.0, amount)
+
+
+## The shelf customers eat off, at the same height on every cart.
+static func _shelf(g: Geo, tex: String, color: Color, legs: Color) -> void:
+	g.box(tex, Vector3(1.7, 0.035, 0.24), Vector3(0, 1.13, -0.46), color, 1.5)
+	for x: float in [-0.75, 0.0, 0.75]:
+		g.box(tex, Vector3(0.05, 0.14, 0.16), Vector3(x, 1.05, -0.46), legs, 2.0)
+
+
+static func _wheel_with_spokes(g: Geo, hub: Vector3, r: float, spokes: int, rim: String, rim_color: Color, thick: float, spoke_color: Color, spoke: float) -> void:
+	for i in 14:
+		var a := TAU * i / 14.0
+		g.box(rim, Vector3(thick, thick * 0.8, r * 0.47), hub + Vector3(0, cos(a), sin(a)) * (r - thick * 0.4), rim_color, 2.0, Vector3(a, 0, 0))
+	for i in spokes:
+		g.box("wood" if rim == "wood" else "metal", Vector3(spoke, r * 1.86, spoke), hub, spoke_color, 2.0, Vector3(PI * i / spokes, 0, 0))
+	g.cylinder("metal", r * 0.17, thick + 0.06, hub, STEEL, 8, -1.0, Vector3(0, 0, PI / 2))
+
+
+## Lee's: dark lacquer, drawers, a curved tiled roof, lanterns, and short curtains in his player colour.
+static func _noodle_stall(g: Geo, team: Color) -> void:
+	var lacquer := Color(0.85, 0.22, 0.15)
+	var dark := Color(0.6, 0.4, 0.3)
+	g.box("wood", Vector3(1.94, 0.56, 0.88), Vector3(0, 0.67, 0), lacquer, 1.0)
+	for x: float in [-0.97, 0.97]:
+		for z: float in [-0.44, 0.44]:
+			g.box("wood", Vector3(0.09, 2.1, 0.09), Vector3(x, 1.4, z), dark, 2.0)
+		g.box("wood", Vector3(0.06, 0.08, 0.9), Vector3(x, 2.36, 0), dark, 2.0)
+	for z: float in [-0.45, 0.45]:
+		g.box("wood", Vector3(1.96, 0.06, 0.05), Vector3(0, 0.4, z), dark, 2.0)
+		g.box("wood", Vector3(2.3, 0.08, 0.06), Vector3(0, 2.4, z), dark, 2.0)
+	for i in 8:  # drawers for whatever goes in the soup
+		var at := Vector3(-0.66 + 0.44 * (i % 4), 0.55 + 0.23 * (i / 4), 0.445)
+		g.box("wood", Vector3(0.4, 0.19, 0.025), at, lacquer.lightened(0.12), 1.5)
+		g.cylinder("metal", 0.018, 0.03, at + Vector3(0, 0, 0.022), Color(1.0, 0.8, 0.35), 6, -1.0, Vector3(PI / 2, 0, 0))
+	g.box("wood", Vector3(1.88, 0.46, 0.03), Vector3(0, 0.67, -0.45), dark, 1.0)
+	g.box("sign_noodle", Vector3(1.8, 0.4, 0.03), Vector3(0, 0.67, -0.46), Color.WHITE, 0.0)
+	g.box("wood", Vector3(2.2, 0.06, 1.08), Vector3(0, 0.96, 0), WOODY.darkened(0.25), 1.0)
+	_shelf(g, "wood", WOODY.darkened(0.1), dark)
+	for x: float in [-1.09, 1.09]:
+		_wheel_with_spokes(g, Vector3(x, 0.38, -0.12), 0.38, 4, "wood", dark, 0.065, lacquer, 0.035)
+		g.box("wood", Vector3(0.06, 0.4, 0.06), Vector3(x * 0.78, 0.2, 0.36), dark, 2.0)
+		g.tube("wood", [Vector3(x * 0.78, 0.76, 0.42), Vector3(x * 0.78, 0.8, 0.86), Vector3(x * 0.78, 0.86, 1.0)], [0.026, 0.026, 0.022], 6, dark.lightened(0.1))
+	g.cylinder("metal", 0.03, 2.1, Vector3(0, 0.38, -0.12), DARK, 6, -1.0, Vector3(0, 0, PI / 2))
+	g.cylinder("wood", 0.025, 1.76, Vector3(0, 0.8, 0.86), dark.lightened(0.1), 7, -1.0, Vector3(0, 0, PI / 2))
+	# The roof sags in the middle of each slope and turns up at the corners.
+	var tiles := Color(0.62, 1.0, 1.0)
+	var across := [Vector2(-1.32, 0.13), Vector2(-0.95, 0.03), Vector2(0.0, 0.0), Vector2(0.95, 0.03), Vector2(1.32, 0.13)]
+	var down := [Vector2(0.0, 2.98), Vector2(0.3, 2.74), Vector2(0.64, 2.57), Vector2(0.98, 2.5)]
+	for s: float in [-1.0, 1.0]:
+		for i in 4:
+			for k in 3:
+				var at := func(n: int, m: int) -> Vector3:
+					return Vector3(across[n].x, down[m].y + across[n].y * (0.35 + 0.22 * m), down[m].x * s)
+				var l := i if s > 0.0 else i + 1
+				var r := i + 1 if s > 0.0 else i
+				_sheet(g, "roof", at.call(l, k + 1), at.call(r, k + 1), at.call(r, k), at.call(l, k), tiles, Vector2(absf(across[i].x - across[i + 1].x) * 1.5, 0.5), "wood", dark)
+		g.tube("wood", [Vector3(-1.32, 2.62, 0.98 * s), Vector3(-0.95, 2.51, 0.98 * s), Vector3(0, 2.48, 0.98 * s), Vector3(0.95, 2.51, 0.98 * s), Vector3(1.32, 2.62, 0.98 * s)], [0.028, 0.026, 0.026, 0.026, 0.028], 5, lacquer)
+		g.box("wood", Vector3(0.03, 0.46, 0.7), Vector3(s * 0.97, 2.62, 0), lacquer.darkened(0.15), 1.5, Vector3.ZERO, Vector2(1.0, 0.1))
+	g.tube("wood", [Vector3(-1.42, 3.12, 0), Vector3(-1.32, 3.04, 0), Vector3(-0.95, 3.0, 0), Vector3(0.95, 3.0, 0), Vector3(1.32, 3.04, 0), Vector3(1.42, 3.12, 0)], [0.02, 0.048, 0.044, 0.044, 0.048, 0.02], 6, lacquer)
+	# Curtains, short enough to see who is queueing.
+	for i in 5:
+		var x := -0.76 + 0.38 * i
+		var kick := 0.05 * sin(i * 2.3)
+		_sheet(g, "cloth", Vector3(x + 0.175, 2.06, -0.47 + kick), Vector3(x - 0.175, 2.06, -0.47 + kick), Vector3(x - 0.18, 2.37, -0.485), Vector3(x + 0.18, 2.37, -0.485), team, Vector2(0.6, 0.6))
+		for side: float in [-1.0, 1.0]:
+			g.cylinder("cloth", 0.058, 0.004, Vector3(x, 2.2, -0.478 + kick * 0.55 + 0.006 * side), Color(1.0, 0.97, 0.9), 9, -1.0, Vector3(PI / 2 - kick * 2.0, 0, 0))
+	# Paper lanterns.
+	_glowing(g, 0.55, func(lit: Geo) -> void:
+		for x: float in [-1.16, 1.16]:
+			lit.loft("cloth", [[-0.17, 0.05, 0.05], [-0.14, 0.09, 0.09], [-0.06, 0.125, 0.125], [0.06, 0.125, 0.125], [0.14, 0.09, 0.09], [0.17, 0.05, 0.05]], 10, Vector3(x, 2.13, -0.62), Color(0.95, 0.2, 0.12), Vector2(3, 1)))
+	for x: float in [-1.16, 1.16]:
+		var at := Vector3(x, 2.13, -0.62)
+		for y: float in [-0.18, 0.18]:
+			g.cylinder("rubber", 0.055, 0.035, at + Vector3(0, y, 0), Color.WHITE, 8)
+		g.tube("rubber", [at + Vector3(0, 0.19, 0), Vector3(x, 2.5, -0.62)], [0.006, 0.006], 4, Color.WHITE)
+		g.tube("cloth", [at + Vector3(0, -0.19, 0), at + Vector3(0, -0.22, 0), at + Vector3(0, -0.34, 0)], [0.008, 0.02, 0.012], 5, Color(1.0, 0.8, 0.25))
+	# A jar of chopsticks.
+	g.loft("grain", [[0.0, 0.04, 0.04], [0.1, 0.046, 0.046]], 8, Vector3(-0.93, 0.99, 0.3), Color(0.25, 0.4, 0.8))
+	for i in 6:
+		g.tube("wood", [Vector3(-0.93, 1.05, 0.3), Vector3(-0.93 + 0.04 * sin(i * 2.0), 1.24, 0.3 + 0.04 * cos(i * 2.0))], [0.004, 0.005], 4, Color(0.85, 0.5, 0.3))
+
+
+## Raj's: a flat barrow on four bicycle wheels, painted like a lorry, with a clay oven on the end and a tent on top.
+static func _tandoor_cart(g: Geo, team: Color) -> void:
+	var teal := Color(0.2, 0.68, 0.7)
+	var orange := Color(0.98, 0.55, 0.14)
+	var pink := Color(0.9, 0.25, 0.5)
+	g.box("grain", Vector3(1.98, 0.36, 0.9), Vector3(0, 0.76, 0), teal, 1.0)
+	for z: float in [-0.455, 0.455]:
+		for y: float in [0.6, 0.925]:
+			g.box("cloth", Vector3(2.0, 0.04, 0.016), Vector3(0, y, z), orange, 1.0)
+	for i in 9:  # painted diamonds on Raj's side
+		g.box("cloth", Vector3(0.13, 0.13, 0.014), Vector3(-0.84 + 0.21 * i, 0.76, 0.452), [orange, pink, Color(1.0, 0.9, 0.35)][i % 3], 1.0, Vector3(0, 0, PI / 4))
+		g.box("cloth", Vector3(0.06, 0.06, 0.018), Vector3(-0.84 + 0.21 * i, 0.76, 0.452), Color(1.0, 0.97, 0.9), 1.0, Vector3(0, 0, PI / 4))
+	for x: float in [-0.985, 0.985]:
+		for i in 3:
+			g.box("cloth", Vector3(0.016, 0.15, 0.15), Vector3(x, 0.76, -0.27 + 0.27 * i), [pink, Color(1.0, 0.9, 0.35), pink][i], 1.0, Vector3(PI / 4, 0, 0))
+	g.box("sign_naan", Vector3(1.8, 0.29, 0.03), Vector3(0, 0.76, -0.46), Color.WHITE, 0.0)
+	g.box("wood", Vector3(2.2, 0.06, 1.08), Vector3(0, 0.96, 0), WOODY, 1.0)
+	_shelf(g, "wood", WOODY.lightened(0.1), orange.darkened(0.2))
+	# Four thin wheels, and a rack below with the flour.
+	for x: float in [-1.07, 1.07]:
+		for z: float in [-0.31, 0.31]:
+			_wheel_with_spokes(g, Vector3(x, 0.3, z), 0.3, 6, "rubber", Color.WHITE, 0.035, STEEL.lightened(0.15), 0.008)
+	for z: float in [-0.31, 0.31]:
+		g.cylinder("metal", 0.02, 2.1, Vector3(0, 0.3, z), DARK, 6, -1.0, Vector3(0, 0, PI / 2))
+		for x: float in [-0.8, 0.8]:
+			g.box("metal", Vector3(0.04, 0.3, 0.04), Vector3(x, 0.45, z), DARK, 2.0)
+	g.box("wood", Vector3(1.7, 0.03, 0.7), Vector3(0, 0.335, 0), WOODY.darkened(0.3), 1.0)
+	g.crease = 1.0
+	g.boxy = 0.6
+	for it: Array in [[-0.5, 0.2, 0.0], [-0.02, -0.15, 0.06], [0.46, 0.1, 0.02]]:
+		g.loft("cloth", [[0.0, 0.17, 0.12], [0.04, 0.21, 0.15], [0.13, 0.2, 0.14], [0.185, 0.13, 0.09]], 8, Vector3(it[0], 0.35, it[2]), Color(0.95, 0.86, 0.68), Vector2(2, 1), Vector3(0, it[1], 0))
+	g.boxy = 0.0
+	g.crease = 0.6
+	for x: float in [-0.85, 0.85]:
+		g.box("wood", Vector3(0.05, 0.05, 0.42), Vector3(x, 0.8, 0.66), WOODY.darkened(0.1), 2.0)
+	g.cylinder("wood", 0.025, 1.8, Vector3(0, 0.8, 0.86), WOODY.darkened(0.1), 7, -1.0, Vector3(0, 0, PI / 2))
+	# The tandoor: clay, sooty round the mouth, alight inside, skewers leaning in it.
+	var oven := Vector3(-1.27, 0.62, 0.06)
+	var clay := Color(0.82, 0.46, 0.28)
+	g.box("metal", Vector3(0.44, 0.03, 0.44), oven + Vector3(0.02, -0.015, 0), DARK)
+	g.tube("metal", [Vector3(-0.98, 0.42, 0.06), oven + Vector3(-0.08, -0.03, 0)], [0.018, 0.018], 5, DARK)
+	g.crease = 1.0
+	g.loft("grain", [[0.0, 0.17, 0.17], [0.05, 0.2, 0.2], [0.2, 0.22, 0.22], [0.38, 0.17, 0.17], [0.43, 0.15, 0.15]], 10, oven, clay, Vector2(3, 1), Vector3.ZERO, false)
+	g.loft("grain", [[0.41, 0.165, 0.165], [0.47, 0.17, 0.17], [0.48, 0.15, 0.15], [0.46, 0.125, 0.125]], 10, oven, clay.darkened(0.45), Vector2(3, 0.4), Vector3.ZERO, false)
+	g.inward = true
+	g.loft("grain", [[0.3, 0.12, 0.12], [0.47, 0.128, 0.128]], 10, oven, clay.darkened(0.6), Vector2(3, 1), Vector3.ZERO, false)
+	g.inward = false
+	g.cylinder("coals", 0.13, 0.02, oven + Vector3(0, 0.36, 0), Color.WHITE, 10)
+	for i in 3:
+		g.tube("metal", [oven + Vector3(0.02 * i, 0.36, -0.04 + 0.04 * i), oven + Vector3(-0.13 + 0.05 * i, 0.74, -0.12 + 0.12 * i)], [0.005, 0.005], 4, STEEL)
+		var at := oven + Vector3(-0.08 + 0.04 * i, 0.57, -0.08 + 0.08 * i)
+		Food._chunk(g, at, 0.035, i, Color(0.85, 0.35, 0.15))
+	# Bamboo and cloth: a tent with a peak, a rug for an edge, marigolds across the front.
+	for x: float in [-0.98, 0.98]:
+		for z: float in [-0.44, 0.44]:
+			g.tube("wood", [Vector3(x, 0.98, z), Vector3(x, 1.4, z), Vector3(x, 1.41, z), Vector3(x, 1.9, z), Vector3(x, 1.91, z), Vector3(x, 2.36, z)], [0.024, 0.024, 0.03, 0.023, 0.029, 0.022], 6, Color(0.95, 0.85, 0.5))
+	var peak := [Vector3(-0.42, 3.0, 0), Vector3(0.42, 3.0, 0)]
+	for s: float in [-1.0, 1.0]:
+		var e := [Vector3(-1.24 * s, 2.36, 0.76 * s), Vector3(1.24 * s, 2.36, 0.76 * s)]
+		var m := [Vector3(-0.78 * s, 2.6, 0.38 * s), Vector3(0.78 * s, 2.6, 0.38 * s)]
+		var l: Vector3 = peak[0] if s > 0.0 else peak[1]
+		var r: Vector3 = peak[1] if s > 0.0 else peak[0]
+		var other := [Vector3(1.24 * s, 2.36, -0.76 * s), Vector3(0.78 * s, 2.6, -0.38 * s)]
+		_sheet(g, "cloth", e[0], e[1], m[1], m[0], team, Vector2(2.4, 0.5))
+		_sheet(g, "cloth", m[0], m[1], r, l, team.lightened(0.15), Vector2(1.6, 0.5))
+		_sheet(g, "cloth", e[1], other[0], other[1], m[1], team.darkened(0.08), Vector2(1.5, 0.5))
+		_sheet(g, "cloth", m[1], other[1], r, r, team.lightened(0.08), Vector2(1.0, 0.5))
+		# The edge, with tassels.
+		for part: Array in [[e[0], e[1], 7], [e[1], other[0], 4]]:
+			var hang := Vector3(0, -0.13, 0)
+			_sheet(g, "rug", part[0] + hang, part[1] + hang, part[1], part[0], Color.WHITE, Vector2(part[2] / 2.0, 0.24))
+			for i in part[2] + 1:
+				var at: Vector3 = (part[0] as Vector3).lerp(part[1], float(i) / part[2]) + hang
+				g.tube("cloth", [at, at + Vector3(0, -0.02, 0), at + Vector3(0, -0.09, 0)], [0.005, 0.017, 0.012], 5, Color(1.0, 0.78, 0.2) if i % 2 else pink)
+	g.loft("metal", [[0.0, 0.03, 0.03], [0.05, 0.06, 0.06], [0.1, 0.03, 0.03], [0.13, 0.036, 0.036], [0.2, 0.004, 0.004]], 7, peak[0] - Vector3(0, 0.02, 0), Color(1.0, 0.8, 0.3))
+	g.loft("metal", [[0.0, 0.03, 0.03], [0.05, 0.06, 0.06], [0.1, 0.03, 0.03], [0.13, 0.036, 0.036], [0.2, 0.004, 0.004]], 7, peak[1] - Vector3(0, 0.02, 0), Color(1.0, 0.8, 0.3))
+	for i in 21:
+		var t := i / 20.0
+		var dip := 0.2 * absf(sin(t * TAU))
+		g.loft("food", [[-0.022, 0.018, 0.018], [0.0, 0.036, 0.036], [0.02, 0.018, 0.018]], 6, Vector3(-0.96 + 1.92 * t, 2.26 - dip, -0.47), Color(1.0, 0.55, 0.06) if i % 3 else Color(1.0, 0.8, 0.12), Vector2.ONE, Vector3(0.4, i, 0))
+
+
+## Fizz's: a chrome and enamel soda bar with light bulbs round the roof and the biggest cup in town.
+static func _soda_bar(g: Geo, team: Color) -> void:
+	var blue := Color(0.16, 0.42, 0.9)
+	var white := Color(0.97, 0.97, 1.0)
+	var orange := Color(1.0, 0.45, 0.16)
+	var chrome := STEEL.lightened(0.35)
+	# A body without corners, in layers from the ground up.
+	var ring := func(x: float, z: float) -> Array:
+		var c := 0.16
+		return [-x, -z + c, -x + c * 0.3, -z + c * 0.3, -x + c, -z, x - c, -z, x - c * 0.3, -z + c * 0.3, x, -z + c, x, z - c, x - c * 0.3, z - c * 0.3, x - c, z, -x + c, z, -x + c * 0.3, z - c * 0.3, -x, z - c]
+	var layer := func(tex: String, y: float, tall: float, x: float, z: float, color: Color) -> void:
+		var old := g.place(Vector3(0, y, 0), Vector3(-PI / 2, 0, 0))
+		g.slab(tex, ring.call(x, z), tall, color, 1.0, color, 1.0)
+		g.xf = old
+	layer.call("grain", 0.62, 0.6, 0.98, 0.45, blue)
+	layer.call("metal", 0.32, 0.05, 1.0, 0.47, chrome)
+	layer.call("grain", 0.43, 0.06, 0.988, 0.458, orange)
+	layer.call("grain", 0.51, 0.03, 0.988, 0.458, white)
+	layer.call("metal", 0.905, 0.03, 0.995, 0.465, chrome)
+	layer.call("grain", 0.96, 0.05, 1.1, 0.54, white)
+	layer.call("metal", 0.96, 0.025, 1.112, 0.552, chrome)
+	g.box("sign_drink", Vector3(1.6, 0.34, 0.03), Vector3(0, 0.71, -0.462), Color.WHITE, 0.0)
+	for i in 9:  # bubbles rising up Fizz's side
+		g.cylinder("grain", 0.03 + 0.018 * (i % 3), 0.012, Vector3(-0.76 + 0.19 * i, 0.62 + 0.09 * ((i * 2) % 3), 0.453), white if i % 2 else Color(0.5, 0.75, 1.0), 9, -1.0, Vector3(PI / 2, 0, 0))
+	_shelf(g, "grain", white, blue)
+	g.box("metal", Vector3(1.71, 0.02, 0.012), Vector3(0, 1.13, -0.582), chrome, 1.5)
+	# White-walled tyres and a chrome handle.
+	for x: float in [-1.02, 1.02]:
+		for z: float in [-0.28, 0.28]:
+			var hub := Vector3(x, 0.19, z)
+			g.cylinder("rubber", 0.19, 0.1, hub, Color.WHITE, 12, -1.0, Vector3(0, 0, PI / 2))
+			g.cylinder("grain", 0.14, 0.106, hub, white, 12, -1.0, Vector3(0, 0, PI / 2))
+			g.cylinder("metal", 0.095, 0.112, hub, chrome, 10, -1.0, Vector3(0, 0, PI / 2))
+	for z: float in [-0.28, 0.28]:
+		g.cylinder("metal", 0.025, 2.0, Vector3(0, 0.19, z), DARK, 6, -1.0, Vector3(0, 0, PI / 2))
+		for x: float in [-0.7, 0.7]:
+			g.box("metal", Vector3(0.05, 0.16, 0.05), Vector3(x, 0.25, z), DARK, 2.0)
+	g.tube("metal", [Vector3(-0.85, 0.8, 0.44), Vector3(-0.85, 0.8, 0.8), Vector3(-0.79, 0.8, 0.86), Vector3(0.79, 0.8, 0.86), Vector3(0.85, 0.8, 0.8), Vector3(0.85, 0.8, 0.44)], [0.022, 0.022, 0.022, 0.022, 0.022, 0.022], 6, chrome)
+	# Roof on two chrome posts, bulbs all the way round.
+	for x: float in [-0.99, 0.99]:
+		g.tube("metal", [Vector3(x, 0.98, 0.0), Vector3(x, 2.46, 0.0)], [0.028, 0.028], 8, chrome, Vector3.BACK)
+		g.cylinder("metal", 0.055, 0.04, Vector3(x, 1.0, 0), chrome, 8)
+	layer.call("cloth", 2.5, 0.16, 1.24, 0.72, team)
+	layer.call("grain", 2.5, 0.05, 1.25, 0.73, white)
+	layer.call("cloth", 2.6, 0.06, 1.12, 0.6, team.lightened(0.2))
+	_glowing(g, 1.0, func(lit: Geo) -> void:
+		for i in 22:
+			var front := i < 14
+			var at := Vector3(-1.04 + 0.16 * i if front else (-1.255 if i % 2 else 1.255), 2.5, -0.735 if front else -0.45 + 0.3 * ((i - 14) / 2))
+			lit.loft("grain", [[-0.026, 0.012, 0.012], [0.0, 0.028, 0.028], [0.026, 0.012, 0.012]], 6, at, Color(1.0, 0.88, 0.55)))
+	# The cup.
+	g.crease = 1.0
+	var old := g.place(Vector3(-0.1, 2.62, 0), Vector3(0.05, 0, -0.12))
+	g.loft("grain", [[0.0, 0.19, 0.19], [0.62, 0.28, 0.28]], 12, Vector3.ZERO, white, Vector2(3, 1))
+	g.loft("grain", [[0.16, 0.2155, 0.2155], [0.46, 0.259, 0.259]], 12, Vector3.ZERO, blue, Vector2(3, 1), Vector3.ZERO, false)
+	g.loft("grain", [[0.26, 0.232, 0.232], [0.34, 0.2435, 0.2435]], 12, Vector3.ZERO, orange, Vector2(3, 1), Vector3.ZERO, false)
+	g.loft("grain", [[0.6, 0.3, 0.3], [0.65, 0.3, 0.3], [0.67, 0.26, 0.26], [0.72, 0.24, 0.24]], 12, Vector3.ZERO, white.darkened(0.08))
+	g.tube("cloth", [Vector3(0.04, 0.68, 0), Vector3(0.1, 1.0, 0), Vector3(0.14, 1.06, 0), Vector3(0.34, 1.12, 0)], [0.034, 0.034, 0.034, 0.034], 7, Color(1.0, 0.25, 0.2), Vector3.BACK, Vector2(1, 3))
+	g.xf = old
+	# Syrups along the front, music on the end.
+	for i in 4:
+		var at := Vector3(0.52 + 0.14 * i, 0.985, -0.24)
+		g.loft("grain", [[0.0, 0.042, 0.042], [0.15, 0.042, 0.042], [0.19, 0.016, 0.016], [0.23, 0.016, 0.016]], 8, at, [Color(0.9, 0.15, 0.2), Color(0.35, 0.8, 0.25), Color(0.6, 0.25, 0.75), Color(1.0, 0.6, 0.1)][i])
+		g.tube("metal", [at + Vector3(0, 0.22, 0), at + Vector3(0, 0.275, 0), at + Vector3(0, 0.27, 0.05)], [0.012, 0.01, 0.006], 5, chrome, Vector3.RIGHT)
+	g.crease = 0.6
+	var radio := Vector3(-0.9, 1.075, 0.32)
+	g.box("rubber", Vector3(0.3, 0.17, 0.09), radio, Color.WHITE, 2.0)
+	g.box("metal", Vector3(0.09, 0.05, 0.004), radio + Vector3(0, 0.03, 0.046), chrome)
+	for x: float in [-0.095, 0.095]:
+		g.cylinder("metal", 0.05, 0.006, radio + Vector3(x, -0.01, 0.046), chrome, 9, -1.0, Vector3(PI / 2, 0, 0))
+		g.cylinder("rubber", 0.038, 0.008, radio + Vector3(x, -0.01, 0.046), Color(0.6, 0.6, 0.6), 9, -1.0, Vector3(PI / 2, 0, 0))
+	g.tube("metal", [radio + Vector3(-0.12, 0.08, 0), radio + Vector3(-0.12, 0.13, 0), radio + Vector3(0.12, 0.13, 0), radio + Vector3(0.12, 0.08, 0)], [0.007, 0.007, 0.007, 0.007], 4, chrome)
+
+
+## The kind that stands on every corner in New York: a dented steel box, steam lids, a gas bottle and a big umbrella.
+static func _street_cart(g: Geo, team: Color) -> void:
+	var steel := Color(0.86, 0.88, 0.92)
+	var red := Color(0.86, 0.14, 0.1)
+	var yellow := Color(1.0, 0.8, 0.16)
+	# Box, in riveted panels.
+	g.box("metal", Vector3(1.96, 0.62, 0.9), Vector3(0, 0.63, 0), steel.darkened(0.1), 1.0)
+	for x: float in [-0.98, 0.98]:
+		for z: float in [-0.45, 0.45]:
+			g.box("metal", Vector3(0.06, 0.64, 0.06), Vector3(x, 0.63, z), STEEL, 2.0)
+	for z: float in [-0.455, 0.455]:
+		g.box("cloth", Vector3(1.94, 0.12, 0.012), Vector3(0, 0.39, z), red, 1.0)
+		g.box("cloth", Vector3(1.94, 0.035, 0.014), Vector3(0, 0.47, z), yellow, 1.0)
+		g.box("metal", Vector3(2.0, 0.05, 0.04), Vector3(0, 0.325, z), STEEL, 2.0)
+	for x: float in [-0.985, 0.985]:
+		g.box("cloth", Vector3(0.012, 0.12, 0.88), Vector3(x, 0.39, 0), red, 1.0)
+		g.box("cloth", Vector3(0.014, 0.035, 0.88), Vector3(x, 0.47, 0), yellow, 1.0)
+	# Two cupboard doors on Frank's side, the sign on the other.
+	for x: float in [-0.48, 0.48]:
+		g.box("metal", Vector3(0.84, 0.34, 0.016), Vector3(x, 0.68, 0.453), steel, 1.0)
+		g.box("metal", Vector3(0.16, 0.022, 0.03), Vector3(x, 0.8, 0.468), DARK)
+	g.box("metal", Vector3(1.86, 0.4, 0.02), Vector3(0, 0.7, -0.455), yellow, 1.0)
+	g.box("sign_hotdog", Vector3(1.8, 0.36, 0.03), Vector3(0, 0.7, -0.46), Color.WHITE, 0.0)
+	# Counter with a rolled edge, and the shelf customers eat off.
+	g.box("metal", Vector3(2.16, 0.045, 1.06), Vector3(0, 0.965, 0), steel.darkened(0.06), 1.0)
+	for z: float in [-0.53, 0.53]:
+		g.cylinder("metal", 0.024, 2.16, Vector3(0, 0.965, z), STEEL.lightened(0.2), 6, -1.0, Vector3(0, 0, PI / 2))
+	for x: float in [-1.08, 1.08]:
+		g.cylinder("metal", 0.024, 1.06, Vector3(x, 0.965, 0), STEEL.lightened(0.2), 6, -1.0, Vector3(PI / 2, 0, 0))
+	g.box("metal", Vector3(1.7, 0.02, 0.24), Vector3(0, 1.1375, -0.46), steel, 1.5)
+	g.box("metal", Vector3(1.7, 0.035, 0.012), Vector3(0, 1.135, -0.58), STEEL.lightened(0.2), 1.5)
+	for x: float in [-0.75, 0.0, 0.75]:
+		g.box("metal", Vector3(0.025, 0.15, 0.16), Vector3(x, 1.05, -0.45), STEEL.darkened(0.2), 2.0)
+	# Tyres under red mudguards, a leg at each corner of Frank's side, and a bar to push.
+	for x: float in [-1.09, 1.09]:
+		var hub := Vector3(x, 0.31, -0.12)
+		g.cylinder("rubber", 0.31, 0.11, hub, Color.WHITE, 12, -1.0, Vector3(0, 0, PI / 2))
+		g.cylinder("metal", 0.19, 0.12, hub, STEEL.lightened(0.15), 10, -1.0, Vector3(0, 0, PI / 2))
+		g.cylinder("cloth", 0.075, 0.14, hub, red, 8, -1.0, Vector3(0, 0, PI / 2))
+		for i in 5:
+			var a := PI * (i - 2) / 6.0
+			g.box("metal", Vector3(0.17, 0.018, 0.2), hub + Vector3(0, cos(a), sin(a)) * 0.36, red, 1.0, Vector3(a, 0, 0))
+	g.cylinder("metal", 0.03, 2.1, Vector3(0, 0.31, -0.12), DARK, 6, -1.0, Vector3(0, 0, PI / 2))
+	for x: float in [-0.85, 0.85]:
+		g.box("metal", Vector3(0.045, 0.32, 0.045), Vector3(x, 0.16, 0.36), DARK, 2.0)
+	var steel_bar := [0.022, 0.022, 0.022, 0.022, 0.022, 0.022]
+	g.tube("metal", [Vector3(-0.85, 0.8, 0.44), Vector3(-0.85, 0.8, 0.8), Vector3(-0.79, 0.8, 0.86), Vector3(0.79, 0.8, 0.86), Vector3(0.85, 0.8, 0.8), Vector3(0.85, 0.8, 0.44)], steel_bar, 6, STEEL)
+	for x: float in [-0.5, 0.5]:
+		g.cylinder("rubber", 0.028, 0.34, Vector3(x, 0.8, 0.86), Color.WHITE, 6, -1.0, Vector3(0, 0, PI / 2))
+	# Onions and sauerkraut, kept warm under lids.
+	g.box("metal", Vector3(0.46, 0.1, 0.25), Vector3(0.79, 1.035, -0.2), steel.darkened(0.15), 1.0)
+	for x: float in [0.68, 0.9]:
+		g.crease = 1.0
+		g.loft("metal", [[0.0, 0.102, 0.102], [0.012, 0.102, 0.102], [0.035, 0.075, 0.075], [0.046, 0.02, 0.02]], 10, Vector3(x, 1.085, -0.2), STEEL.lightened(0.25))
+		g.loft("rubber", [[0.0, 0.01, 0.01], [0.014, 0.02, 0.02], [0.028, 0.014, 0.014]], 7, Vector3(x, 1.13, -0.2), Color.WHITE)
+	# Gas on one end, cold cans on the other.
+	g.box("metal", Vector3(0.3, 0.03, 0.3), Vector3(1.14, 0.42, 0.28), DARK)
+	g.loft("grain", [[0.0, 0.1, 0.1], [0.03, 0.13, 0.13], [0.27, 0.13, 0.13], [0.33, 0.08, 0.08], [0.35, 0.03, 0.03]], 10, Vector3(1.15, 0.435, 0.28), Color(0.92, 0.92, 0.9))
+	g.cylinder("metal", 0.075, 0.05, Vector3(1.15, 0.81, 0.28), DARK, 8)
+	g.crease = 0.6
+	g.tube("rubber", [Vector3(1.15, 0.82, 0.28), Vector3(1.17, 0.89, 0.18), Vector3(1.06, 0.86, 0.08), Vector3(0.97, 0.8, 0.08)], [0.012, 0.012, 0.012, 0.012], 5, Color.WHITE)
+	var box := Vector3(-1.15, 0.6, 0.27)
+	g.box("cloth", Vector3(0.28, 0.02, 0.38), box + Vector3(0, -0.12, 0), red)
+	for x: float in [-0.13, 0.13]:
+		g.box("cloth", Vector3(0.02, 0.26, 0.38), box + Vector3(x, 0, 0), red, 1.0)
+	for z: float in [-0.18, 0.18]:
+		g.box("cloth", Vector3(0.28, 0.26, 0.02), box + Vector3(0, 0, z), red, 1.0)
+	g.box("grain", Vector3(0.24, 0.02, 0.34), box + Vector3(0, 0.05, 0), Color(0.85, 0.97, 1.05))
+	for i in 6:
+		var at := box + Vector3(-0.06 + 0.12 * (i % 2), 0.1, -0.11 + 0.11 * (i / 2))
+		g.cylinder("metal", 0.036, 0.13, at, [Color(0.85, 0.15, 0.12), Color(0.25, 0.45, 0.95), Color(0.95, 0.6, 0.15)][i % 3], 8, -1.0, Vector3(0.15 * sin(i * 2.0), 0, 0.15 * cos(i * 3.0)))
+	_umbrella(g, team, yellow if absf(team.h - yellow.h) > 0.06 else Color(1.0, 0.97, 0.88))
+
+
+## Tilted, like they all are, so that the pole is out of the cook's way. With a hot dog on top, in case anybody wonders.
+static func _umbrella(g: Geo, one: Color, two: Color) -> void:
+	var top := Vector3(0.06, 2.74, -0.06)
+	g.tube("metal", [Vector3(0.5, 0.98, -0.3), Vector3(0.5, 2.0, -0.3), Vector3(0.44, 2.14, -0.27), top], [0.022, 0.022, 0.022, 0.018], 7, STEEL.lightened(0.15), Vector3.BACK)
+	g.cylinder("rubber", 0.036, 0.1, Vector3(0.5, 1.98, -0.3), Color.WHITE, 7)
+	g.cylinder("metal", 0.05, 0.05, Vector3(0.5, 1.01, -0.3), DARK, 8)
+	var old := g.place(top, Vector3(0.05, 0, -0.06))
+	var rings := [Vector2(0.0, 0.07), Vector2(0.55, -0.05), Vector2(1.0, -0.2), Vector2(1.36, -0.39)]
+	for i in 8:
+		var c := one if i % 2 == 0 else two
+		var a := Vector3(sin(TAU * i / 8.0), 0, cos(TAU * i / 8.0))
+		var b := Vector3(sin(TAU * (i + 1) / 8.0), 0, cos(TAU * (i + 1) / 8.0))
+		for r in 3:
+			var low: Vector2 = rings[r + 1]
+			var high: Vector2 = rings[r]
+			var points: Array[Vector3] = [a * low.x + Vector3.UP * low.y, b * low.x + Vector3.UP * low.y, b * high.x + Vector3.UP * high.y, a * high.x + Vector3.UP * high.y]
+			g.quad("cloth", points[0], points[1], points[2], points[3], c, Vector2(low.x, 0.5))
+			g.quad("cloth", points[1], points[0], points[3], points[2], c.darkened(0.25), Vector2(low.x, 0.5))
+		# The flap round the edge hangs in the other colour.
+		var edge: Vector2 = rings[3]
+		for half in 2:
+			var from := a.lerp(b, half / 2.0) * edge.x + Vector3.UP * edge.y
+			var to := a.lerp(b, (half + 1) / 2.0) * edge.x + Vector3.UP * edge.y
+			var hang := Vector3(0, -0.17, 0)
+			var flap := two if i % 2 == 0 else one
+			var p := from.lerp(to, 0.12) + hang
+			var q := from.lerp(to, 0.88) + hang
+			g.quad("cloth", p, q, to, from, flap, Vector2(0.5, 0.2))
+			g.quad("cloth", q, p, from, to, flap.darkened(0.2), Vector2(0.5, 0.2))
+		g.tube("metal", [Vector3(0, -0.05, 0), a * 0.55 + Vector3(0, -0.065, 0), a * 1.0 + Vector3(0, -0.215, 0), a * 1.35 + Vector3(0, -0.4, 0)], [0.006, 0.006, 0.006, 0.006], 3, STEEL)
+	var dog := g.place(Vector3(0, 0.03, 0), Vector3(0, PI / 2, 0), 3.8)
+	_hot_dog(g)
+	g.xf = dog
+	g.xf = old
+
+
+## Bun, sausage and a squirt of mustard, without the tray.
+static func _hot_dog(g: Geo) -> void:
+	var was := g.crease
+	g.crease = 1.0
+	for s: float in [-1.0, 1.0]:
+		g.tube("food", [Vector3(s * 0.018, 0.034, -0.142), Vector3(s * 0.027, 0.036, -0.128), Vector3(s * 0.034, 0.039, -0.09), Vector3(s * 0.036, 0.04, 0), Vector3(s * 0.034, 0.039, 0.09), Vector3(s * 0.027, 0.036, 0.128), Vector3(s * 0.018, 0.034, 0.142)],
+			[Vector2(0.01, 0.01), Vector2(0.027, 0.021), Vector2(0.034, 0.026), Vector2(0.035, 0.027), Vector2(0.034, 0.026), Vector2(0.027, 0.021), Vector2(0.01, 0.01)], 7, Color(1.0, 0.7, 0.36), Vector3.UP, Vector2(1, 3))
+	g.tube("food", [Vector3(0, 0.07, -0.18), Vector3(0, 0.063, -0.15), Vector3(0, 0.058, 0), Vector3(0, 0.063, 0.15), Vector3(0, 0.07, 0.18)], [0.007, 0.024, 0.026, 0.024, 0.007], 7, Color(0.78, 0.32, 0.17), Vector3.UP, Vector2(1, 3))
+	var squirt: Array = []
+	var radii: Array = []
+	for k in 9:
+		squirt.append(Vector3(0.013 if k % 2 else -0.013, 0.087, -0.128 + 0.032 * k))
+		radii.append(0.0065)
+	g.tube("food", squirt, radii, 5, Color(1.0, 0.82, 0.05))
+	g.crease = was
+
+
 ## The cart body. The owner stands at +Z, customers at -Z, the counter is at y = 1.
 static func cart(who: int, team: Color) -> ArrayMesh:
 	var key := "cart/%d/%s" % [who, team]
@@ -309,50 +869,11 @@ static func cart(who: int, team: Color) -> ArrayMesh:
 		return _cache[key]
 	var g := Geo.new()
 	g.asset = "cart_" + OWNERS[who]
-	var paint: Color = [Color(0.86, 0.26, 0.2), Color(0.26, 0.52, 0.42), Color(0.92, 0.56, 0.2), Color(0.28, 0.46, 0.82)][who]
-	# Planked body with a painted frame and skirting.
-	g.box("wood", Vector3(2.0, 0.5, 0.92), Vector3(0, 0.67, 0), paint.lightened(0.15), 1.0)
-	for x: float in [-1.0, 1.0]:
-		for z: float in [-0.46, 0.46]:
-			g.box("wood", Vector3(0.08, 0.62, 0.08), Vector3(x, 0.66, z), paint.darkened(0.3), 2.0)
-	for z: float in [-0.47, 0.47]:
-		g.box("wood", Vector3(2.0, 0.07, 0.05), Vector3(0, 0.41, z), paint.darkened(0.3), 2.0)
-		g.box("wood", Vector3(2.0, 0.07, 0.05), Vector3(0, 0.89, z), paint.darkened(0.3), 2.0)
-	g.box("wood", Vector3(2.2, 0.06, 1.1), Vector3(0, 0.96, 0), WOODY, 1.0)
-	g.box("metal", Vector3(2.22, 0.03, 0.03), Vector3(0, 0.96, -0.56), STEEL)
-	# Serving shelf facing the customers.
-	g.box("wood", Vector3(1.7, 0.035, 0.24), Vector3(0, 1.13, -0.46), WOODY.lightened(0.15), 1.5)
-	for x: float in [-0.75, 0, 0.75]:
-		g.box("wood", Vector3(0.05, 0.14, 0.16), Vector3(x, 1.05, -0.46), WOODY.darkened(0.2), 2.0)
-	# Spoked wheels, axle and push handles.
-	for x: float in [-1.09, 1.09]:
-		var hub := Vector3(x, 0.36, -0.12)
-		for i in 12:
-			var a := TAU * i / 12.0
-			g.box("wood", Vector3(0.07, 0.05, 0.2), hub + Vector3(0, cos(a), sin(a)) * 0.34, paint.darkened(0.45), 2.0, Vector3(a, 0, 0))
-		for i in 4:
-			g.box("wood", Vector3(0.035, 0.66, 0.035), hub, WOODY.darkened(0.15), 2.0, Vector3(TAU * i / 8.0, 0, 0))
-		g.cylinder("metal", 0.06, 0.13, hub, STEEL, 8, -1.0, Vector3(0, 0, PI / 2))
-	g.cylinder("metal", 0.03, 2.1, Vector3(0, 0.36, -0.12), DARK, 6, -1.0, Vector3(0, 0, PI / 2))
-	for x: float in [-0.85, 0.85]:
-		g.box("wood", Vector3(0.06, 0.36, 0.06), Vector3(x, 0.18, 0.36), WOODY.darkened(0.3), 2.0)
-		g.box("wood", Vector3(0.05, 0.05, 0.42), Vector3(x, 0.8, 0.66), WOODY.darkened(0.1), 2.0)
-	g.cylinder("wood", 0.025, 1.8, Vector3(0, 0.8, 0.86), WOODY.darkened(0.1), 7, -1.0, Vector3(0, 0, PI / 2))
-	# Awning on turned poles: two sloped halves with a scalloped edge in the team colour.
-	for x: float in [-0.98, 0.98]:
-		for z: float in [-0.44, 0.44]:
-			g.cylinder("wood", 0.028, 1.62, Vector3(x, 1.78, z), WOODY, 6)
-	for s: float in [-1.0, 1.0]:
-		g.box("stripes", Vector3(2.5, 0.04, 0.86), Vector3(0, 2.72, s * 0.39), team.lightened(0.25), 1.0, Vector3(s * 0.32, 0, 0))
-		for i in 10:
-			g.box("cloth", Vector3(0.25, 0.17, 0.02), Vector3(-1.125 + 0.25 * i, 2.5, s * 0.81), team if i % 2 == 0 else Color(1, 0.96, 0.88), 2.0, Vector3(PI, 0, 0), Vector2(1.0, 1.0))
-	g.cylinder("wood", 0.03, 2.5, Vector3(0, 2.86, 0), WOODY, 6, -1.0, Vector3(0, 0, PI / 2))
-	var sign_name: String = ["sign_hotdog", "sign_noodle", "sign_naan", "sign_drink"][who]
-	g.box(sign_name, Vector3(1.8, 0.45, 0.03), Vector3(0, 0.66, -0.485), Color.WHITE, 0.0)
-	g.box("wood", Vector3(1.92, 0.36, 0.05), Vector3(0, 2.36, -0.5), paint.darkened(0.3), 1.0)
-	g.box(sign_name, Vector3(1.84, 0.3, 0.07), Vector3(0, 2.36, -0.5), Color.WHITE, 0.0)
-	g.cylinder("metal", 0.05, 0.12, Vector3(0.7, 2.52, 0.0), DARK, 6)
-	g.ball("grain", Vector3(0.06, 0.07, 0.06), Vector3(0.7, 2.44, 0.0), Color(1.2, 1.1, 0.8))
+	match who:
+		Rules.FRANK: _street_cart(g, team)
+		Rules.LEE: _noodle_stall(g, team)
+		Rules.RAJ: _tandoor_cart(g, team)
+		Rules.FIZZ: _soda_bar(g, team)
 	# Cooking gear.
 	match who:
 		Rules.FRANK:
@@ -370,7 +891,7 @@ static func cart(who: int, team: Color) -> ArrayMesh:
 					g.box("metal", Vector3(0.36, 0.02, 0.02), at + Vector3(0, 0.09, side * 0.175), STEEL)
 					g.box("metal", Vector3(0.02, 0.02, 0.36), at + Vector3(side * 0.175, 0.09, 0), STEEL)
 			for i in 3:
-				g.loft("grain", [[0, 0.05, 0.05], [0.05, 0.1, 0.1], [0.07, 0.11, 0.11]], 9, Vector3(0.72, 0.99 + 0.045 * i, 0.34), Color(0.95, 0.96, 1.0))
+				g.loft("grain", [[0, 0.052, 0.052], [0.012, 0.05, 0.05], [0.03, 0.078, 0.078], [0.07, 0.108, 0.108], [0.075, 0.108, 0.108], [0.073, 0.1, 0.1], [0.03, 0.06, 0.06]], 10, Vector3(0.72, 0.99 + 0.03 * i, 0.34), Color(0.95, 0.96, 1.0))
 		Rules.RAJ:
 			g.cylinder("metal", 0.34, 0.07, Vector3(-0.2, 1.02, 0.1), Color(0.2, 0.19, 0.19), 12)
 			g.box("metal", Vector3(1.36, 0.05, 0.6), Vector3(-0.2, 1.05, 0.1), Color(0.62, 0.6, 0.6), 1.0)
@@ -417,7 +938,7 @@ static func _tub(g: Geo) -> void:
 static func sight_glass(who: int, i: int) -> Array:
 	if who == Rules.LEE:
 		return [slot_pos(i) + Vector3(0, -0.115, 0.166), 0.042, 0.175]
-	return [Vector3(0.03, 1.05, 0.066), 0.06, 0.2]
+	return [Vector3(0.03, 1.05, 0.098), 0.06, 0.2]
 
 
 static func _sight_glass(g: Geo, s: Array) -> void:

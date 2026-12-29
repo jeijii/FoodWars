@@ -959,7 +959,7 @@ func _attack(slot: int) -> void:
 	if hit.players.is_empty() and hit.npcs.is_empty():
 		for s: Stall in hit.stalls:
 			s.launch(Vector3(dir.x, 0, dir.z).normalized() * 3.0 + Vector3.UP * 2.6, 1)
-			_send_queue_away(s.slot)
+			_wrecked(s, slot)
 			fx("clang", s.position + Vector3.UP)
 		if hit.truck:
 			_hurt_truck(Rules.MELEE_DAMAGE)
@@ -1186,10 +1186,6 @@ func _kill_npc(n: Npc, by: int, burst := false, push := Vector3.ZERO, cuts := 0)
 	if n.kind == Npc.BOMBER:
 		n.state = Npc.OFF
 		explode(n.position, 5.5, 85.0, by)
-	elif n.kind == Npc.CUSTOMER and by >= 0:
-		var fine := mini(Rules.MURDER_FINE, stalls[by].money)
-		stalls[by].money -= fine
-		note(by, Text.of("notes.murder", {"fine": Rules.cash(fine)}))
 	elif n.kind == Npc.INSPECTOR and by >= 0:
 		_note.rpc(Text.of("notes.inspector_dead", {"name": title(by)}), by)
 
@@ -1209,7 +1205,7 @@ func explode(at: Vector3, radius: float, damage: float, by: int, sauce := false)
 		if s.in_use and not s.flying and d < radius + 0.5:
 			var away := Vector3(s.position.x - at.x, 0, s.position.z - at.z).normalized()
 			s.launch(away * 7.5 + Vector3.UP * 8.0, 8)
-			_send_queue_away(s.slot)
+			_wrecked(s, by)
 	if truck.on and flat(truck.at, at) < radius + 1.0:
 		_hurt_truck(damage)
 	_scare(at, 16.0)
@@ -1355,7 +1351,7 @@ func _slap(slot: int) -> void:
 		n.shove = push
 	for s: Stall in hit.stalls:
 		s.launch(push * 0.5, 3)
-		_send_queue_away(s.slot)
+		_wrecked(s, slot)
 		fx("clang", s.position + Vector3.UP)
 	if hit.truck:
 		_hurt_truck(Rules.SLAP_DAMAGE)
@@ -1390,7 +1386,7 @@ func _smash(slot: int) -> void:
 	for s in stalls:
 		if s.in_use and s.slot != slot and not s.flying and p.position.y < 2.0 and flat(s.position, p.position) < Rules.SMASH_RADIUS:
 			s.launch(away.call(s.position) * 5.0 + Vector3.UP * 6.0, 4)
-			_send_queue_away(s.slot)
+			_wrecked(s, slot)
 			fx("clang", s.position + Vector3.UP)
 	if truck.on and truck_gap(p.position) < 2.0:
 		_hurt_truck(Rules.SMASH_DAMAGE)
@@ -1428,7 +1424,7 @@ func _hook(slot: int) -> void:
 		var s: Stall = seen.what
 		if s.in_use and not s.flying:
 			s.launch((p.position - s.position).normalized() * 5.0 + Vector3.UP * 4.0, 2)
-			_send_queue_away(s.slot)
+			_wrecked(s, slot)
 			fx("clang", s.position + Vector3.UP)
 	elif seen.what:
 		var way := end - (p.position + Vector3.UP)
@@ -1473,7 +1469,7 @@ func _pour(at: Vector3, slot: int) -> void:
 			hurt(q, Rules.CURRY_DAMAGE, slot, Vector3.ZERO, "burn")
 	for s in stalls:
 		if s.in_use and s.slot != slot and flat(s.position, at) < Rules.CURRY_RADIUS + 1.0:
-			_send_queue_away(s.slot)
+			_wrecked(s, slot)
 
 
 func _tick_puddles(delta: float) -> void:
@@ -1522,7 +1518,7 @@ func _ability_up(slot: int) -> void:
 		n.shove = push
 	for s: Stall in hit.stalls:
 		s.launch(ahead * (3.0 + 9.0 * power) + Vector3.UP * (2.0 + 4.0 * power), roundi(6 * power))
-		_send_queue_away(s.slot)
+		_wrecked(s, slot)
 	if hit.truck:
 		_hurt_truck(damage)
 	push_player(p, -ahead * 8.0 * power)
@@ -1581,7 +1577,7 @@ func _tick_spew(p: Player, delta: float) -> void:
 	if seen.what is Stall and seen.what.in_use and not seen.what.flying:  # twice a second
 		var s: Stall = seen.what
 		s.launch(ahead * (2.0 if sick else 4.5) + Vector3.UP * 2.5, 1)
-		_send_queue_away(s.slot)
+		_wrecked(s, p.slot)
 	elif seen.what == _truck_node:
 		_hurt_truck(damage * 5.0)
 
@@ -1606,6 +1602,20 @@ func _leave_queue(n: Npc) -> void:
 	if n.stall >= 0 and n.kind != Npc.INSPECTOR and not (n.kind == Npc.BOMBER and n.state == Npc.HUNT):
 		_queues[n.stall].erase(n.index)
 		n.stall = -1
+
+
+## Somebody hit a cart. The queue walks off, and if it was a rival, some of the takings are gone.
+func _wrecked(s: Stall, by: int) -> void:
+	_send_queue_away(s.slot)
+	if by < 0 or by == s.slot or clock < s.spared:
+		return
+	var fine := mini(Rules.CART_FINE, s.money)
+	if fine <= 0:
+		return
+	s.spared = clock + Rules.CART_FINE_SECONDS
+	s.money -= fine
+	fx("cash", s.position, -fine)
+	note(s.slot, Text.of("notes.cart_hit", {"name": title(by), "fine": Rules.cash(fine)}))
 
 
 func _send_queue_away(slot: int) -> void:
@@ -2288,7 +2298,7 @@ func _tick_truck(delta: float) -> void:
 	for s in stalls:
 		if s.in_use and not s.flying and flat(s.position, nose) < 1.8:
 			s.launch((s.position - truck.at).normalized() * 7.0 + Vector3.UP * 5.0, 3)
-			_send_queue_away(s.slot)
+			_wrecked(s, by)
 			fx("clang", s.position + Vector3.UP)
 	for n in npcs:
 		if n.alive() and flat(n.position, nose) < 1.3:

@@ -480,7 +480,7 @@ func refresh(delta: float, sfx: Sfx) -> void:
 	if _built != who:
 		_built = who
 		_person.build(Person.CHARS[who])
-		_held = Geo.put(_person.hand, null, Vector3(0, -0.02, 0))
+		_held = Geo.put(_person.hand, null)
 		view.build(who)
 	var here := _glide.between(position, rotation.y) if is_local or is_bot else transform
 	_seen.transform = transform.affine_inverse() * here if is_bot else Transform3D.IDENTITY
@@ -524,7 +524,7 @@ func refresh(delta: float, sfx: Sfx) -> void:
 		if _held:
 			_held.visible = carry == 0 and not pushing and business == 0
 			_held.mesh = Props.mesh("longsausage") if _slap > 0.0 else (Props.weapon(weapon) if weapon > 0 else Props.hand_tool(who))
-			_held.rotation.x = -PI / 2 + 0.3
+			_held.transform = Transform3D(Hands.hung(), Vector3(-0.012, 0, 0)) * (Transform3D.IDENTITY if _slap > 0.0 else Hands.hold(who, weapon))
 	_slap = maxf(_slap - delta, 0.0)
 	_person.drop_trousers(business == 2)
 	_perform(delta, sfx)

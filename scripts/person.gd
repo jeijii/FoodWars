@@ -97,7 +97,7 @@ func build(look: Dictionary) -> void:
 		_legs.append(leg)
 		_knees.append(knee)
 		if not real:  # first, before the next joint: see drop_trousers
-			for pair: Array in [[arm, parts.upper_arm], [elbow, parts.lower_arm], [leg, parts.upper_leg], [knee, parts.lower_leg]]:
+			for pair: Array in [[arm, parts.upper_arm], [elbow, parts.lower_arm if side > 0.0 else parts.lower_arm_l], [leg, parts.upper_leg], [knee, parts.lower_leg]]:
 				pair[0].move_child(Geo.put(pair[0], pair[1]), 0)
 	if real:
 		_flesh_out(parts.body)
@@ -330,14 +330,15 @@ static func _parts(look: Dictionary) -> Dictionary:
 	g.asset = who; g.crease = 1.0; g.boxy = 0.45
 	g.loft("cloth", [[-0.3, 0.044 * fat, 0.046 * fat], [-0.14, 0.054 * fat, 0.058 * fat], [-0.02, 0.061 * fat, 0.066 * fat], [0.03, 0.045 * fat, 0.052 * fat], [0.052, 0.012, 0.02]], 8, Vector3.ZERO, sleeve)
 	var upper_arm := g.build()
-	g = Geo.new()
-	g.asset = who; g.crease = 1.0; g.boxy = 0.45
-	g.loft("skin" if look.short else "cloth", [[-0.24, 0.03 * fat, 0.032 * fat], [-0.08, 0.046 * fat, 0.046 * fat], [0.02, 0.043 * fat, 0.045 * fat]], 8, Vector3.ZERO, skin if look.short else sleeve.darkened(0.08))
-	g.box("skin", Vector3(0.036, 0.09, 0.078), Vector3(0, -0.275, 0), skin, 4.0, Vector3.ZERO, Vector2(0.9, 0.75))
-	for i in 4:
-		g.box("skin", Vector3(0.02, 0.075, 0.0175), Vector3(0, -0.335 + 0.006 * absf(i - 1.4), -0.028 + 0.019 * i), skin.darkened(0.04 * (i % 2)), 4.0, Vector3(0.06 * (i - 1.5), 0, 0.12))
-	g.box("skin", Vector3(0.022, 0.06, 0.022), Vector3(0, -0.285, -0.048), skin, 4.0, Vector3(0.6, 0, 0))
-	var lower_arm := g.build()
+	var forearms: Array[ArrayMesh] = []
+	for side: float in [-1.0, 1.0]:
+		g = Geo.new()
+		g.asset = who; g.crease = 1.0; g.boxy = 0.45
+		g.loft("skin" if look.short else "cloth", [[-0.215, 0.027 * fat, 0.031 * fat], [-0.08, 0.046 * fat, 0.046 * fat], [0.02, 0.043 * fat, 0.045 * fat]], 8, Vector3.ZERO, skin if look.short else sleeve.darkened(0.08))
+		# The right hand is round whatever it holds, the left one hangs half open.
+		g.xf = Transform3D(Hands.hung() * Basis.from_scale(Vector3(side, 1, 1)), Vector3(-0.012 * side, -0.3, -0.02))
+		Hands.add(g, skin, Hands.FIST if side > 0.0 else Hands.CAN, 1.0, 0.0, false)
+		forearms.append(g.build())
 	g = Geo.new()
 	g.asset = who; g.crease = 1.0; g.boxy = 0.45
 	g.loft(pants, [[-0.46, 0.058, 0.062], [-0.2, 0.074 * fat, 0.08 * fat], [0.02, 0.084 * fat, 0.094 * fat]], 8)
@@ -360,7 +361,7 @@ static func _parts(look: Dictionary) -> Dictionary:
 	g.loft(pants, [[-0.43, 0.075, 0.09], [-0.4, 0.098, 0.115], [-0.36, 0.08, 0.095], [-0.32, 0.1, 0.112], [-0.28, 0.076, 0.085], [-0.265, 0.05, 0.055]], 8, Vector3.ZERO, Color.WHITE, Vector2(1, 0.4))
 	g.loft("rubber", boot, 7, Vector3.ZERO, Color(1.35, 1.0, 0.85))
 	var bare_lower := g.build()
-	_meshes[key] = {"bare_upper": bare_upper, "bare_lower": bare_lower, "torso": torso, "head": head, "upper_arm": upper_arm, "lower_arm": lower_arm, "upper_leg": upper_leg, "lower_leg": lower_leg}
+	_meshes[key] = {"bare_upper": bare_upper, "bare_lower": bare_lower, "torso": torso, "head": head, "upper_arm": upper_arm, "lower_arm": forearms[1], "lower_arm_l": forearms[0], "upper_leg": upper_leg, "lower_leg": lower_leg}
 	return _meshes[key]
 
 

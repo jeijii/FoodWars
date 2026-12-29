@@ -329,18 +329,28 @@ def world():
     web = 1 - step(0, 0.05, np.abs(ripple - 0.5))
     save("water", mix(mix(solid((44, 92, 104)), solid((84, 140, 142)), ripple), solid((186, 218, 214)), web * 0.55))
 
-    trash = grit(shade(solid((72, 64, 54)), relief(noise(110, 10, 4), 2.0)), 111, 0.2)
-    im = Image.fromarray(np.clip(trash, 0, 255).astype("uint8"))
+    # Rotten mush: peelings, stalks, bones and slime trodden into wet earth.
+    rot = noise(110, 7, 4)
+    trash = mix(solid((74, 58, 36)), solid((104, 98, 44)), step(0.45, 0.7, rot))
+    trash = mix(trash, solid((128, 62, 38)), step(0.6, 0.72, noise(109, 9, 3)) * 0.8)
+    im = Image.fromarray(np.clip(shade(trash, relief(noise(113, 14, 4), 2.4, 4)), 0, 255).astype("uint8"))
     r = rng(112)
-    for _ in range(150):
-        px, py, a, b, t = r.integers(0, S), r.integers(0, S), r.integers(18, 64), r.integers(16, 50), r.uniform(0, 6.28)
-        c = np.array([(214, 208, 194), (168, 48, 38), (62, 92, 56), (194, 156, 62), (62, 78, 110), (128, 90, 56), (30, 30, 32), (168, 168, 164)][r.integers(0, 8)]) * r.uniform(.6, 1)
-        corners = [(-a, -b), (a, -b * r.uniform(.6, 1)), (a * r.uniform(.7, 1), b), (-a * r.uniform(.7, 1), b)]
-        poly = [(px + (u * np.cos(t) - v * np.sin(t)) / 2, py + (u * np.sin(t) + v * np.cos(t)) / 2) for u, v in corners]
-        sh = Image.new("L", (S, S), 0); ImageDraw.Draw(sh).polygon([(u + 5, v + 6) for u, v in poly], fill=130)
-        im.paste((14, 12, 10), (0, 0), sh.filter(ImageFilter.GaussianBlur(4)))
-        d = ImageDraw.Draw(im); d.polygon(poly, fill=tuple(int(v) for v in c))
-        d.line((poly[0], poly[2]), fill=tuple(int(v * .8) for v in c), width=2); d.line((poly[0], poly[1]), fill=tuple(int(min(255, v * 1.25)) for v in c), width=2)
+    for k in range(260):
+        px, py, turn, long = r.integers(0, S), r.integers(0, S), r.uniform(0, 6.28), r.integers(14, 52)
+        kind = k % 5
+        c = np.array([(150, 156, 62), (176, 88, 40), (196, 168, 86), (206, 196, 164), (92, 108, 46)][kind]) * r.uniform(.6, 1)
+        bend, wide = r.uniform(-1.2, 1.2), [11, 13, 8, 6, 16][kind]
+        line = [(px + np.cos(turn + bend * t) * long * t, py + np.sin(turn + bend * t) * long * t) for t in np.linspace(0, 1, 8)]
+        for ox in (-S, 0, S):
+            for oy in (-S, 0, S):
+                if not (-80 < px + ox < S + 80 and -80 < py + oy < S + 80):
+                    continue
+                d = ImageDraw.Draw(im)
+                for lift, tone, size in ((3, .28, wide + 3), (0, .8, wide), (-2, 1.2, wide * .45)):
+                    for n, (u, v) in enumerate(line):
+                        h = size / 2 * (1 - .6 * abs(n / 3.5 - 1))
+                        d.ellipse((u + ox - h, v + oy + lift - h, u + ox + h, v + oy + lift + h), fill=tuple(int(min(255, q * tone)) for q in c))
+    im = im.filter(ImageFilter.GaussianBlur(0.8))
     save("trash", grit(shade(np.array(im, float), relief(noise(113, 12, 4), 1.4)), 114, 0.12))
 
     # Palm frond: leaflets along a rib.

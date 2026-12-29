@@ -455,7 +455,7 @@ func pick(who: int) -> void:
 	_person = Person.new()
 	holder.add_child(_person)
 	_person.build(Person.CHARS[who])
-	Geo.put(_person.hand, Props.hand_tool(who)).rotation.x = -PI / 2
+	Geo.put(_person.hand, Props.hand_tool(who)).transform = Transform3D(Hands.hung(), Vector3(-0.012, 0, 0)) * Hands.hold(who, 0)
 	for i in 2:
 		Geo.put(_stage, Props.mesh("dish:%d" % who), Vector3(-0.3 + 0.4 * i, 1.15, -0.4))
 	_title.text = Text.of("menu.who", {"name": Text.who(who, "name"), "trade": Text.who(who, "trade")})

@@ -48,7 +48,8 @@ const RUSH := 1.3  # on top, where the crowd is
 const HOTSPOT_SECONDS := 70.0
 const POISON_FINE := 20
 const POO_FINE := 40
-const MURDER_FINE := 15
+const CART_FINE := 15  # for the owner, when a rival hits, throws or blows up the cart...
+const CART_FINE_SECONDS := 10.0  # ...but not more often than this
 
 const HP := 100.0
 const MELEE_DAMAGE := 18.0
