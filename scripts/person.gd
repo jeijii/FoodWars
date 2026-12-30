@@ -23,7 +23,7 @@ const BONES: Array[String] = ["hips", "chest", "head", "arm_l", "elbow_l", "arm_
 const PIECE_BONES: Array[int] = [1, 2, 3, 4, 5, 6, 7, 8, 10, 11]
 const ROT := Color(0.78, 1.0, 0.62)  # the risen dead
 
-enum { WALK, CARRY, PUSH, COOK, STUN, TIED, DEAD, VOMIT, ZOMBIE_WALK, SCARED, SQUAT, PEE, POO }
+enum { WALK, CARRY, PUSH, COOK, STUN, TIED, DEAD, VOMIT, ZOMBIE_WALK, SCARED, SQUAT, PEE, POO, DUCK }
 
 var pose := WALK
 var speed := 0.0
@@ -507,6 +507,8 @@ func animate(delta: float) -> void:
 			arm_l = Vector3(0.7, 0, 0.35); arm_r = Vector3(0.7, 0, -0.35); elbow_l = 1.4; elbow_r = 1.4; lean = -0.8 + sin(_time * 9.0) * 0.12
 		SQUAT:
 			arm_l = Vector3(0.9, 0, 0.3); arm_r = Vector3(0.9, 0, -0.3); elbow_l = 1.2; elbow_r = 1.2; lean = -0.55; tremble = 0.05
+		DUCK:  # behind a parked car, hopefully
+			arm_l = Vector3(0.5, 0, 0.1); arm_r = Vector3(0.6, 0, -0.1); elbow_l = 1.0; elbow_r = 1.0; lean = -0.45
 		PEE:  # hands busy, hips forward, and a shake to finish (see Relief)
 			arm_l = Vector3(-0.05, 0, 0.36); arm_r = Vector3(-0.05, 0, -0.36); elbow_l = 0.85; elbow_r = 0.85; lean = 0.13 + sin(_time * 1.7) * 0.03; twist = sin(_time * 2.3) * 0.12
 		POO:
@@ -530,7 +532,7 @@ func animate(delta: float) -> void:
 		var side := s if i == 1 else -s
 		_legs[i].rotation.x = side * 0.62 * amount
 		_knees[i].rotation.x = -maxf(cos(_phase + (0.0 if i == 1 else PI)), 0.0) * 1.0 * amount - 0.04
-	_crouch = lerpf(_crouch, 1.0 if pose in [SQUAT, POO] else 0.0, blend * 0.6)
+	_crouch = lerpf(_crouch, 1.0 if pose in [SQUAT, POO, DUCK] else 0.0, blend * 0.6)
 	if _crouch > 0.01:
 		for i in 2:
 			_legs[i].rotation.x = lerpf(_legs[i].rotation.x, 1.15, _crouch)

@@ -32,6 +32,11 @@ func _init(main: Node, seat: int, difficulty: int) -> void:
 	_errand = randf_range(5, 14)
 
 
+## Nobody looks for trouble in the first minutes. After that it is up to how they are.
+func _nerve() -> float:
+	return level.aggression * Rules.rush(game.clock)
+
+
 func tick(delta: float) -> void:
 	var me: Player = game.players[slot]
 	var stall: Stall = game.stalls[slot]
@@ -121,7 +126,7 @@ func _choose(me: Player, stall: Stall) -> void:
 	if me.carry > 0:
 		_start("deposit", 30.0)
 		return
-	if me.hurt_ago < 2.5 and me.attacker >= 0 and me.attacker != slot and randf() < level.aggression + 0.35:
+	if me.hurt_ago < 2.5 and me.attacker >= 0 and me.attacker != slot and randf() < _nerve() + 0.12:
 		var foe: Player = game.players[me.attacker]
 		if foe.active and foe.state != Player.DEAD and foe.position.distance_to(me.position) < 12.0:
 			_start("fight", 5.0, me.attacker)
@@ -129,7 +134,7 @@ func _choose(me: Player, stall: Stall) -> void:
 	if stall.poisoned and _noticed:
 		_start("dump", 12.0)
 		return
-	if stall.ban > 3.0 and randf() < level.aggression + 0.3:
+	if stall.ban > 3.0 and randf() < _nerve() + 0.05:
 		_start_mischief(me)
 		return
 	if stall.total() == 0 and stall.tray.is_empty() and not cooking:
@@ -138,7 +143,7 @@ func _choose(me: Player, stall: Stall) -> void:
 	if not Rules.is_open(game.hour_now()) and not cooking:  # nobody to sell to: fetch food, or make trouble
 		if stall.total() + Rules.CRATE_SERVINGS <= stall.capacity():
 			_source(me)
-		elif randf() < level.aggression + 0.2:
+		elif randf() < _nerve():
 			_start_mischief(me)
 		else:
 			_start("cook", 4.0)
@@ -160,7 +165,7 @@ func _choose(me: Player, stall: Stall) -> void:
 		return
 	if _errand <= 0.0:
 		_errand = randf_range(10, 26) / (0.6 + level.aggression)
-		if randf() < level.aggression:
+		if randf() < _nerve():
 			_start_mischief(me)
 			return
 		var loot := _nearest_pickup(me, 34.0)
@@ -185,8 +190,8 @@ func _source(me: Player) -> void:
 				best = i
 	var bin := -1
 	for i in Town.BINS.size():
-		var score: float = 14.0 - me.position.distance_to(Town.BINS[i]) + randf() * 6.0
-		if game.bin_cooldowns[i] <= 0.0 and score > best_score:
+		var score: float = 14.0 - me.position.distance_to(Town.BINS[i].at) * 0.7 + 2.0 * game.bins[i] + randf() * 8.0
+		if game.bins[i] > 0 and score > best_score:
 			best_score = score
 			bin = i
 	if _truck_worth(me) + randf() * 6.0 > best_score:
@@ -246,8 +251,8 @@ func _pitch(stall: Stall) -> Vector3:
 	for k in Town.HOTSPOTS.size() * 2:
 		var place := k % Town.HOTSPOTS.size()
 		var h: Vector3 = Town.HOTSPOTS[place].at
-		var at: Vector3 = game.town.nearest_free(h + Vector3(randf_range(-5, 5), 0, randf_range(-5, 5)))
-		var score := 30.0 * float(game.going_rate(place)) - at.distance_to(stall.position) * 0.3 - at.distance_to(h) * 0.6
+		var at: Vector3 = game.town.nearest_free(h + Vector3(randf_range(-12, 12), 0, randf_range(-1.5, 1)))
+		var score := 30.0 * float(game.going_rate(place)) - at.distance_to(stall.position) * 0.3 - at.distance_to(h) * 0.15
 		if not game.cart_fits(at):
 			score -= 100.0
 		for i in Rules.MAX_PLAYERS:
@@ -384,11 +389,11 @@ func _do_dump(me: Player, stall: Stall, delta: float) -> void:
 
 
 func _do_grab(me: Player, _stall: Stall, delta: float) -> void:
-	if me.carry > 0 or game.bin_cooldowns[_index] > 0.0:
+	if me.carry > 0 or game.bins[_index] == 0:
 		_job = ""
 		return
-	var bin := Town.BINS[_index]
-	if me.position.distance_to(bin) < 2.0 or _go(me, bin, delta, 2.0):
+	var bin: Vector3 = Town.BINS[_index].at
+	if me.position.distance_to(bin) < 1.8 or _go(me, bin, delta, 1.8):
 		_look(me, bin - me.position, delta, -0.4)
 		if me.hold_kind.is_empty():
 			game.act(slot, "hold", _index, 0.0, "bin")
@@ -427,6 +432,8 @@ func _do_park(me: Player, stall: Stall, delta: float) -> void:
 			game.act(slot, "cart")
 		return
 	if _go(me, _spot, delta, 1.2) or _until < 1.5:
+		me.rotation.y = Town.facing(me.position)  # with the queue on the open side
+		game._push_cart(stall, me)
 		game.act(slot, "cart")
 		if stall.carried:
 			_start("park", 12.0, -1, _pitch(stall))

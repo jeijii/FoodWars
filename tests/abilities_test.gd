@@ -2,7 +2,7 @@ extends Node
 ## Every attack, movement and ultimate, and the text file: godot --path . res://tests/abilities_test.tscn -- <folder> [0-3]
 ## With a number, only that character, so that four can run side by side.
 
-const SPOT := Vector3(-15, 0, 10)  # a street with ten metres and more of nothing to the north
+const SPOT := Vector3(0, 0, 10)  # on the pavement, with the crosswalk to the north
 
 var out := ""
 var failed := false
@@ -74,16 +74,19 @@ func _start(who: int) -> void:
 	if game.playing:
 		game.leave_match()
 		await _wait(0.2)
+	Rules.abilities = true
 	game.start_solo(who, 1, 1)
 	game.bots.clear()  # the rival stands still
-	for timer: String in ["_chaos_timer", "_truck_timer", "_inspector_timer", "_bomber_timer", "_spawn_timer"]:
+	for timer: String in ["_chaos_timer", "_truck_timer", "_inspector_timer", "_bomber_timer", "_spawn_timer", "_car_timer"]:
 		game.set(timer, 9999.0)
 	for n: Npc in game.npcs:
 		n.state = Npc.OFF
 	for s: Stall in game.stalls:
-		s.position = Vector3(30 + 4 * s.slot, 0, 36)
+		s.position = Vector3(30 + 4 * s.slot, 0, 10)
 	me = game.players[0]
 	rival = game.players[1]
+	me.xp = 700.0
+	rival.xp = 700.0
 	rival.who = Rules.RAJ if who == Rules.LEE else Rules.LEE  # Frank does not fly as far
 	await _wait(0.3)
 
@@ -177,7 +180,7 @@ func _lee() -> void:
 	await _wait(0.5)
 	await _shot("tied")
 	await _face_off(6.0)
-	rival.place(SPOT + Vector3(8, 0, 8))
+	rival.place(SPOT + Vector3(9, 0, 0))
 	var customer := _victim(SPOT + Vector3(0, 0, -7))
 	game.act(0, "ability")
 	await _wait(0.7)
@@ -185,7 +188,7 @@ func _lee() -> void:
 	customer.state = Npc.OFF
 	# A wall to the west.
 	await _face_off(6.0)
-	rival.place(SPOT + Vector3(8, 0, 8))
+	rival.place(SPOT + Vector3(9, 0, 0))
 	var best := 0.0
 	for i in 24:
 		var dir := Vector3.FORWARD.rotated(Vector3.UP, TAU * i / 24.0)
@@ -225,7 +228,7 @@ func _lee() -> void:
 	await _wait(1.0)
 	_check("inside it, there is only a gap to look through", game.hud._steamed > 0.95)
 	await _shot("steam_theirs")
-	me.place(SPOT + Vector3(0, 0, 22))
+	me.place(SPOT + Vector3(-22, 0, 0))
 	game.sfx.steam(game.steam.at, Rules.STEAM_RADIUS, 6.0, false)
 	await _wait(2.2)
 	_check("outside it, all is clear", game.hud._steamed == 0.0)

@@ -24,6 +24,10 @@ func _start(who: int) -> void:
 	if game.playing:
 		game.leave_match()
 		await _wait(0.2)
+	Rules.powerups = true
+	Rules.inspector = true
+	Rules.bomber = true
+	Rules.disasters = true
 	game.start_solo(who, 1, 1)
 	game.bots.clear()  # the rival stands still
 	game._chaos_timer = 9999.0
@@ -73,7 +77,7 @@ func _pockets() -> void:
 func _hours() -> void:
 	_check("opens at nine", is_equal_approx(Rules.hour_at(0.0), 9.0) and is_equal_approx(Rules.hour_at(Rules.OPEN_SECONDS), 21.0))
 	_check("clock and hour agree", [10.0, 20.5, 22.0, 3.0, 8.5].all(func(h: float) -> bool: return absf(Rules.hour_at(Rules.clock_at(h)) - h) < 0.01))
-	_check("customers by day", _customers() > 10)
+	_check("customers by day", _customers() >= Rules.CUSTOMERS_FIRST * 2 / 3)
 	game.clock = Rules.clock_at(20.95)
 	await _wait(2.0)
 	_check("nobody queues after closing", game.npcs.all(func(n: Npc) -> bool: return n.kind != Npc.CUSTOMER or n.state not in [Npc.WANDER, Npc.QUEUE]))
@@ -103,21 +107,21 @@ func _disasters() -> void:
 	cart.supply[1] = 12
 	me.place(game.town.nearest_free(cart.position + Vector3(1.5, 0, 1.5)))
 	game.start_chaos("tornado")
-	game.tornado.at = cart.position + Vector3(0, 0, 14)
+	game.tornado.at = cart.position + Vector3(14, 0, 2)
 	game.tornado.goal = cart.position
 	var spot := me.position
-	me.place(Vector3(0, 0, -8))
-	me.rotation.y = 0.0
+	me.place(Vector3(0, 0, 2))
+	me.rotation.y = -PI / 2
 	me.pitch = 0.12
-	game.tornado.at = Vector3(3, 0, -24)
+	game.tornado.at = Vector3(22, 0, -1)
 	await _wait(0.4)
 	game.hud.hide()
 	await _shot("far")
 	game.hud.show()
 	me.place(spot)
-	game.tornado.at = cart.position + Vector3(0, 0, 14)
+	game.tornado.at = cart.position + Vector3(14, 0, 2)
 	game.tornado.goal = cart.position
-	me.rotation.y = PI
+	me.rotation.y = -PI / 2
 	await _wait(0.5)
 	await _shot("tornado")
 	var cart_from := cart.position

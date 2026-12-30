@@ -49,8 +49,8 @@ func _ready() -> void:
 func _raise_stage() -> void:
 	_stage = Node3D.new()
 	game.add_child(_stage)
-	_stage.position = Vector3(-8, 0, -4)
-	_stage.rotation.y = -0.5
+	_stage.position = Vector3(-6, 0, 0.6)  # in the road, looking down the street
+	_stage.rotation.y = 1.4
 	_camera = Camera3D.new()
 	_stage.add_child(_camera)
 	_camera.fov = 52
@@ -383,8 +383,11 @@ func _fill_sheet(who: int) -> void:
 	var c: Dictionary = Rules.CHARS[who]
 	_label(_sheet, Text.who(who, "name"), 40, Hud.GOLD)
 	_label(_sheet, Text.of("lobby.price", {"trade": Text.who(who, "trade"), "price": Rules.cash(c.price)}), 20)
-	for part: String in ["attack", "move", "ult", "cook", "passive"]:
+	for part: String in (["attack", "move", "ult", "cook", "passive"] if Rules.abilities else ["cook"]):
 		_entry(who, part, c)
+	if not Rules.abilities:
+		var how := _label(_sheet, Text.of("lobby.levels"), 17)
+		how.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	for part: Array in [["good", Color(0.6, 1.0, 0.45)], ["bad", Color(1.0, 0.5, 0.4)]]:
 		_label(_sheet, Text.of("lobby." + part[0], {"text": Text.who(who, part[0])}), 17, part[1]).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
@@ -459,7 +462,7 @@ func pick(who: int) -> void:
 	for i in 2:
 		Geo.put(_stage, Props.mesh("dish:%d" % who), Vector3(-0.3 + 0.4 * i, 1.15, -0.4))
 	_title.text = Text.of("menu.who", {"name": Text.who(who, "name"), "trade": Text.who(who, "trade")})
-	_about.text = "%s  /  %s  /  %s" % [Text.who(who, "attack"), Text.who(who, "move"), Text.who(who, "ult")]
+	_about.text = "%s  /  %s  /  %s" % [Text.who(who, "attack"), Text.who(who, "move"), Text.who(who, "ult")] if Rules.abilities else Text.who(who, "good")
 
 
 func _process(delta: float) -> void:

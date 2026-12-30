@@ -13,7 +13,7 @@ func _ready() -> void:
 	get_tree().root.add_child.call_deferred(game)
 	await _wait(0.5)
 	game.start_solo(Rules.FRANK, 1, 1)
-	game._chaos_timer = 9999.0  # no tornado in the middle of this
+	game._car_timer = 9999.0  # nobody else on the road
 	game.bots.clear()  # the rival stands still
 	await _wait(0.3)
 	var me: Player = game.players[0]
@@ -28,7 +28,8 @@ func _ready() -> void:
 	game.pickups.clear()
 	var fresh := 0
 	for i in Town.BINS.size():
-		me.place(game.town.nearest_free(Town.BINS[i] + Vector3(0, 0, 1.4)))
+		me.place(game.town.nearest_free(Town.BINS[i].at))
+		game.bins[i] = 1
 		me.hold_kind = "bin"
 		me.hold_index = i
 		game._hold_done(0)
@@ -38,14 +39,15 @@ func _ready() -> void:
 
 	game._truck_timer = 0.0
 	await _wait(0.2)
-	game.truck.at = Vector3(-15, 0, -20)
-	game.truck.step = 2
+	game.truck.s = 60.0
+	game.truck.at = Town.on_lane(0, 60.0).origin
+	game.truck.yaw = -PI / 2
 	await _wait(0.3)
 	for i in 3:
 		game._hurt_truck(20.0)
 	_check("hitting it drops nothing", game.pickups.is_empty() and game.truck.crates == Rules.TRUCK_CRATES)
-	me.place(game.truck.at + Vector3(-1.8, 0, 2.0))
-	me.rotation.y = -PI / 2
+	me.place(_beside(-1.8, 1.0))
+	me.rotation.y = game.truck.yaw - PI / 2
 	me.pitch = 0.0
 	await _wait(0.1)
 	_check("offers to throw the driver out", game.focus.get("hold", "") == "jack")
@@ -72,7 +74,7 @@ func _ready() -> void:
 	_key(KEY_A, false)
 	_check("A steers left", wrapf(game.truck.yaw - yaw, -PI, PI) > 0.3)
 	await _wait(3.0)
-	_check("walls stop it", Vector2(me.velocity.x, me.velocity.z).length() < 12.0 and absf(game.truck.at.x) < Town.HALF and absf(game.truck.at.z) < Town.HALF)
+	_check("walls stop it", Vector2(me.velocity.x, me.velocity.z).length() < 12.0 and absf(game.truck.at.x) < Town.HALF_X and absf(game.truck.at.z) < Town.HALF_Z)
 	await _shot("wall")
 	_key(KEY_W, false)
 
@@ -80,11 +82,11 @@ func _ready() -> void:
 	game.act(0, "exit")
 	await _wait(0.2)
 	_check("out again, next to it", not me.driving and game.truck.driver == game.NOBODY and game.truck_gap(me.position) < 2.0 and game.town.is_free(me.position))
-	game.truck.at = Vector3(-15, 0, 22)
-	game.truck.yaw = 0.0
+	game.truck.at = Vector3(-14, 0, 2)
+	game.truck.yaw = -PI / 2
 	game._jack(0)
 	var victim: Npc = game.npcs.filter(func(n: Npc) -> bool: return n.kind == Npc.CUSTOMER and n.alive())[0]
-	victim.position = Vector3(-15, 0, 10)
+	victim.position = Vector3(-2, 0, 2)
 	victim.state = Npc.STUN
 	victim.timer = 9.0
 	_key(KEY_W, true)
@@ -95,13 +97,13 @@ func _ready() -> void:
 
 	# A rival can take it.
 	await _wait(1.6)
-	rival.place(game.truck.at + Vector3(1.8, 0, 0))
+	rival.place(_beside(1.8, 0))
 	game.act(1, "hold", 0, 0.0, "jack")
 	await _wait(1.8)
 	_check("a rival can throw you out", rival.driving and not me.driving and game.truck.driver == 1)
 	game.act(1, "exit")
-	cart.position = game.town.nearest_free(game.truck.at + Vector3(-3.5, 0, 0))
-	me.place(game.truck.at + Vector3(-1.8, 0, 1.5))
+	cart.position = game.town.nearest_free(_beside(-3.5, 0))
+	me.place(_beside(-1.8, 1.0))
 	await _wait(0.2)
 	_check("parked: offers the food, or to drive", game.focus.get("hold", "") == "unload" and game.focus.get("alt_hold", "") == "jack")
 	await _shot("unload")
@@ -120,6 +122,11 @@ func _ready() -> void:
 	await _wait(0.3)
 	_check("towed away in the end", not game.truck.on)
 	get_tree().quit(1 if failed else 0)
+
+
+## So far to the right of the truck and behind its middle.
+func _beside(x: float, z: float) -> Vector3:
+	return game.truck.at + Basis(Vector3.UP, game.truck.yaw) * Vector3(x, 0, z)
 
 
 func _key(code: Key, down: bool) -> void:

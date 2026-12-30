@@ -21,6 +21,8 @@ var _steamed := 0.0  # 0..1
 var win_shown := 0.0
 var _messages: Array[Dictionary] = []
 var _started := false
+var _marked: Array[Rect2] = []  # where markers have been drawn this frame
+var _dug := false  # has found something in the rubbish before
 var _pot_level := 0.0
 var _last_stock := 0
 var _splats: Array[Dictionary] = []  # muck on the camera lens
@@ -49,6 +51,7 @@ func _ready() -> void:
 
 func begin() -> void:
 	_started = true
+	_dug = false
 	message(Text.of("notes.start_1", {"money": Rules.cash(Rules.WIN_MONEY)}), -1)
 	message(Text.of("notes.start_2"), -1)
 	message(Text.of("notes.start_3"), -1)
@@ -219,11 +222,14 @@ func _score() -> void:
 		var s: Stall = game.stalls[i]
 		var mine: bool = i == game.my_slot
 		var h := 32.0 if mine else 24.0
+		var level: int = game.players[i].level()
 		_on.draw_rect(Rect2(18, y, 268, h), INK)
 		_on.draw_rect(Rect2(18, y, 268 * clampf(float(s.money) / Rules.WIN_MONEY, 0.0, 1.0), h), Rules.COLORS[i].darkened(0.15))
 		_on.draw_rect(Rect2(18, y, 5, h), Rules.COLORS[i])
 		words(Vector2(32, y + h - 7), Text.of("hud.you", {"name": game.title(i)}) if mine else game.title(i), 22 if mine else 17)
 		words(Vector2(278, y + h - 7), Rules.cash(s.money, true), 24 if mine else 18, GOLD if mine else CREAM, HORIZONTAL_ALIGNMENT_RIGHT)
+		_on.draw_circle(Vector2(302, y + h / 2), h * 0.42, INK)
+		words(Vector2(302, y + h / 2 + 6), str(level), 16, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 		y += h + 5
 
 
@@ -296,29 +302,40 @@ static func _rate_color(rate: float) -> Color:
 	return Color(1.0, 0.4, 0.3).lerp(GOLD, clampf((rate - 0.5) / 0.4, 0.0, 1.0)).lerp(Color(0.5, 1.0, 0.4), clampf((rate - 0.9) / 0.4, 0.0, 1.0))
 
 
-## The town from above: who is hungry, where the bins are, and where everybody has parked.
+## The street from above: who is hungry, where rubbish gets put, and where everybody has parked. What is in the bins it does not say.
 func _map(me: Player) -> void:
-	var side := minf(size.y - 150, size.x - 80)
-	var r := Rect2((size.x - side) / 2, 92, side, side)
-	var k := side / (Town.HALF * 2)
+	var k := minf((size.x - 80) / (Town.HALF_X * 2), (size.y - 190) / (Town.HALF_Z * 2))
+	var side := Vector2(Town.HALF_X, Town.HALF_Z) * 2 * k
+	var r := Rect2(Vector2((size.x - side.x) / 2, maxf((size.y - side.y) / 2, 112)), side)
 	var on := func(at: Vector3) -> Vector2: return r.get_center() + Vector2(at.x, at.z) * k
 	_on.draw_rect(r.grow(10), Color(0.08, 0.06, 0.05, 0.94))
-	_on.draw_rect(r, Color(0.36, 0.34, 0.31))
+	_on.draw_rect(r, Color(0.52, 0.5, 0.46))
+	var road := Color(0.27, 0.27, 0.28)
+	_on.draw_rect(Rect2(on.call(Vector3(-Town.HALF_X, 0, -Town.KERB)), Vector2(side.x, Town.KERB * 2 * k)), road)
+	for e: float in [-Town.HALF_X, 49.0]:
+		_on.draw_rect(Rect2(on.call(Vector3(e, 0, -Town.HALF_Z)), Vector2(7 * k, side.y)), road)
+	_on.draw_line(on.call(Vector3(-46, 0, 0)), on.call(Vector3(46, 0, 0)), Color(0.8, 0.62, 0.2), 2)
+	for x: float in [-45.2, 0.0, 45.2]:
+		for i in 9:
+			_on.draw_rect(Rect2(on.call(Vector3(x - 1.4, 0, -5.8 + 1.35 * i)), Vector2(2.8, 0.6) * k), Color(0.75, 0.74, 0.7))
 	for i in Town.HOTSPOTS.size():
-		var mid: Vector2 = on.call(Vector3(-29.5 + 29.5 * floorf((Town.HOTSPOTS[i].at.x + 48.0) / 32.0), 0, -29.5 + 29.5 * floorf((Town.HOTSPOTS[i].at.z + 48.0) / 32.0)))
-		_on.draw_rect(Rect2(mid - Vector2.ONE * 11.5 * k, Vector2.ONE * 23 * k), Color(_rate_color(game.going_rate(i)), 0.34))
+		var at: Vector3 = Town.HOTSPOTS[i].at
+		_on.draw_rect(Rect2(on.call(Vector3(at.x - 14.9, 0, Town.KERB if at.z > 0 else -Town.FRONT)), Vector2(29.8, Town.FRONT - Town.KERB) * k), Color(_rate_color(game.going_rate(i)), 0.4))
 	for f: Rect2 in game.town.footprints:
-		var b := Rect2(r.get_center() + f.position * k, f.size * k).intersection(r)
-		_on.draw_rect(b, Color(0.17, 0.14, 0.12))
-	for i in Town.BINS.size():
-		if game.bin_cooldowns[i] <= 0.0:
-			var at: Vector2 = on.call(Town.BINS[i])
-			_on.draw_rect(Rect2(at - Vector2(5, 5), Vector2(10, 10)), Color(0.45, 1.0, 0.4) if Town.rich_bin(i) else Color(0.55, 0.65, 0.5))
+		_on.draw_rect(Rect2(r.get_center() + f.position * k, f.size * k).intersection(r), Color(0.17, 0.14, 0.12))
+	for way in Town.SUBWAYS.size():
+		var at: Vector2 = on.call(Town.SUBWAYS[way] + Town.SUBWAY_DOWN[way] * Town.STAIRS / 2)
+		_on.draw_rect(Rect2(at - Vector2(2.0, 0.9) * k, Vector2(4.0, 1.8) * k), Color(0.16, 0.42, 0.28))
 	for i in Town.HOTSPOTS.size():
-		var at: Vector2 = on.call(Vector3(-29.5 + 29.5 * floorf((Town.HOTSPOTS[i].at.x + 48.0) / 32.0), 0, -38.0 + 29.5 * floorf((Town.HOTSPOTS[i].at.z + 48.0) / 32.0)))
+		var spot: Vector3 = Town.HOTSPOTS[i].at
+		var at: Vector2 = on.call(Vector3(spot.x, 0, 18.5 * signf(spot.z)))
 		var rate: float = game.going_rate(i)
-		words(at, Town.place_name(i), 17, CREAM, HORIZONTAL_ALIGNMENT_CENTER)
-		words(at + Vector2(0, 23), Text.of("hud.map_rush" if i in game.hotspot_ids else "hud.map_rate", {"percent": roundi(rate * 100)}), 21, _rate_color(rate), HORIZONTAL_ALIGNMENT_CENTER)
+		words(at, Town.place_name(i), 20, CREAM, HORIZONTAL_ALIGNMENT_CENTER)
+		words(at + Vector2(0, 25), Text.of("hud.map_rush" if i in game.hotspot_ids else "hud.map_rate", {"percent": roundi(rate * 100)}), 23, _rate_color(rate), HORIZONTAL_ALIGNMENT_CENTER)
+	for bin: Dictionary in Town.BINS:
+		var at: Vector2 = on.call(bin.at)
+		_on.draw_rect(Rect2(at - Vector2(5, 5), Vector2(10, 10)), Color(0.05, 0.05, 0.05))
+		_on.draw_rect(Rect2(at - Vector2(3.5, 3.5), Vector2(7, 7)), Color(1.0, 0.85, 0.2))
 	if game.truck.on:
 		var at: Vector2 = on.call(game.truck.at)
 		_on.draw_rect(Rect2(at - Vector2(9, 9), Vector2(18, 18)), Color.BLACK)
@@ -344,16 +361,9 @@ func _status(me: Player, stall: Stall) -> void:
 	bar(Rect2(base.x, base.y - 18, 230, 18), me.hp / Rules.HP, Color(0.85, 0.22, 0.18) if me.hp < 35 else Color(0.35, 0.75, 0.3))
 	words(base + Vector2(8, -2), "%d" % maxi(int(me.hp), 0), 17)
 	var info := Rules.CHARS[me.who]
-	# Three pictures: attack, movement or block, ultimate. They fill up from the bottom.
-	var at := Vector2(base.x, base.y - 100)
-	var shaking := me.charge >= 0.0
-	_tile(at, me, "attack", Text.of("keys.right_click"), Rules.fizz(me.charge) if shaking else 1.0 - me.cooldown / info.cooldown, me.cooldown, shaking)
-	if shaking:
-		words(at + Vector2(35, -10), Text.of("hud.fly_distance", {"metres": roundi(Rules.fly_distance(me.charge))}), 24, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
-	var flies := me.who == Rules.RAJ
-	_tile(at + Vector2(80, 0), me, "move", "C", me.fuel / 100.0 if flies else (me.block / Rules.SPIN_SECONDS if me.block > 0.0 else 1.0 - me.move_cooldown / info.move_cooldown), 0.0 if flies else me.move_cooldown, me.block > 0.0 or flies and me.fuel > 12.0)
-	var on := me.ult_time > 0.0
-	_tile(at + Vector2(160, 0), me, "ult", "V", me.ult_time / maxf(info.ult_seconds, 0.1) if on else me.ult / 100.0, 0.0, on)
+	_level(me, Vector2(base.x, base.y - 36))
+	if Rules.abilities:
+		_abilities(me, info, Vector2(base.x, base.y - 160))
 
 	# Stock and power-ups on the right.
 	var x := size.x - 24
@@ -371,6 +381,40 @@ func _status(me: Player, stall: Stall) -> void:
 			ix -= 36
 	if ix < x - 18:
 		y -= 44
+
+
+## The level, how far it is to the next one, and a lock for each thing that comes with one.
+func _level(me: Player, at: Vector2) -> void:
+	var level := me.level()
+	var last := level >= Rules.LEVELS.size()
+	words(at + Vector2(0, -2), Text.of("hud.level", {"level": level}), 22, GOLD)
+	words(at + Vector2(230, -2), Text.of("hud.level_top") if last else "%d / %d" % [int(me.xp), Rules.LEVELS[level]], 15, CREAM, HORIZONTAL_ALIGNMENT_RIGHT)
+	bar(Rect2(at.x, at.y + 5, 230, 7), Rules.level_progress(me.xp), GOLD)
+	for need in range(2, Rules.LEVELS.size() + 1):
+		var r := Rect2(at + Vector2(59 * (need - 2), -76), Vector2(53, 46))
+		var open := level >= need
+		_on.draw_rect(r, INK)
+		_on.draw_rect(r, GOLD if open else Color(0.45, 0.4, 0.34), false, 2)
+		var c := r.position + Vector2(26, 19)
+		var color := GOLD if open else Color(0.62, 0.57, 0.5)
+		_on.draw_arc(c + Vector2(7.0 if open else 0.0, -4), 6, PI, TAU, 10, color, 3)  # a padlock, open or shut
+		_on.draw_rect(Rect2(c + Vector2(-9, -4), Vector2(18, 13)), color)
+		words(r.position + Vector2(26, 42), Text.of("hud.soon") if open else Text.of("hud.level_short", {"level": need}), 13, color, HORIZONTAL_ALIGNMENT_CENTER)
+
+
+func _abilities(me: Player, info: Dictionary, at: Vector2) -> void:
+	# Three pictures: attack, movement or block, ultimate. They fill up from the bottom.
+	var shaking := me.charge >= 0.0
+	if me.has("attack"):
+		_tile(at, me, "attack", Text.of("keys.right_click"), Rules.fizz(me.charge) if shaking else 1.0 - me.cooldown / info.cooldown, me.cooldown, shaking)
+	if shaking:
+		words(at + Vector2(35, -10), Text.of("hud.fly_distance", {"metres": roundi(Rules.fly_distance(me.charge))}), 24, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+	var flies := me.who == Rules.RAJ
+	if me.has("move"):
+		_tile(at + Vector2(80, 0), me, "move", "C", me.fuel / 100.0 if flies else (me.block / Rules.SPIN_SECONDS if me.block > 0.0 else 1.0 - me.move_cooldown / info.move_cooldown), 0.0 if flies else me.move_cooldown, me.block > 0.0 or flies and me.fuel > 12.0)
+	var on := me.ult_time > 0.0
+	if me.has("ult"):
+		_tile(at + Vector2(160, 0), me, "ult", "V", me.ult_time / maxf(info.ult_seconds, 0.1) if on else me.ult / 100.0, 0.0, on)
 
 
 ## One ability. The dark part is what still has to come back, with the seconds left on top.
@@ -442,6 +486,9 @@ func _prompts(me: Player, stall: Stall) -> void:
 			goal = Text.of("prompts.bring_crate" if me.has_room() else "prompts.bring_all")
 		elif stall.total() == 0 and stall.tray.is_empty():
 			goal = Text.of("prompts.nothing_to_sell")
+		for i in Town.BINS.size():
+			if game.bins[i] == 0 and me.position.distance_to(Town.BINS[i].at) < 2.0:
+				words(Vector2(c.x, y - 34), Text.of("prompts.nothing_in_it"), 20, Color(0.8, 0.75, 0.66), HORIZONTAL_ALIGNMENT_CENTER)
 		if near and stall.usable():
 			_key(Vector2(c.x, y), "G", Text.of("prompts.push"))
 			y -= 44
@@ -472,27 +519,49 @@ func _gauges(me: Player, stall: Stall) -> void:
 				var late: bool = t > info.to
 				words(p + Vector2(0, -12), Text.of(("hud.ruined" if t >= info.burnt else "hud.burning") if late else ("hud.flip" if flip else "hud.ready")), 21, Color(1.0, 0.4, 0.25) if late else Color(0.6, 1.0, 0.4), HORIZONTAL_ALIGNMENT_CENTER)
 	var customer: Npc = game.front_customer(game.my_slot)
-	var c := Vector2(size.x / 2, 150)
+	# A ring around what a click would do.
+	if game.station.has("at") and game.prep_slot < 0 and not cam.is_position_behind(game.station.at):
+		var p := cam.unproject_position(game.station.at)
+		_on.draw_arc(p, 25, 0, TAU, 32, Color(0, 0, 0, 0.6), 6)
+		_on.draw_arc(p, 25, 0, TAU, 32, GOLD, 3)
+	var c := Vector2(size.x / 2, 156)
 	if customer == null and stall.tray.is_empty():
 		return
-	_on.draw_rect(Rect2(c.x - 170, c.y - 42, 340, 74), INK)
-	_on.draw_line(c + Vector2(0, -34), c + Vector2(0, 24), Color(1, 1, 1, 0.2), 2)
-	words(c + Vector2(-85, -22), Text.of("hud.order"), 16, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
-	words(c + Vector2(85, -22), Text.of("hud.next_plate", {"count": stall.tray.size(), "max": Rules.TRAY_MAX}), 16, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+	_on.draw_rect(Rect2(c.x - 200, c.y - 46, 400, 92), INK)
+	_on.draw_line(c + Vector2(0, -38), c + Vector2(0, 38), Color(1, 1, 1, 0.2), 2)
+	words(c + Vector2(-100, -26), Text.of("hud.order"), 16, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+	words(c + Vector2(100, -26), Text.of("hud.next_plate", {"count": stall.tray.size(), "max": Rules.TRAY_MAX}), 16, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 	if customer:
-		_tops(c + Vector2(-85, 6), info, customer.order)
+		_tops(c + Vector2(-100, 8), info, customer.order, 54)
 	else:
-		words(c + Vector2(-85, 14), Text.of("hud.nobody_yet"), 18, Color(0.7, 0.66, 0.6), HORIZONTAL_ALIGNMENT_CENTER)
-	if stall.tray:
-		_tops(c + Vector2(85, 6), info, int(stall.tray[0][2]))
-		if customer:
-			var good: bool = int(stall.tray[0][2]) == customer.order
-			words(c + Vector2(0, 18), "=" if good else "≠", 34, Color(0.5, 1.0, 0.4) if good else Color(1.0, 0.45, 0.3), HORIZONTAL_ALIGNMENT_CENTER)
-	else:
-		words(c + Vector2(85, 14), Text.of("hud.cook_something"), 18, Color(0.7, 0.66, 0.6), HORIZONTAL_ALIGNMENT_CENTER)
+		words(c + Vector2(-100, 16), Text.of("hud.nobody_yet"), 18, Color(0.7, 0.66, 0.6), HORIZONTAL_ALIGNMENT_CENTER)
+	if stall.tray.is_empty():
+		words(c + Vector2(100, 16), Text.of("hud.cook_something"), 18, Color(0.7, 0.66, 0.6), HORIZONTAL_ALIGNMENT_CENTER)
+		return
+	var have := int(stall.tray[0][2])
+	_tops(c + Vector2(100, 8), info, have, 54)
+	if customer:
+		var good: bool = have == customer.order
+		words(c + Vector2(0, 20), "=" if good else "≠", 38, Color(0.5, 1.0, 0.4) if good else Color(1.0, 0.45, 0.3), HORIZONTAL_ALIGNMENT_CENTER)
+	if not game.can_top():
+		return
+	# The keys, with what is still to be done lit up.
+	for k in 2:
+		var todo: bool = customer != null and (have ^ customer.order) & (1 << k)
+		_step(c + Vector2(-130 + 130 * k, 72), ["Q", "F"][k], Text.who(stall.who, "topping_%d" % (k + 1)), todo)
+	_step(c + Vector2(130, 72), "E", Text.of("prompts.serve"), customer != null and have == customer.order)
 
 
-func _tops(at: Vector2, info: Dictionary, mask: int) -> void:
+func _step(at: Vector2, key: String, text: String, lit: bool) -> void:
+	var w := font().get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
+	var x := at.x - (w + 34) / 2
+	_on.draw_rect(Rect2(x - 6, at.y - 18, w + 46, 28), INK)
+	_on.draw_rect(Rect2(x - 2, at.y - 14, 22, 20), Color(0.5, 1.0, 0.4) if lit else Color(0.6, 0.55, 0.48))
+	_on.draw_string(font(), Vector2(x + 4, at.y + 2), key, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.1, 0.08, 0.06))
+	_on.draw_string(font(), Vector2(x + 28, at.y + 3), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.75, 1.0, 0.65) if lit else Color(0.75, 0.71, 0.63))
+
+
+func _tops(at: Vector2, info: Dictionary, mask: int, wide := 42) -> void:
 	var names: Array[String] = []
 	for k in 2:
 		if mask & (1 << k):
@@ -500,7 +569,7 @@ func _tops(at: Vector2, info: Dictionary, mask: int) -> void:
 	if names.is_empty():
 		words(at + Vector2(0, 8), Text.of("hud.plain"), 22, CREAM, HORIZONTAL_ALIGNMENT_CENTER)
 	for k in names.size():
-		icon(names[k], at + Vector2((k - (names.size() - 1) / 2.0) * 46, 2), 42)
+		icon(names[k], at + Vector2((k - (names.size() - 1) / 2.0) * (wide + 4), 2), wide)
 
 
 func _gauge(p: Vector2, amount: float, from: float, to: float, w: float) -> void:
@@ -550,6 +619,7 @@ func _pot(r: Rect2, stall: Stall) -> void:
 
 ## Arrows to things worth walking to, pinned to the screen edge when they are out of view.
 func _markers(me: Player, stall: Stall) -> void:
+	_marked.clear()
 	for k in 2:
 		_marker(me, game.hotspots[k] + Vector3(0, 4.5, 0), Text.of("hud.place_marker", {"place": Town.place_name(game.hotspot_ids[k]), "percent": roundi(game.going_rate(game.hotspot_ids[k]) * 100)}), Color(1.0, 0.72, 0.3), 12.0)
 	if me.position.distance_to(stall.position) > 6.0:
@@ -564,13 +634,15 @@ func _markers(me: Player, stall: Stall) -> void:
 	for p: Dictionary in game.pickups:
 		if p.kind == "crate" and p.arg >= 2 and me.carry == 0 and me.position.distance_to(p.at) < (60.0 if p.arg == Rules.T_FRESH else 28.0):
 			_marker(me, p.at + Vector3(0, 1.0, 0), Rules.tier_name(p.arg), Rules.TIER_COLORS[p.arg].lightened(0.2), 2.5, false)
-	if stall.total() <= LOW and me.carry == 0:
+	# The first time, somebody has to tell you where. After that you look for the ones that are full.
+	_dug = _dug or me.carry > 0 or stall.total() > 0
+	if not _dug:
 		var best := -1
 		for i in Town.BINS.size():
-			if game.bin_cooldowns[i] <= 0.0 and (best < 0 or me.position.distance_to(Town.BINS[i]) < me.position.distance_to(Town.BINS[best])):
+			if game.bins[i] > 0 and (best < 0 or me.position.distance_to(Town.BINS[i].at) < me.position.distance_to(Town.BINS[best].at)):
 				best = i
 		if best >= 0:
-			_marker(me, Town.BINS[best] + Vector3(0, 2.0, 0), Text.of("hud.trash"), Color(0.65, 0.85, 0.6), 2.5)
+			_marker(me, Town.BINS[best].at + Vector3(0, 2.0, 0), Text.of("hud.trash"), Color(0.65, 0.85, 0.6), 2.5)
 
 
 func _marker(me: Player, at: Vector3, text: String, color: Color, hide_within: float, pin := true) -> void:
@@ -591,6 +663,15 @@ func _marker(me: Player, at: Vector3, text: String, color: Color, hide_within: f
 		_on.draw_colored_polygon(PackedVector2Array([p + Vector2(s * 44, -8), p + Vector2(s * 60, 0), p + Vector2(s * 44, 8)]), color)
 	else:
 		_on.draw_colored_polygon(PackedVector2Array([p + Vector2(-7, 6), p + Vector2(7, 6), p + Vector2(0, 16)]), color)
+	# Not on top of another one: move the words up until there is room.
+	var wide := font().get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x + 8.0
+	p.x = clampf(p.x, wide / 2 + 4, size.x - wide / 2 - 4)
+	for tries in 6:
+		var r := Rect2(p - Vector2(wide / 2, 32), Vector2(wide, 38))
+		if not _marked.any(func(o: Rect2) -> bool: return o.intersects(r)):
+			_marked.append(r)
+			break
+		p.y -= 40
 	words(p, text, 17, color, HORIZONTAL_ALIGNMENT_CENTER)
 	words(p + Vector2(0, -18), "%dm" % int(d), 14, Color(color, 0.85), HORIZONTAL_ALIGNMENT_CENTER)
 
@@ -606,28 +687,33 @@ func _help(me: Player) -> void:
 	var wide := 940.0
 	var lines := Text.section("help")
 	var half := ceili(lines.size() / 2.0)
-	var tall := 268.0 + half * 29.0
+	var top := 268.0 if Rules.abilities else 160.0
+	var tall := top + half * 29.0
 	var r := Rect2(size / 2 - Vector2(wide, tall) / 2, Vector2(wide, tall))
 	_on.draw_rect(r, Color(0.08, 0.06, 0.05, 0.95))
 	_on.draw_rect(r, GOLD, false, 3)
-	# Your character in five pictures.
-	for i in 5:
-		var part: String = ["attack", "move", "ult", "cook", "passive"][i]
+	# Your character in pictures: cooking, and whatever abilities are in the game.
+	var parts: Array[String] = ["cook"]
+	if Rules.abilities:
+		parts = ["attack", "move", "ult", "cook", "passive"]
+	for i in parts.size():
+		var part := parts[i]
+		var skill := part in ["attack", "move", "ult"]
 		var at := r.position + Vector2(24 + (i % 3) * 304, 24 + 96 * (i / 3))
 		if i > 2:
 			at.x = r.position.x + 24 + (i - 3) * 456
-		var room := 220.0 if i < 3 else 372.0
+		var room := 220.0 if skill else (372.0 if Rules.abilities else 800.0)
 		icon("all_cook" if part == "cook" else "%s_%s" % [Rules.CHARS[me.who].id, part], at + Vector2(35, 35), 70)
-		var head: String = Text.of("lobby." + part) if i > 2 else Text.who(me.who, part)
+		var head: String = Text.who(me.who, part) if skill else Text.of("lobby." + part)
 		words(at + Vector2(80, 19), head, 20, GOLD)
-		if i < 3:
+		if skill:
 			words(at + Vector2(80 + font().get_string_size(head, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 12, 19), [Text.of("keys.right_click"), "C", "V"][i], 16, Color(0.75, 0.7, 0.62))
-		var body := Text.who(me.who, part + ("_how" if i < 3 else ""), {"seconds": Menu.ability_seconds(me.who, part)})
+		var body := Text.who(me.who, part + ("_how" if skill else ""), {"seconds": Menu.ability_seconds(me.who, part)})
 		_on.draw_multiline_string(font(), at + Vector2(80, 41), body, HORIZONTAL_ALIGNMENT_LEFT, room, 17, 2, CREAM, TextServer.BREAK_WORD_BOUND | TextServer.BREAK_MANDATORY)
-	_on.draw_line(r.position + Vector2(24, 222), r.position + Vector2(wide - 24, 222), Color(GOLD, 0.4), 2)
+	_on.draw_line(r.position + Vector2(24, top - 46), r.position + Vector2(wide - 24, top - 46), Color(GOLD, 0.4), 2)
 	# Everything else.
 	for i in lines.size():
-		var at := r.position + Vector2(24 + 456 * (i / half), 254 + 29 * (i % half))
+		var at := r.position + Vector2(24 + 456 * (i / half), top - 14 + 29 * (i % half))
 		words(at + Vector2(118, 0), lines[i].get_slice("|", 0).strip_edges(), 18, GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
 		var rest := lines[i].get_slice("|", 1).strip_edges()
 		words(at + Vector2(132, 0), rest, _fit(rest, 18, 300))

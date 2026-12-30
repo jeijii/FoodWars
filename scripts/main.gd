@@ -30,8 +30,9 @@ var hotspots: Array[Vector3] = []
 var hotspot_ids: Array[int] = [0, 1]
 var appetite: Array[float] = []  # by district, 0 = full, 1 = starving
 var pickups: Array[Dictionary] = []  # {kind, arg, at, owner, count}
-var bin_cooldowns: Array[float] = []
-var truck := {"on": false, "at": Vector3.ZERO, "yaw": 0.0, "hp": 0.0, "step": 0, "leaving": 0.0, "driver": DELIVERY, "crates": 0, "left": 0.0}
+var bins: Array[int] = []  # how many times each can still be dug through
+var cars: Array[Dictionary] = []  # {kind, lane, s: metres driven, v, stuck}; kind -1 is one that is not on the road
+var truck := {"on": false, "at": Vector3.ZERO, "yaw": 0.0, "hp": 0.0, "lane": 0, "s": 0.0, "stop": 0.0, "wait": 0.0, "driver": DELIVERY, "crates": 0, "left": 0.0}
 var tornado := {"on": false, "at": Vector3.ZERO, "goal": Vector3.ZERO, "left": 0.0}
 var double_left := 0.0  # while everybody pays twice as much
 var steam := {"at": Vector3.ZERO, "left": 0.0, "by": -1}  # Lee's ultimate. Every computer counts it down itself
@@ -53,7 +54,12 @@ var _snapshot_timer := 0.0
 var _hotspot_timer := 0.0
 var _spawn_timer := 0.0
 var _pickup_timer := 2.0
-var _truck_timer := 35.0
+var _truck_timer := Rules.TRUCK_FIRST
+var _restock_timer := 0.0
+var _guns_timer := 0.0
+var _car_timer := 0.0
+var _turn := 0
+var _emptied := -1  # the bin that ran out last
 var _inspector_timer := 70.0
 var _bomber_timer := 100.0
 var _chaos_timer := Rules.CHAOS_FIRST
@@ -67,6 +73,7 @@ var _truck_node: MeshInstance3D
 var _truck_glide := Glide.new()
 var _truck_body: CollisionShape3D  # solid while it is parked
 var _engine: AudioStreamPlayer3D
+var _car_nodes: Array[MeshInstance3D] = []
 var _post: ShaderMaterial
 var _crowd: AudioStreamPlayer
 var _night: AudioStreamPlayer
@@ -120,8 +127,20 @@ func _ready() -> void:
 	_wind = sfx.loop(_tornado_node, "wind_loop", 6.0)
 	_wind.unit_size = 9.0
 	_wind.max_distance = 70.0
-	for i in Town.BINS.size():
-		bin_cooldowns.append(0.0)
+	bins.resize(Town.BINS.size())
+	bins.fill(0)
+	for i in Rules.CARS:
+		cars.append({"kind": -1, "lane": 0, "s": 0.0, "v": 0.0, "stuck": 0.0})
+		var car := Geo.put(self, Props.mesh("car:%d" % (i % 7)))
+		car.visible = false
+		var solid := AnimatableBody3D.new()
+		solid.sync_to_physics = false
+		var hull := CollisionShape3D.new()
+		hull.shape = BoxShape3D.new()
+		hull.disabled = true
+		solid.add_child(hull)
+		car.add_child(solid)
+		_car_nodes.append(car)
 	appetite.resize(Town.HOTSPOTS.size())
 	appetite.fill(1.0)
 	_set_hotspots(0, 1)
@@ -159,7 +178,7 @@ func _ready() -> void:
 		Person._parts(Person.customer(i, true))
 	for look: Dictionary in Person.CHARS + [Person.INSPECTOR, Person.BOMBER]:
 		Person._parts(look)
-	for name: String in ["crate:1", "crate:2", "crate:3", "giblet:0", "giblet:1", "giblet:2", "giblet:3", "giblet:4", "giblet:5", "shell", "plane", "pistol", "rocket", "mine", "fast", "storage", "price"]:
+	for name: String in ["crate:1", "crate:2", "crate:3", "giblet:0", "giblet:1", "giblet:2", "giblet:3", "giblet:4", "giblet:5", "car:0", "car:1", "car:2", "car:3", "car:4", "car:5", "car:6", "shell", "plane", "pistol", "rocket", "mine", "fast", "storage", "price"]:
 		Props.mesh(name)
 	# Load everything now rather than hitching the first time it is needed.
 	for file in ResourceLoader.list_directory("res://assets/sounds"):
@@ -169,7 +188,7 @@ func _ready() -> void:
 		if file.ends_with(".webp") and not Art.on_models(file.get_basename()):
 			Art.tex(file.get_basename())
 	# The first puff of smoke and the first floating word are slow too, so do them under the title screen's floor.
-	var cellar := Vector3(-8, -1.5, -7)
+	var cellar := Vector3(0, -1.5, 0)
 	sfx.burst(cellar, Color.WHITE)
 	sfx.burst(cellar, Color.WHITE, 4, 1.0, 0.1, 0.5, 0.0, "grain")
 	sfx.gas(cellar, 2.0)
@@ -392,7 +411,7 @@ func _seat(slot: int, character: int, bot: bool) -> void:
 	stalls[slot].reset(p.who)
 	stalls[slot].in_use = true
 	stalls[slot].position = town.nearest_free(Town.STARTS[slot])
-	stalls[slot].rotation.y = atan2(Town.STARTS[slot].x, Town.STARTS[slot].z)
+	stalls[slot].rotation.y = Town.facing(Town.STARTS[slot])
 	p.respawn(stalls[slot].station())
 	p.rotation.y = stalls[slot].rotation.y
 	if bot:
@@ -411,7 +430,12 @@ func _new_match() -> void:
 	_later.clear()
 	_fx_steam.rpc(Vector3.ZERO, 0.0, -1)
 	truck.on = false
-	_truck_timer = 35.0
+	_truck_timer = Rules.TRUCK_FIRST
+	_guns_timer = 0.0
+	_restock_timer = 0.0
+	_emptied = -1
+	for car in cars:
+		car.kind = -1
 	_inspector_timer = 70.0
 	_bomber_timer = 100.0
 	_chaos_timer = Rules.CHAOS_FIRST
@@ -420,9 +444,12 @@ func _new_match() -> void:
 	double_left = 0.0
 	for p in players:
 		p.ult = 0.0
+		p.xp = 0.0
 		p.settle()
 	_queues = [[], [], [], []]
-	bin_cooldowns.fill(0.0)
+	bins.fill(0)
+	for i in _bins_wanted():
+		_fill_a_bin()
 	appetite.fill(1.0)
 	_hotspot_timer = 0.0
 	var places := range(Town.HOTSPOTS.size())
@@ -430,10 +457,11 @@ func _new_match() -> void:
 	_set_hotspots(places[0], places[1])
 	for npc in npcs:
 		npc.state = Npc.OFF
-	for i in Rules.CUSTOMERS * 2 / 3:
-		_spawn_customer(town.nearest_free(Town.HOTSPOTS[i % Town.HOTSPOTS.size()].at + Vector3(randf_range(-11, 11), 0, randf_range(-11, 11))))
-	for i in 3:
-		_spawn_pickup()
+	for i in Rules.CUSTOMERS_FIRST * 2 / 3:
+		_spawn_customer(_spot_near(Town.HOTSPOTS[i % Town.HOTSPOTS.size()].at))
+	if Rules.powerups:
+		for i in 3:
+			_spawn_pickup()
 
 
 func back_to_menu(message: String) -> void:
@@ -515,7 +543,7 @@ func _enter(slot: int, at: Vector3) -> void:
 	lobby.open = false
 	players[slot].set_active(true)
 	players[slot].place(at)
-	players[slot].rotation.y = atan2(Town.STARTS[slot].x, Town.STARTS[slot].z)
+	players[slot].rotation.y = stalls[slot].rotation.y
 	players[slot].pitch = -0.3
 	players[slot].make_local()
 	menu.close()
@@ -556,9 +584,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		KEY_F:
 			if focus.has("alt"):
 				send("hold", focus.index, 0.0, focus.alt_hold)
+			elif can_top():
+				send("top", 1)
 		KEY_X: send("hold", 0, 0.0, "dump")
 		KEY_G: send("cart")
-		KEY_Q: send("drop")
+		KEY_Q:
+			if can_top():
+				send("top", 0)
+			else:
+				send("drop")
 		KEY_V: send("ult")
 		KEY_C: _move_key(true)
 		KEY_1, KEY_2, KEY_3, KEY_4: send("select", event.physical_keycode - KEY_1)
@@ -591,7 +625,8 @@ func primary(down: bool) -> void:
 	if not me.can_act():
 		return
 	if station.is_empty():
-		send("attack")
+		if not _own_customer():
+			send("attack")
 		return
 	me.view.poke()
 	var stall := stalls[my_slot]
@@ -601,6 +636,26 @@ func primary(down: bool) -> void:
 		prep_time = 0.0
 	else:
 		send(station.act, station.index, 1.0)
+
+
+## Behind our own cart with a plate to finish and nothing in the way: Q and F put on the toppings.
+func can_top() -> bool:
+	var me := players[my_slot]
+	var stall := stalls[my_slot]
+	return me.can_act() and me.held == 0 and stall.usable() and not stall.tray.is_empty() and flat(me.position, stall.position) <= Rules.REACH
+
+
+## Is the person in the crosshair queueing at our cart? Nobody means to punch those.
+func _own_customer() -> bool:
+	var me := players[my_slot]
+	if me.held > 0 or flat(me.position, stalls[my_slot].position) > Rules.REACH:
+		return false
+	for n in npcs:
+		if n.state == Npc.QUEUE and flat(n.position, stalls[my_slot].position) < 6.0:
+			var to := n.position + Vector3(0, 1.0, 0) - me.eye()
+			if Vector2(to.x, to.z).length() < 4.0 and absf(angle_difference(atan2(-to.x, -to.z), me.rotation.y)) < 0.35:
+				return true
+	return false
 
 
 func prep_amount() -> float:
@@ -677,7 +732,8 @@ func act(slot: int, action: String, index := 0, value := 1.0, kind := "") -> voi
 	var near := flat(p.position, stall.position) <= Rules.REACH
 	match action:
 		"slot":
-			if near and p.carry == 0:
+			if near and not stall.carried:
+				p.held = 0  # whatever it was goes in a pocket
 				_use_slot(slot, index, value)
 		"top":
 			if near and stall.toggle_top(clampi(index, 0, 1)):
@@ -701,7 +757,7 @@ func act(slot: int, action: String, index := 0, value := 1.0, kind := "") -> voi
 				_pick(slot, index)
 		"body":
 			var body := npcs[clampi(index, 0, npcs.size() - 1)]
-			if p.who == Rules.LEE and p.has_room() and body.state == Npc.DEAD and flat(p.position, body.position) < 2.6:
+			if p.who == Rules.LEE and p.has("passive") and p.has_room() and body.state == Npc.DEAD and flat(p.position, body.position) < 2.6:
 				body.state = Npc.OFF
 				p.carry = Rules.T_MEAT
 				p.carry_count = 8
@@ -709,7 +765,7 @@ func act(slot: int, action: String, index := 0, value := 1.0, kind := "") -> voi
 				note(slot, Text.of("notes.body"))
 		"raise":
 			var body := npcs[clampi(index, 0, npcs.size() - 1)]
-			if p.who == Rules.RAJ and body.state == Npc.DEAD and body.poison and flat(p.position, body.position) < 2.6:
+			if p.who == Rules.RAJ and p.has("passive") and body.state == Npc.DEAD and body.poison and flat(p.position, body.position) < 2.6:
 				body.spawn(Npc.ZOMBIE, body.position, body.look)
 				body.state = Npc.HUNT
 				body.timer = 30.0
@@ -726,26 +782,34 @@ func act(slot: int, action: String, index := 0, value := 1.0, kind := "") -> voi
 				if not stall.carried:
 					fx("select", p.position + Vector3.UP)
 		"ult":
-			_ult(slot)
+			if p.has("ult"):
+				_ult(slot)
 		"attack":
 			_attack(slot)
 		"ability":
-			_ability(slot)
+			if p.has("attack"):
+				_ability(slot)
 		"move":
-			_movement(slot)
+			if p.has("move"):
+				_movement(slot)
 
 
+## Every crate they have goes on the cart, as far as it fits. What does not fit goes back in a pocket, to have both hands free.
 func _load(slot: int) -> void:
 	var p := players[slot]
 	var stall := stalls[slot]
 	if stall.total() >= stall.capacity():
 		note(slot, Text.of("notes.cart_full"))
-		return
-	stall.supply[p.carry] += mini(p.carry_count + Rules.STORAGE_BONUS * stall.ups[1], stall.capacity() - stall.total())
-	p.carry = 0
-	fx("place", stall.position + Vector3.UP)
-	if stall.total() < stall.capacity():  # the next one, if there is one
+	while p.carry > 0 and stall.total() < stall.capacity():
+		var fits := mini(p.carry_count + Rules.STORAGE_BONUS * stall.ups[1], stall.capacity() - stall.total())
+		stall.supply[p.carry] += fits
+		if fits < p.carry_count:
+			p.carry_count -= fits
+			break
+		p.carry = 0
 		p.held = p.find(Player.CRATE)
+		fx("place", stall.position + Vector3.UP)
+	p.held = 0
 
 
 func _use_slot(slot: int, index: int, value: float) -> void:
@@ -814,6 +878,7 @@ func _serve(slot: int) -> void:
 	pay = maxi(1, roundi(pay * going_rate(here)))
 	stall.money += pay
 	_earn(slot, Rules.ULT_PER_PLATE)
+	_learn(slot, Rules.XP_PLATE + (Rules.XP_RIGHT if right else 0.0) + (Rules.XP_PERFECT if dish[0] > 0.95 else 0.0))
 	var before := appetite[here]
 	appetite[here] = maxf(before - Rules.APPETITE_PER_PLATE, 0.0)
 	if before >= 0.3 and appetite[here] < 0.3:
@@ -836,7 +901,7 @@ func _hold_seconds(slot: int, kind: String, index: int) -> float:
 	var p := players[slot]
 	match kind:
 		"bin":
-			if p.has_room() and index >= 0 and index < Town.BINS.size() and bin_cooldowns[index] <= 0.0 and flat(p.position, Town.BINS[index]) < 3.0:
+			if p.has_room() and index >= 0 and index < bins.size() and bins[index] > 0 and flat(p.position, Town.BINS[index].at) < 2.8:
 				return Rules.GRAB_SECONDS
 		"pee", "poo":
 			if index >= 0 and index < stalls.size() and index != slot and stalls[index].usable() and flat(p.position, stalls[index].position) < Rules.REACH + 0.3:
@@ -857,12 +922,16 @@ func _hold_done(slot: int) -> void:
 	var p := players[slot]
 	match p.hold_kind:
 		"bin":
-			bin_cooldowns[p.hold_index] = Rules.BIN_COOLDOWN
+			bins[p.hold_index] -= 1
+			if bins[p.hold_index] == 0:
+				_emptied = p.hold_index
 			p.carry = Rules.T_SCRAPS
-			p.carry_count = Rules.BIG_BIN_SERVINGS if Town.rich_bin(p.hold_index) else Rules.CRATE_SERVINGS
-			fx("dig", Town.BINS[p.hold_index] + Vector3.UP)
+			p.carry_count = Rules.CRATE_SERVINGS
+			fx("dig", Town.BINS[p.hold_index].at + Vector3.UP)
 		"pee", "poo":
 			var victim := stalls[p.hold_index]
+			if victim.filth == 0:
+				_learn(slot, Rules.XP_RUINED)
 			victim.filth = maxi(victim.filth, 1 if p.hold_kind == "pee" else 2)
 			note(slot, Text.of("notes.peed" if p.hold_kind == "pee" else "notes.pooed"))
 		"jack":
@@ -1011,7 +1080,7 @@ func _shoot(slot: int, from: Vector3, dir: Vector3) -> void:
 		var wall := not town.is_free(at) and at.y < 2.8 and i > 1
 		end = at
 		for p in players:
-			if p.active and p.slot != slot and p.state != Player.DEAD and flat(at, p.position) < 0.5 and at.y > p.position.y - 0.1 and at.y < p.position.y + 1.9:
+			if p.active and p.slot != slot and p.state != Player.DEAD and flat(at, p.position) < 0.5 and at.y > p.position.y - 0.1 and at.y < p.position.y + p.tall():
 				hurt(p, 26.0, slot, dir * 2.5, "hit", _shot_off(at.y - p.position.y))
 				_fx_tracer.rpc(from + Vector3(0, -0.12, 0), at)
 				return
@@ -1046,6 +1115,8 @@ func hurt(p: Player, damage: float, by: int, push := Vector3.ZERO, how := "hit",
 	fx(how, p.position + Vector3(0, 1.3, 0), p.slot)
 	if by >= 0:
 		_hitmark(by, damage)
+		if by != p.slot:
+			_learn(by, damage * Rules.XP_DAMAGE + (Rules.XP_KILL if p.hp <= 0.0 else 0.0))
 	if p.hp <= 0.0:
 		_kill(p, by, push, _wounds(damage, how) if cuts == DICE else cuts)
 	return true
@@ -1104,7 +1175,7 @@ func _parry(p: Player, damage: float, by: int, push: Vector3) -> void:
 func push_player(p: Player, push: Vector3) -> void:
 	if push == Vector3.ZERO:
 		return
-	if p.who == Rules.FRANK:
+	if p.who == Rules.FRANK and p.has("passive"):
 		push *= Rules.FAT
 	if p.is_bot or p.slot == my_slot:
 		p.knock(push)
@@ -1141,7 +1212,7 @@ func _kill(p: Player, by: int, push := Vector3.ZERO, cuts := 0) -> void:
 	_dash_again(p)
 	if stalls[p.slot].carried:
 		stalls[p.slot].launch(Vector3(randf_range(-2, 2), 3, randf_range(-2, 2)), 0)
-	_fx_corpse.rpc(p.slot, -1, push * (Rules.FAT if p.who == Rules.FRANK else 1.0) + Vector3(p.velocity.x, 0, p.velocity.z) * 0.7, cuts)
+	_fx_corpse.rpc(p.slot, -1, push * (Rules.FAT if p.who == Rules.FRANK and p.has("passive") else 1.0) + Vector3(p.velocity.x, 0, p.velocity.z) * 0.7, cuts)
 	fx("giblets" if cuts & Ragdoll.GIB else "die", p.position + Vector3.UP)
 	var victim := title(p.slot)
 	if by >= 0 and by != p.slot:
@@ -1178,7 +1249,7 @@ func _kill_npc(n: Npc, by: int, burst := false, push := Vector3.ZERO, cuts := 0)
 	# Only so many can lie around. The oldest makes room.
 	var dead := npcs.filter(func(o: Npc) -> bool: return o.state == Npc.DEAD and o != n)
 	if dead.size() >= Rules.BODIES_MAX:
-		dead.sort_custom(func(a: Npc, b: Npc) -> bool: return a.timer < b.timer)
+		dead.sort_custom(func(a: Npc, b: Npc) -> bool: return a.timer < b.timer if a.timer != b.timer else a.corpse == null and b.corpse != null)  # not one that is still falling
 		dead[0].state = Npc.OFF
 	_dash_again(n)
 	_fx_corpse.rpc(-1, n.index, push, _to_bits() if burst else cuts)
@@ -1291,9 +1362,37 @@ func _ult(slot: int) -> void:
 			p.beat = 0.0
 
 
+## Where somebody who died comes back: out of the subway or round a corner, not at their cart, and away from everybody else.
+func _way_back(p: Player) -> Vector3:
+	var ways: Array = [Npc.doorway(0), Npc.doorway(1)] + Array(Town.EXITS)
+	ways = ways.filter(func(at: Vector3) -> bool: return flat(at, stalls[p.slot].position) > Rules.RESPAWN_AWAY)
+	ways.shuffle()
+	var best: Vector3 = ways[0]
+	var most := -1.0
+	for at: Vector3 in ways:
+		var room := 999.0
+		for o in players:
+			if o != p and o.active and o.state != Player.DEAD:
+				room = minf(room, flat(o.position, at))
+		if room > most:
+			most = room
+			best = at
+	return town.nearest_free(best)
+
+
+## Points towards the next level.
+func _learn(slot: int, points: float) -> void:
+	var p := players[slot]
+	var before := p.level()
+	p.xp += points
+	if p.level() > before:
+		fx("level", p.position + Vector3(0, 1.4, 0), p.level())
+		_note.rpc(Text.of("notes.level", {"name": title(slot), "level": p.level()}), slot)
+
+
 func _earn(slot: int, amount: float) -> void:
 	var p := players[slot]
-	if p.ult_time > 0.0 or p.ult >= 100.0:
+	if p.ult_time > 0.0 or p.ult >= 100.0 or not p.has("ult"):
 		return
 	p.ult = minf(p.ult + amount, 100.0)
 	if p.ult >= 100.0:
@@ -1675,7 +1774,7 @@ func _physics_process(delta: float) -> void:
 	var me := players[my_slot]
 	if not multiplayer.is_server():
 		if send_now:
-			_send_pose.rpc_id(1, me.position, me.heading(), me.pitch)
+			_send_pose.rpc_id(1, me.position, me.heading(), me.pitch, me.ducking)
 		return
 	if winner < 0:
 		_simulate(delta)
@@ -1694,8 +1793,6 @@ func _simulate(delta: float) -> void:
 			var what: Callable = _later[i].call
 			_later.remove_at(i)
 			what.call()
-	for i in bin_cooldowns.size():
-		bin_cooldowns[i] = maxf(bin_cooldowns[i] - delta, 0.0)
 	for i in appetite.size():
 		appetite[i] = minf(appetite[i] + delta / Rules.APPETITE_SECONDS, 1.0)
 	_hotspot_timer += delta
@@ -1730,6 +1827,9 @@ func _simulate(delta: float) -> void:
 	_tick_truck(delta)
 	_tick_events(delta)
 	_tick_chaos(delta)
+	_tick_bins(delta)
+	_tick_guns(delta)
+	_tick_cars(delta)
 
 
 func _push_cart(s: Stall, p: Player) -> void:
@@ -1766,9 +1866,9 @@ func _tick_player(p: Player, delta: float) -> void:
 		p.state_time -= delta
 		if p.state_time <= 0.0:
 			if p.state == Player.DEAD:
-				var home := town.nearest_free(stalls[p.slot].station())
-				p.respawn(home)
-				_move(p, home)
+				var back := _way_back(p)
+				p.respawn(back)
+				_move(p, back)
 			elif p.state == Player.SWEPT:
 				p.state = Player.OK
 				_move(p, _far_from(p.position) + Vector3(0, 13, 0))
@@ -1880,6 +1980,8 @@ func _spawn_customer(at: Vector3) -> Npc:
 
 
 func _tick_people(delta: float) -> void:
+	town.searches = 2
+	_make_way()
 	var open := Rules.is_open(hour_now())
 	if open != _was_open:
 		_was_open = open
@@ -1895,9 +1997,13 @@ func _tick_people(delta: float) -> void:
 			n.stop()
 	_spawn_timer -= delta
 	if open and _spawn_timer <= 0.0:
-		_spawn_timer = 0.5
-		if here < Rules.CUSTOMERS:
-			_spawn_customer(town.nearest_free(Town.EXITS.pick_random()))
+		_spawn_timer = lerpf(1.4, 0.5, Rules.rush(clock))
+		if here < roundi(lerpf(Rules.CUSTOMERS_FIRST, Rules.CUSTOMERS, Rules.rush(clock))):
+			var way := randi() % 10
+			var n := _spawn_customer(town.nearest_free(Npc.doorway(way)))
+			if n:
+				n.stairs = 1.0 if way < 7 else 0.0
+				n.rotation.y = atan2(Town.SUBWAY_DOWN[way % 2].x, 0.0) if way < 7 else 0.0
 	for n in npcs:
 		if n.state == Npc.OFF:
 			continue
@@ -1905,7 +2011,7 @@ func _tick_people(delta: float) -> void:
 		if n.state == Npc.DEAD:
 			if n.corpse and n.corpse.moving and not n.poison:  # it is where the body rolled
 				var at := n.corpse.middle()
-				n.position = Vector3(clampf(at.x, 1.0 - Town.HALF, Town.HALF - 1.0), 0, clampf(at.z, 1.0 - Town.HALF, Town.HALF - 1.0))
+				n.position = Town.inside(at, 1.0)
 		elif n.shove.length_squared() > 1.0:  # sent flying
 			var steps := ceili(n.shove.length() * delta / 0.4)
 			for i in steps:
@@ -1922,20 +2028,31 @@ func _tick_people(delta: float) -> void:
 
 
 ## Keeps people from walking through each other, carts and players.
-func _elbow_room(n: Npc) -> Vector3:
-	var push := Vector3.ZERO
-	for other in npcs:
-		if other != n and other.alive():
-			var d := n.position - other.position
-			if absf(d.x) < 0.7 and absf(d.z) < 0.7:
+## Who has to step aside for whom. A third of them at a time is often enough.
+func _make_way() -> void:
+	var spots := PackedVector2Array()
+	for n in npcs:
+		if n.alive():
+			spots.append(Vector2(n.position.x, n.position.z))
+	_turn = (_turn + 1) % 3
+	for i in range(_turn, npcs.size(), 3):
+		var n := npcs[i]
+		if not n.alive():
+			continue
+		var push := Vector3.ZERO
+		var x := n.position.x
+		var z := n.position.z
+		for o in spots:
+			if absf(x - o.x) < 0.7 and absf(z - o.y) < 0.7:
+				var d := Vector3(x - o.x, 0, z - o.y)
 				push += d.normalized() * (0.75 - minf(d.length(), 0.75)) * 3.0
-	for s in stalls:
-		if s.in_use:
-			var d := n.position - s.position
-			d.y = 0
-			if d.length() < 1.35:
-				push += d.normalized() * 3.0 + s.basis.x * signf(d.dot(s.basis.x) + 0.01) * 1.2
-	return push
+		for s in stalls:
+			if s.in_use:
+				var d := n.position - s.position
+				d.y = 0
+				if d.length() < 1.35:
+					push += d.normalized() * 3.0 + s.basis.x * signf(d.dot(s.basis.x) + 0.01) * 1.2
+		n.room = push
 
 
 func _tick_customer(n: Npc, delta: float) -> void:
@@ -1946,9 +2063,12 @@ func _tick_customer(n: Npc, delta: float) -> void:
 			n.shrugs = 0
 			if n.emote == Npc.E_ANGRY:
 				n.emote = Npc.E_NONE
-	var room := _elbow_room(n) if n.alive() else Vector3.ZERO
+	var room := n.room if n.alive() else Vector3.ZERO
 	match n.state:
 		Npc.WANDER:
+			if n.stairs > 0.0:
+				n.stairs = maxf(n.stairs - delta / 1.8, 0.0)
+				return
 			n.hunger -= delta
 			if n.hunger <= 0.0:
 				n.hunger = randf_range(0.6, 1.4)
@@ -1960,8 +2080,7 @@ func _tick_customer(n: Npc, delta: float) -> void:
 					n.position = _slide(n.position, room * delta)
 				return
 			if n._goal == Vector3.INF:
-				var spot := _hungry_place()
-				n._goal = town.nearest_free(spot + Vector3(randf_range(-7, 7), 0, randf_range(-7, 7)))
+				n._goal = _spot_near(_hungry_place())
 				n._path.clear()
 			if n.walk(town, n._goal, Rules.CUSTOMER_SPEED, delta, room):
 				n.pause = randf_range(1.0, 5.0)
@@ -2029,9 +2148,12 @@ func _tick_customer(n: Npc, delta: float) -> void:
 				n.hunger = randf_range(3.0, 9.0)
 				n.stop()
 		Npc.LEAVE:
-			var exit := Town.EXITS[n.index % Town.EXITS.size()]
-			if n.walk(town, town.nearest_free(exit), Rules.CUSTOMER_SPEED * 1.7, delta, room):
-				n.state = Npc.OFF
+			if n.stairs > 0.0 or n.walk(town, town.nearest_free(Npc.doorway(n.way_out)), Rules.CUSTOMER_SPEED * 1.7, delta, room):
+				n.stairs += delta / 1.8
+				if n.way_out < 7:
+					n.face(Town.SUBWAY_DOWN[n.way_out % 2], delta)
+				if n.stairs >= 1.0 or n.way_out >= 7:
+					n.state = Npc.OFF
 		Npc.DEAD:
 			if n.timer <= 0.0:
 				n.state = Npc.OFF
@@ -2044,6 +2166,11 @@ func _hungry_place() -> Vector3:
 	var best := randi() % appetite.size()
 	var other := randi() % appetite.size()
 	return Town.HOTSPOTS[other if appetite[other] > appetite[best] else best].at
+
+
+## Somewhere on the pavement around there.
+func _spot_near(at: Vector3) -> Vector3:
+	return town.nearest_free(at + Vector3(randf_range(-14, 14), 0, randf_range(-2.4, 2.4)))
 
 
 func _slide(at: Vector3, move: Vector3) -> Vector3:
@@ -2068,7 +2195,7 @@ func _find_stall(n: Npc) -> bool:
 		return false
 	n.stall = best
 	n.state = Npc.QUEUE
-	n.patience = Rules.CUSTOMER_PATIENCE
+	n.patience = lerpf(Rules.PATIENCE_FIRST, Rules.CUSTOMER_PATIENCE, Rules.rush(clock))
 	n.order = randi() % 4
 	n.emote = Npc.E_NONE
 	n.stop()
@@ -2093,7 +2220,7 @@ func _spawn_special(kind: int) -> Npc:
 
 func _tick_inspector(n: Npc, delta: float) -> void:
 	n.timer -= delta
-	var room := _elbow_room(n) if n.alive() else Vector3.ZERO
+	var room := n.room if n.alive() else Vector3.ZERO
 	match n.state:
 		Npc.DEAD:
 			if n.timer <= 0.0:
@@ -2224,8 +2351,8 @@ func _spawn_pickup() -> void:
 		return
 	var at := Vector3.ZERO
 	for i in 12:
-		at = Vector3(randf_range(-45, 45), 0, randf_range(-45, 45))
-		if at.length() > 22.0 and town.is_free(at) and stalls.all(func(s: Stall) -> bool: return not s.in_use or flat(s.position, at) > 8.0):
+		at = town.somewhere()
+		if stalls.all(func(s: Stall) -> bool: return not s.in_use or flat(s.position, at) > 8.0):
 			break
 	at = town.nearest_free(at)
 	var roll := randf()
@@ -2241,7 +2368,8 @@ func _tick_pickups(delta: float) -> void:
 	_pickup_timer -= delta
 	if _pickup_timer <= 0.0:
 		_pickup_timer = Rules.PICKUP_EVERY
-		_spawn_pickup()
+		if Rules.powerups:
+			_spawn_pickup()
 	for i in range(pickups.size() - 1, -1, -1):
 		var m := pickups[i]
 		if m.kind != "mine":
@@ -2261,7 +2389,7 @@ func _tick_truck(delta: float) -> void:
 		_truck_timer -= delta
 		if _truck_timer <= 0.0:
 			_truck_timer = Rules.TRUCK_EVERY
-			truck = {"on": true, "at": Town.TRUCK_ROUTE[0], "yaw": -PI / 2, "hp": 130.0, "step": 1, "leaving": 0.0, "driver": DELIVERY, "crates": Rules.TRUCK_CRATES, "left": Rules.TRUCK_SECONDS}
+			truck = {"on": true, "at": Town.on_lane(0, 0.0).origin, "yaw": 0.0, "hp": 130.0, "lane": 0, "s": 0.0, "stop": randf_range(75.0, 135.0), "wait": Rules.TRUCK_STOP, "driver": DELIVERY, "crates": Rules.TRUCK_CRATES, "left": Rules.TRUCK_SECONDS}
 			_note.rpc(Text.of("notes.truck_here"), -1)
 			fx("alert", truck.at)
 		return
@@ -2308,18 +2436,33 @@ func _tick_truck(delta: float) -> void:
 				n.position = _slide(n.position, (n.position - truck.at).normalized().rotated(Vector3.UP, 1.0) * 0.12)
 
 
+## Along the street, stopping once to make a delivery, round at the far end, and back the same way on the other side.
 func _drive_route(delta: float) -> void:
-	var to: Vector3 = Town.TRUCK_ROUTE[truck.step % Town.TRUCK_ROUTE.size()] - truck.at
-	var speed: float = TRUCK_SPEED * (1.9 if truck.leaving > 0.0 else 1.0)
-	truck.at += to.normalized() * minf(speed * delta, to.length())
-	truck.yaw = lerp_angle(truck.yaw, atan2(-to.x, -to.z), 1.0 - exp(-delta * 4.0))
-	if to.length() < 0.5:
-		truck.step += 1
-	if truck.leaving > 0.0:
-		truck.leaving -= delta
-		truck.on = truck.leaving > 0.0
-	elif truck.step > Town.TRUCK_ROUTE.size() * 2:
-		truck.leaving = 6.0
+	var long := Town.lane_curve().get_baked_length()
+	if truck.wait > 0.0 and truck.s >= truck.stop:
+		truck.wait -= delta
+		return
+	var blocked := _ahead(truck.at, truck.yaw, 2.9, 1.3, 7.0)
+	if blocked.gap < 1.2:
+		if truck.driver == DELIVERY:
+			_honk(truck, blocked, delta)
+		return
+	truck.stuck = 0.0
+	if cars.any(func(c: Dictionary) -> bool: return c.kind >= 0 and c.lane == truck.lane and c.s > truck.s and c.s - truck.s < 7.0):
+		return
+	if flat(truck.at, Town.on_lane(truck.lane, truck.s).origin) < 1.5:  # it swings out in the bends
+		truck.s += TRUCK_SPEED * delta
+	if truck.lane == 0 and truck.s > long - 54.0:  # turns round on the avenue
+		truck.lane = 1
+		truck.s = 54.0
+		truck.stop = randf_range(75.0, 135.0)
+		truck.wait = Rules.TRUCK_STOP
+	elif truck.s >= long:
+		truck.on = false
+		return
+	var to := Town.on_lane(truck.lane, truck.s)
+	truck.at = (truck.at as Vector3).move_toward(to.origin, TRUCK_SPEED * 1.4 * delta)
+	truck.yaw = lerp_angle(truck.yaw, to.basis.get_euler().y, 1.0 - exp(-delta * 4.0))
 
 
 ## How far it is to the side of the truck.
@@ -2373,16 +2516,144 @@ func _hurt_truck(damage: float) -> void:
 
 
 func _tick_events(delta: float) -> void:
-	_inspector_timer -= delta
+	if Rules.inspector:
+		_inspector_timer -= delta
 	if _inspector_timer <= 0.0:
 		_inspector_timer = Rules.INSPECTOR_EVERY
 		if _was_open and _find_npc(Npc.INSPECTOR) == null and _spawn_special(Npc.INSPECTOR) != null:
 			_note.rpc(Text.of("notes.inspector"), -1)
-	_bomber_timer -= delta
+	if Rules.bomber:
+		_bomber_timer -= delta
 	if _bomber_timer <= 0.0:
 		_bomber_timer = Rules.BOMBER_EVERY
 		if _was_open and _find_npc(Npc.BOMBER) == null:
 			_spawn_special(Npc.BOMBER)  # no announcement: watch for the hat
+
+
+# --- The street, host only ------------------------------------------------
+
+func _bins_wanted() -> int:
+	return players.filter(func(p: Player) -> bool: return p.active).size() + Rules.BINS_EXTRA
+
+
+## Something turns up in one of the empty bins, away from everybody and not in the one that was just emptied.
+func _fill_a_bin() -> void:
+	var empty := range(bins.size()).filter(func(i: int) -> bool: return bins[i] == 0 and i != _emptied)
+	var far := empty.filter(func(i: int) -> bool:
+		return players.all(func(p: Player) -> bool: return not p.active or flat(p.position, Town.BINS[i].at) > Rules.RESTOCK_AWAY))
+	if far:
+		empty = far
+	if empty:
+		var i: int = empty.pick_random()
+		bins[i] = Town.FULL[Town.BINS[i].kind]
+
+
+func _tick_bins(delta: float) -> void:
+	if bins.count(0) <= bins.size() - _bins_wanted():
+		_restock_timer = Rules.RESTOCK_SECONDS
+		return
+	_restock_timer -= delta
+	if _restock_timer <= 0.0:
+		_restock_timer = Rules.RESTOCK_SECONDS
+		_fill_a_bin()
+
+
+## Later on somebody hides a gun now and then. Nobody is told, and it lies there without any lights around it.
+func _tick_guns(delta: float) -> void:
+	if clock < Rules.GUNS_FROM:
+		return
+	_guns_timer -= delta
+	if _guns_timer > 0.0:
+		return
+	_guns_timer = Rules.GUNS_EVERY
+	if pickups.filter(func(p: Dictionary) -> bool: return p.kind == "weapon").size() >= Rules.GUNS_LYING:
+		return
+	var kinds := [Rules.W_PISTOL, Rules.W_PISTOL, Rules.W_MINE, Rules.W_ROCKET].filter(func(k: int) -> bool: return clock >= Rules.GUN_FROM[k])
+	var spots := Town.HIDEOUTS.filter(func(at: Vector3) -> bool:
+		return players.all(func(p: Player) -> bool: return not p.active or flat(p.position, at) > 12.0) and pickups.all(func(p: Dictionary) -> bool: return flat(p.at, at) > 3.0))
+	if spots:
+		var kind: int = kinds.pick_random()
+		pickups.append({"kind": "weapon", "arg": kind, "at": town.nearest_free(spots.pick_random()), "owner": -1, "count": Rules.WEAPON_AMMO[kind]})
+
+
+## The nearest thing on the road in front of a car: {gap, what}. `half` is from its middle to its nose, `side` to its flank.
+func _ahead(at: Vector3, yaw: float, half: float, side: float, far: float) -> Dictionary:
+	var way := Vector3(-sin(yaw), 0, -cos(yaw))
+	var best := {"gap": far, "what": null}
+	var look := func(what: Node3D, size: float) -> void:
+		var d := what.position - at
+		var along := d.x * way.x + d.z * way.z
+		if along > 0.0 and along - half - size < best.gap and absf(d.x * way.z - d.z * way.x) < side + size:
+			best.gap = along - half - size
+			best.what = what
+	for p in players:
+		if p.active and p.state != Player.DEAD and p.position.y < 1.5 and not p.driving:
+			look.call(p, 0.35)
+	for n in npcs:
+		if n.alive() and absf(n.position.z) < Town.KERB + 0.5:
+			look.call(n, 0.3)
+	for c in stalls:
+		if c.in_use and not c.flying:
+			look.call(c, 0.9)
+	return best
+
+
+## Drivers here are patient for about a second. A cart that stays in the way is pushed off the road.
+func _honk(car: Dictionary, blocked: Dictionary, delta: float) -> void:
+	var before: float = car.get("stuck", 0.0)
+	car.stuck = before + delta
+	var at: Vector3 = car.at if car.has("at") else Town.on_lane(car.lane, car.s).origin
+	if int((before + 1.8) / 3.0) != int((car.stuck + 1.8) / 3.0):
+		fx("horn", at + Vector3.UP)
+	if car.stuck > 5.0 and blocked.what is Stall:
+		car.stuck = 0.0
+		var cart: Stall = blocked.what
+		cart.launch(Vector3(0, 4.5, 6.5 * (1.0 if cart.position.z >= 0.0 else -1.0)), 1)
+		_wrecked(cart, -1)
+		fx("clang", cart.position + Vector3.UP)
+
+
+func _tick_cars(delta: float) -> void:
+	var driving := cars.filter(func(c: Dictionary) -> bool: return c.kind >= 0)
+	_car_timer -= delta
+	if _car_timer <= 0.0:
+		_car_timer = randf_range(3.0, 8.0)
+		var wanted := roundi(lerpf(Rules.CARS_FIRST, Rules.CARS, Rules.rush(clock))) if Rules.is_open(hour_now()) else Rules.CARS_FIRST
+		var lane := randi() % 2
+		if driving.size() < wanted and driving.all(func(c: Dictionary) -> bool: return c.lane != lane or c.s > 14.0) and not (truck.on and truck.driver == DELIVERY and truck.lane == lane and truck.s < 14.0):
+			for c in cars:
+				if c.kind < 0:
+					c.merge({"kind": [5, 5, 5, 0, 1, 2, 3, 4, 6].pick_random(), "lane": lane, "s": 0.0, "v": Rules.CAR_SPEED, "stuck": 0.0}, true)
+					break
+	var long := Town.lane_curve().get_baked_length()
+	for c in driving:
+		var here := Town.on_lane(c.lane, c.s)
+		var half := Town.car_size(c.kind).z / 2.0
+		var yaw := here.basis.get_euler().y
+		var blocked := _ahead(here.origin, yaw, half, 1.05, 11.0)
+		for o in driving:
+			if o != c and o.lane == c.lane and o.s > c.s and o.s - c.s - half - 2.45 < blocked.gap:
+				blocked = {"gap": o.s - c.s - half - 2.45, "what": null}
+		if truck.on:
+			var d: Vector3 = truck.at - here.origin
+			var way := -here.basis.z
+			var along := d.dot(way)
+			if along > 0.0 and absf(d.dot(here.basis.x)) < 2.2 and along - half - 3.0 < blocked.gap:
+				blocked = {"gap": along - half - 3.0, "what": null}
+		var pace := clampf((blocked.gap - 1.3) * 1.7, 0.0, Rules.CAR_SPEED)
+		c.v = move_toward(c.v, pace, delta * (22.0 if pace < c.v else 4.0))
+		if c.v < 0.3 and blocked.gap < 2.5:
+			_honk(c, blocked, delta)
+		else:
+			c.stuck = 0.0
+		if c.v > 3.5 and blocked.gap < 0.15:  # stepped out right in front of it
+			if blocked.what is Player and blocked.what.hurt_ago > 1.0:
+				hurt(blocked.what, 15.0, -1, -here.basis.z * 7.0 + Vector3.UP * 4.0)
+				fx("horn", here.origin + Vector3.UP)
+			c.v = 0.0
+		c.s += c.v * delta
+		if c.s >= long:
+			c.kind = -1
 
 
 # --- Chaos, host only ----------------------------------------------------
@@ -2391,7 +2662,8 @@ func _tick_chaos(delta: float) -> void:
 	double_left = maxf(double_left - delta, 0.0)
 	if tornado.on:
 		_tick_tornado(delta)
-	_chaos_timer -= delta
+	if Rules.disasters:
+		_chaos_timer -= delta
 	if _chaos_timer > 0.0 or tornado.on:
 		return
 	_chaos_timer = randf_range(Rules.CHAOS_MIN, Rules.CHAOS_MAX)
@@ -2414,7 +2686,7 @@ func start_chaos(what: String) -> void:
 	match what:
 		"tornado":
 			var from: Vector3 = Town.EXITS.pick_random()
-			tornado = {"on": true, "at": from, "goal": Vector3(randf_range(-20, 20), 0, randf_range(-20, 20)), "left": Rules.TORNADO_SECONDS}
+			tornado = {"on": true, "at": from, "goal": Vector3(randf_range(-30, 30), 0, randf_range(-10, 10)), "left": Rules.TORNADO_SECONDS}
 			_announce.rpc(Text.of("events.tornado"), Text.of("events.tornado_small"))
 		"rockets":
 			_announce.rpc(Text.of("events.rockets"), Text.of("events.rockets_small"))
@@ -2450,7 +2722,7 @@ func _tick_tornado(delta: float) -> void:
 	var to: Vector3 = tornado.goal - tornado.at
 	if to.length() < 2.0:  # it seems to like carts
 		var next: Stall = stalls.filter(func(s: Stall) -> bool: return s.in_use).pick_random()
-		tornado.goal = Vector3(next.position.x, 0, next.position.z) if randf() < 0.6 else Vector3(randf_range(-40, 40), 0, randf_range(-40, 40))
+		tornado.goal = Vector3(next.position.x, 0, next.position.z) if randf() < 0.6 else Vector3(randf_range(-44, 44), 0, randf_range(-12, 12))
 		return
 	var side := Vector3(-to.z, 0, to.x).normalized() * sin(tornado.left * 1.3) * 0.6
 	tornado.at += (to.normalized() + side).normalized() * Rules.TORNADO_SPEED * delta
@@ -2484,8 +2756,9 @@ func _tick_tornado(delta: float) -> void:
 	if int(tornado.left) != int(tornado.left + delta):
 		_scare(tornado.at, 14.0)
 	if truck.on and truck.driver < 0 and flat(truck.at, tornado.at) < 3.5:
-		truck.step = randi() % Town.TRUCK_ROUTE.size()
-		truck.at = Town.TRUCK_ROUTE[truck.step]
+		truck.lane = randi() % 2
+		truck.s = randf_range(70.0, 140.0)
+		truck.at = Town.on_lane(truck.lane, truck.s).origin
 
 
 ## Carts go round too, then come down in another part of town.
@@ -2509,7 +2782,7 @@ func _whirl_cart(s: Stall, delta: float) -> void:
 func _far_from(at: Vector3, cart := -1) -> Vector3:
 	var spot := at
 	for i in 30:
-		spot = town.nearest_free(Vector3(randf_range(-42, 42), 0, randf_range(-42, 42)))
+		spot = town.somewhere()
 		if flat(spot, at) > 25.0 and (cart < 0 or cart_fits(spot, cart)):
 			break
 	return spot
@@ -2567,7 +2840,7 @@ func _restart() -> void:
 # --- Sync ----------------------------------------------------------------
 
 @rpc("any_peer", "unreliable_ordered")
-func _send_pose(at: Vector3, yaw: float, pitch: float) -> void:
+func _send_pose(at: Vector3, yaw: float, pitch: float, ducking: bool) -> void:
 	var id := multiplayer.get_remote_sender_id()
 	if multiplayer.is_server() and peers.has(id):
 		var p := players[peers[id]]
@@ -2575,6 +2848,7 @@ func _send_pose(at: Vector3, yaw: float, pitch: float) -> void:
 		p.pace = p.position.distance_to(at) * Player.CATCH_UP
 		p.net_yaw = yaw
 		p.pitch = pitch
+		p.ducking = ducking
 
 
 func _send_snapshot() -> void:
@@ -2583,11 +2857,15 @@ func _send_snapshot() -> void:
 		people.append_array(p.pack())
 	var world := PackedFloat32Array([clock, winner, hotspot_ids[0], hotspot_ids[1], truck.on, truck.at.x, truck.at.z, truck.yaw, truck.driver, truck.crates, truck.left,
 		tornado.on, tornado.at.x, tornado.at.z, double_left])
-	var bins := 0
-	for i in bin_cooldowns.size():
-		bins |= int(bin_cooldowns[i] > 0.0) << i
-	world.append(bins)
 	world.append_array(PackedFloat32Array(appetite))
+	for i in range(0, bins.size(), 8):  # eight to a number, two bits each
+		var some := 0
+		for k in mini(8, bins.size() - i):
+			some |= bins[i + k] << (k * 2)
+		world.append(some)
+	for c in cars:
+		world.append(c.kind * 2 + c.lane if c.kind >= 0 else -1)
+		world.append(c.s)
 	for p in pickups:
 		world.append_array(PackedFloat32Array([["crate", "weapon", "fast", "storage", "price", "mine"].find(p.kind), p.arg, p.at.x, p.at.z]))
 	_apply_players.rpc(people)
@@ -2625,13 +2903,22 @@ func _apply_world(d: PackedFloat32Array) -> void:
 	tornado.on = d[11] > 0.5
 	tornado.at = Vector3(d[12], 0, d[13])
 	double_left = d[14]
-	for i in bin_cooldowns.size():
-		bin_cooldowns[i] = float((int(d[15]) >> i) & 1)
-	pickups.clear()
+	var k := 15
 	for i in appetite.size():
-		appetite[i] = d[16 + i]
-	for k in range(16 + appetite.size(), d.size(), 4):
+		appetite[i] = d[k + i]
+	k += appetite.size()
+	for i in bins.size():
+		bins[i] = (int(d[k + i / 8]) >> (i % 8 * 2)) & 3
+	k += ceili(bins.size() / 8.0)
+	for c in cars:
+		c.kind = int(d[k]) / 2 if d[k] >= 0.0 else -1
+		c.lane = int(d[k]) % 2 if d[k] >= 0.0 else 0
+		c.s = d[k + 1]
+		k += 2
+	pickups.clear()
+	while k + 3 < d.size():
 		pickups.append({"kind": ["crate", "weapon", "fast", "storage", "price", "mine"][int(d[k])], "arg": int(d[k + 1]), "at": Vector3(d[k + 2], 0, d[k + 3]), "owner": -1, "count": 0})
+		k += 4
 
 
 @rpc("authority", "unreliable", "call_remote", 3)
@@ -2745,6 +3032,12 @@ func _fx(what: String, at: Vector3, arg: float) -> void:
 			sfx.play("swing", at)
 		"select":
 			sfx.play("tick", at, -6.0)
+		"level":
+			sfx.play("powerup", at, 2.0)
+			sfx.burst(at, Color(1.0, 0.85, 0.3), 16, 3.0, 0.1, 0.7)
+			sfx.text(at + Vector3(0, 0.8, 0), Text.of("hud.level", {"level": n}), Color(1.0, 0.85, 0.3))
+		"horn":
+			sfx.play("horn", at, 4.0, 0.12)
 		"leap":
 			sfx.play("strain", at, 2.0)
 			sfx.burst(at, Color(0.6, 0.55, 0.45), 12, 2.5, 0.35, 0.7, 1.0)
@@ -3000,6 +3293,9 @@ func _process(delta: float) -> void:
 			_engine.play()
 	else:
 		_engine.stop()
+	for i in bins.size():
+		town.show_bin(i, bins[i] if playing else Town.FULL[Town.BINS[i].kind])
+	_draw_cars(delta, host_side)
 	var dark := Town.darkness(hour_now())
 	_crowd.volume_db = lerpf(-20.0, -34.0, dark) if playing else -26.0
 	_night.volume_db = lerpf(-60.0, -20.0, dark) if playing else -60.0
@@ -3018,6 +3314,30 @@ func _process(delta: float) -> void:
 		elif prep_amount() > (1.08 if me.who == Rules.FIZZ else 1.3):
 			primary(false)
 	_beep_when_ready()
+
+
+func _draw_cars(delta: float, host_side: bool) -> void:
+	for i in cars.size():
+		var c := cars[i]
+		var node := _car_nodes[i]
+		var on: bool = c.kind >= 0 and playing
+		var hull: CollisionShape3D = node.get_child(0).get_child(0)
+		if node.visible != on or on and node.get_meta("kind", -1) != c.kind:
+			node.visible = on
+			hull.disabled = not on
+			if on:
+				node.set_meta("kind", c.kind)
+				node.set_meta("s", c.s)
+				node.mesh = Props.mesh("car:%d" % c.kind)
+				var size := Town.car_size(c.kind)
+				(hull.shape as BoxShape3D).size = size
+				hull.position.y = size.y / 2
+		if not on:
+			continue
+		var seen: float = node.get_meta("s")
+		seen = c.s if absf(c.s - seen) > 8.0 else lerpf(seen, c.s, 1.0 - exp(-delta * (30.0 if host_side else 9.0)))
+		node.set_meta("s", seen)
+		node.transform = Town.on_lane(c.lane, seen)
 
 
 ## A quiet tick when something on the grill reaches its perfect window.
@@ -3048,18 +3368,20 @@ func _draw_pickups() -> void:
 			node.position = p.at
 			add_child(node)
 			var model := Geo.put(node, mesh, Vector3(0, 0.0 if p.kind in ["crate", "mine"] else 0.45, 0))
-			if p.kind == "weapon":
-				model.scale = Vector3.ONE * 1.6
-			if p.kind != "mine" and not (p.kind == "crate" and p.arg == 1):
+			if p.kind == "weapon":  # just lying there
+				model.scale = Vector3.ONE * 1.3
+				model.position.y = 0.09
+				model.rotation = Vector3(0, p.at.x * 3.0, PI / 2)
+			if p.kind not in ["mine", "weapon"] and not (p.kind == "crate" and p.arg == 1):
 				var beam := Geo.new()
-				beam.loft("grain", [[0, 0.3, 0.3], [0.02, 0.3, 0.3]], 10, Vector3(0, 0.05, 0), {"crate": Rules.TIER_COLORS[p.arg], "weapon": Color(0.9, 0.3, 0.25)}.get(p.kind, Color(0.4, 0.85, 1.0)))
+				beam.loft("grain", [[0, 0.3, 0.3], [0.02, 0.3, 0.3]], 10, Vector3(0, 0.05, 0), Rules.TIER_COLORS[p.arg] if p.kind == "crate" else Color(0.4, 0.85, 1.0))
 				var ring := beam.attach(node)
 				ring.scale = Vector3(1.7, 1, 1.7)
 				ring.set_surface_override_material(0, Art.mat("grain", 0.0, 0.7))
 			_pickup_nodes.append(node)
 	var spin := Time.get_ticks_msec() * 0.0016
 	for i in _pickup_nodes.size():
-		if pickups[i].kind not in ["mine", "crate"]:
+		if pickups[i].kind not in ["mine", "crate", "weapon"]:
 			var model: Node3D = _pickup_nodes[i].get_child(0)
 			model.rotation.y = spin
 			model.position.y = 0.42 + sin(spin * 1.7 + i) * 0.08
@@ -3077,8 +3399,8 @@ func _find_focus(me: Player) -> void:
 	var from := me.camera.position
 	var dir := me.aim()
 	var d_cart := flat(me.position, stall.position)
-	if d_cart < Rules.REACH and stall.usable() and me.carry == 0:
-		var best := 1.0
+	if d_cart < Rules.REACH and stall.usable() and me.weapon == 0:
+		var best := 2.0  # near enough is good enough: the closest one counts
 		var spots: Array = []
 		for i in Rules.SLOTS:
 			var c: Array = stall.cook[i]
@@ -3121,9 +3443,9 @@ func _find_focus(me: Player) -> void:
 	if not stall.carried:
 		if not stall.tray.is_empty() and front_customer(my_slot):
 			offer.call(stall.position, Rules.REACH, {"act": "serve", "index": 0, "text": Text.of("prompts.serve")}, 10.0)
-		for i in Town.BINS.size():
-			if bin_cooldowns[i] <= 0.0 and me.has_room():
-				offer.call(Town.BINS[i], 2.7, {"hold": "bin", "index": i, "text": Text.of("prompts.dig_big" if Town.rich_bin(i) else "prompts.dig")})
+		for i in bins.size():
+			if bins[i] > 0 and me.has_room():
+				offer.call(Town.BINS[i].at, 2.6, {"hold": "bin", "index": i, "text": Text.of("prompts.dig", {"count": bins[i]})})
 		for i in stalls.size():
 			if i != my_slot and stalls[i].usable():
 				var whose: String = Rules.CHARS[stalls[i].who].id
@@ -3142,9 +3464,9 @@ func _find_focus(me: Player) -> void:
 		elif p.kind == "weapon":
 			offer.call(p.at, 2.2, {"act": "pick", "index": i, "text": Text.of("prompts.take_weapon", {"weapon": Rules.weapon_name(p.arg).to_lower()})}, 1.0)
 	for n in npcs:
-		if n.state == Npc.DEAD and me.who == Rules.LEE and me.has_room():
+		if n.state == Npc.DEAD and me.who == Rules.LEE and me.has("passive") and me.has_room():
 			offer.call(n.position, 2.3, {"act": "body", "index": n.index, "text": Text.of("prompts.body")}, 0.5)
-		elif n.state == Npc.DEAD and me.who == Rules.RAJ and n.poison:
+		elif n.state == Npc.DEAD and me.who == Rules.RAJ and me.has("passive") and n.poison:
 			offer.call(n.position, 2.3, {"act": "raise", "index": n.index, "text": Text.of("prompts.raise")}, 0.5)
 		elif n.kind == Npc.INSPECTOR and n.state == Npc.WANDER:
 			offer.call(n.position, 2.8, {"act": "bribe", "index": n.index, "text": Text.of("prompts.bribe", {"price": Rules.cash(Rules.BRIBE)})}, 1.0)

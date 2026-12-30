@@ -97,6 +97,24 @@ mid-2000s shooter look, like Postal 2: full resolution, smooth detailed textures
 * bots of various difficulty (to test alone)
 
 
+## Back to basics (2026-12-30)
+
+After the first playtest over Steam: too chaotic, too much fighting, not enough cooking. So this is a simpler version, and things come back one at a time. Where this differs from the decisions below, this counts.
+
+* Off for now, each with a switch at the top of `scripts/rules.gd`: abilities, disasters, inspector, bomber, power-ups. Still in: food truck, pee and poo
+* Levels: serving earns points (10 a plate, 3 more for the right order, 2 more if perfect), hurting rivals a little (about 2 a punch, 8 a kill, 6 for ruining food). Levels 2 to 5 at 75, 200, 400 and 700 points. They start over every match and are kept when you die
+* Each level opens an ability slot: attack, movement, passive, ultimate. The slots are empty until the abilities are worked out
+* It starts quiet and is at its busiest after 10 minutes: 12 to 32 customers, who get less patient (48 to 28 s), 2 to 6 cars, bots that pick more fights
+* Map: one block of Stomach Street, New York. Two-way street, parked cars to hide behind, wide pavements, shops, brownstones with stoops, three alleys and two yards. Six places that pay differently
+* Customers come up from two subway stations or round the corners, and leave the same way
+* Rubbish: 21 fixed spots (dumpsters in the alleys, bags on the kerb, baskets at the crossings, boxes outside shops), and only players + 1 of them have anything in them. A dumpster is good for 3 crates, bags for 2, the rest for 1. You can see what is left. 16 s after one runs out, another one fills up somewhere else, away from the players. The map shows the spots, not which are full
+* The dead come back out of the subway or round a corner, at least 18 m from their own cart and as far from the others as possible
+* Guns: none for 6 minutes, then one every 80 s, hidden in an alley or yard and not announced. Never more than 2 lying about. Mines from 8:30, rocket launchers from 11:00
+* Traffic brakes for people and carts and honks. A cart left in the road gets shoved aside after 5 s, free of charge
+* Food truck: first after 90 s, then every 75 s. Drives up and down the street and stops twice
+* Ducking (Ctrl or C): lower, slower, quieter, no name tag
+* Cooking: same timing and minigames. Q and F for the toppings, E to serve, a ticket that shows what is missing, a ring around what a click will do, more forgiving aim, no punching your own queue, and one press unloads every crate
+
 ## Decisions (2026-12-27)
 
 * Match: 2–4 players, about 15 minutes, first to $1.00 wins. Times are tough, so a plate sells for about 1¢ and money is counted in tenths of a cent
@@ -119,10 +137,8 @@ mid-2000s shooter look, like Postal 2: full resolution, smooth detailed textures
   * Drinks: chrome and enamel soda bar, light bulbs round the roof, giant cup on top
 * Bins, crates and market stalls hold real things (fish bones, banana peel, pizza, a rat, fruit), only drawn within 24 m
 * Skins: a separate developer tool (`tools/skin_editor`) puts our own pictures on any asset, or on every asset that shares a texture. Not part of the game. Skins live in `skins/` and ship with the project; without one the built-in texture is used
-* Map: one small town, 96 m across, nine districts: plaza, town hall, park, petrol station, bazaar, warehouse yard, flea market, building site, car park
-* Everyone starts in a different corner, not in the middle
+* Everyone starts on a different part of the street
 * Reason to move: every district has an appetite. Each plate sold there lowers what people pay (120% down to 50%), and it takes a while to recover. A lunch rush moves around and pays 30% extra
-* Reason to explore: bins at the edge of town hold more scraps (16 servings, not 10), and weapons and power-ups never appear in the middle
 * Three kinds of food: scraps (bins), fresh (1.9x, only from the food truck), mystery meat (2.2x, Lee only). Fresh food never lies about in the street or in bins
 * Food truck: jack it by holding E, drive it, park, unload 4 crates. Rivals can throw you out. Run-over customers count as murder. Towed away 100 s after being jacked. Hitting it drops nothing, but the driver gives up after enough damage
 * Tab shows a map with what each district pays, the bins and the carts
@@ -153,6 +169,7 @@ mid-2000s shooter look, like Postal 2: full resolution, smooth detailed textures
 * Customers are 36 people (17 men, 19 women) from a downloaded character pack, moved by our own animations. Mostly ordinary, plus a few in swimwear and stage outfits, who queue for noodles like everybody else. Raj's risen dead keep the body they died with, in green
 * Models can be made from our own photos: `tools/model_maker` is an MCP server for Claude. It builds low-poly shapes painted with cut-outs of the photos, or scans a full set of photos with macOS. No Blender needed, but it reads and writes glb. A file in `assets/models/` takes the place of the built-in asset
 * All other models, textures and sounds are generated by code in this repo
+* On a Mac the game draws with Metal (Godot's Mobile renderer): OpenGL there took twice as long per frame and stuttered. Windows still uses OpenGL
 * `tools/build` makes finished versions for Mac and Windows, so friends do not need Godot
 
 ## Built
@@ -161,7 +178,8 @@ All four characters, bots (3 levels), ingredient tiers, power-ups, weapons, sabo
 
 ## Still open
 
-* Playtest with real people over Steam, then tune prices and fighting
+* Playtest the simpler version, then bring abilities back through the levels
+* A body thrown against a parked car can bend an arm or leg the wrong way
 * More maps with different themes
 * Try the Windows build on a real Windows PC
 * Our own Steam app ID

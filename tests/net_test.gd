@@ -16,6 +16,7 @@ func _ready() -> void:
 	await get_tree().create_timer(0.5).timeout
 	game.hud.process_mode = Node.PROCESS_MODE_DISABLED
 	game.hud.hide()
+	Rules.abilities = true
 	if role == "host":
 		game.host(1, 1, 0)
 		game._seat(1, Rules.RAJ, true)  # so that Frank gets a free seat
@@ -23,7 +24,7 @@ func _ready() -> void:
 		while not game.peers.values().has(2):
 			await get_tree().create_timer(0.1).timeout
 		game._truck_timer = 8.0
-		game._chaos_timer = 9999.0
+		game._car_timer = 9999.0
 		var me: Player = game.players[2]
 		var left := 80.0
 		var leaping := 0.0
@@ -33,6 +34,7 @@ func _ready() -> void:
 			await get_tree().create_timer(0.1).timeout
 			left -= 0.1
 			if me.driving:
+				me.xp = 700.0
 				me.ult = 100.0
 				ready_ult = true
 			if leaping > 0.0 and me.leap <= 0.0 and me.state == Player.OK:
@@ -73,10 +75,13 @@ func _play() -> void:
 	await _wait_for("own cart synced as Frank", func() -> bool: return stall.in_use and stall.who == Rules.FRANK and me.who == Rules.FRANK)
 	await _wait_for("customers synced", func() -> bool: return game.npcs.filter(func(n: Npc) -> bool: return n.state != Npc.OFF).size() > 10)
 	await _wait_for("host and bot visible", func() -> bool: return game.players[0].active and game.players[1].active and not game.players[3].active)
-	me.place(Town.BINS[2] + Vector3(0, 0, -1.6))
+	await _wait_for("some of the rubbish is worth it", func() -> bool: return game.bins.any(func(n: int) -> bool: return n > 0) and game.bins.count(0) > 10)
+	var full: int = range(game.bins.size()).filter(func(i: int) -> bool: return game.bins[i] > 0)[0]
+	var amount: int = game.bins[full]
+	me.place(game.town.nearest_free(Town.BINS[full].at))
 	await get_tree().create_timer(0.4).timeout
-	game.send("hold", 2, 0.0, "bin")
-	await _wait_for("dug up a crate", func() -> bool: return me.carry == Rules.T_SCRAPS, 5.0)
+	game.send("hold", full, 0.0, "bin")
+	await _wait_for("dug up a crate", func() -> bool: return me.carry == Rules.T_SCRAPS and game.bins[full] == amount - 1, 5.0)
 	me.place(stall.station())
 	await get_tree().create_timer(0.4).timeout
 	var before := stall.total()
@@ -98,7 +103,7 @@ func _play() -> void:
 				game.send("top", k)
 		await _wait_for("toppings match", func() -> bool: return stall.tray and int(stall.tray[0][2]) == order, 3.0)
 		game.send("serve")
-		await _wait_for("paid", func() -> bool: return stall.money > 0, 3.0)
+		await _wait_for("paid", func() -> bool: return stall.money > 0 and me.xp >= Rules.XP_PLATE, 3.0)
 	var victim: Player = game.players[0]
 	me.place(victim.position + Vector3(1.5, 0, 0))
 	me.rotation.y = PI / 2
@@ -113,6 +118,7 @@ func _play() -> void:
 	await _wait_for("host sees who is doing it", func() -> bool: return me.relieving() == 2 and me.hold_index == 0, 2.0)
 	await _wait_for("sabotaged the host's cart", func() -> bool: return target.filth == 2, 7.0)
 	me.place(stall.station())
+	me.rotation.y = stall.rotation.y
 	await get_tree().create_timer(0.4).timeout
 	game.send("cart")
 	await _wait_for("pushing the cart", func() -> bool: return stall.carried and me.pushing, 3.0)

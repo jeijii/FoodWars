@@ -452,6 +452,28 @@ def openings():
                 da.rectangle((x0, y0, x0 + 24, y0 + 30), fill=128)
         save(name, weather(im, 40, 0.1), np.array(a) / 255.0)
 
+    # A New York sash window: two panes that slide, stone above and below.
+    im, d = canvas(128, 128, (62, 52, 44))
+    a = Image.new("L", (S, S), 255); da = Brush(a)
+    d.rectangle((8, 6, 119, 121), fill=(206, 198, 180)); d.rectangle((14, 12, 113, 118), fill=(120, 112, 98))
+    for y0, y1 in ((16, 63), (70, 114)):
+        d.rectangle((20, y0, 107, y1), fill=(40, 50, 58)); da.rectangle((20, y0, 107, y1), fill=128)
+        d.polygon([(20, y1), (20, y1 - 18), (62, y0), (90, y0)], fill=(68, 84, 94))
+        d.rectangle((62, y0, 65, y1), fill=(196, 188, 170)); da.rectangle((62, y0, 65, y1), fill=255)
+    d.rectangle((20, 16, 107, 30), fill=(196, 180, 140)); da.rectangle((20, 16, 107, 30), fill=170)  # a blind
+    d.rectangle((14, 63, 113, 70), fill=(214, 206, 188))
+    save("window_sash", weather(im, 46, 0.1), np.array(a) / 255.0)
+
+    # A whole wall of offices, for the towers behind. Somebody always works late, but not everybody.
+    im, d = canvas(128, 128, (128, 120, 110))
+    a = Image.new("L", (S, S), 255); da = Brush(a); r = rng(47)
+    for x0 in range(4, 128, 16):
+        d.rectangle((x0 - 4, 0, x0 - 2, 127), fill=(148, 140, 128))
+        for y0 in range(3, 128, 16):
+            d.rectangle((x0, y0, x0 + 9, y0 + 10), fill=(52, 62, 72)); d.line((x0, y0, x0 + 9, y0), fill=(80, 74, 68))
+            da.rectangle((x0, y0, x0 + 9, y0 + 10), fill=128 if r.random() < 0.45 else 250)
+    save("window_tower", weather(im, 47, 0.1), np.array(a) / 255.0)
+
     for name, base in (("door_wood", (112, 72, 42)), ("door_green", (54, 88, 72))):
         im, d = canvas(64, 128, (150, 134, 108))
         d.rectangle((5, 5, 58, 127), fill=tuple(int(c * .5) for c in base)); d.rectangle((7, 7, 56, 127), fill=base)
@@ -503,9 +525,16 @@ def signs():
     sign("sign_closed", "CLOSED BY HEALTH DEPT", (232, 226, 206), (176, 28, 28), (176, 28, 28))
     sign("sign_scraps", "TRASH", (52, 82, 54), (220, 220, 200), (30, 50, 34), 128, 32, 24)
     sign("sign_truck", "PREMIUM FOODS", (236, 232, 220), (28, 92, 54), (28, 92, 54), sub="DO NOT ROB")
-    for i, (t, bg, fg) in enumerate((("CAFE", (92, 44, 34), (236, 214, 164)), ("BAZAAR", (38, 66, 84), (238, 206, 118)), ("HOTEL", (128, 40, 42), (240, 230, 206)),
-                                     ("BUTCHER", (212, 202, 180), (150, 30, 26)), ("TEA HOUSE", (54, 78, 50), (236, 222, 176)), ("CHEMIST", (228, 226, 214), (32, 112, 72)))):
+    for i, (t, bg, fg) in enumerate((("DELI", (188, 34, 30), (250, 226, 90)), ("$1 PIZZA", (226, 214, 190), (178, 28, 24)), ("LAUNDROMAT", (32, 84, 150), (240, 240, 232)),
+                                     ("PAWN SHOP", (232, 186, 44), (30, 26, 24)), ("BODEGA", (40, 104, 62), (246, 236, 196)), ("THEATER", (54, 22, 40), (252, 206, 104)))):
         sign("sign_shop%d" % i, t, bg, fg, fg, 128, 32, 24)
+    sign("sign_street", "STOMACH ST", (24, 96, 58), (240, 240, 232), (240, 240, 232), 128, 32, 22)
+    im, d = canvas(256, 64, (22, 22, 24))
+    d.rectangle((0, 5, 255, 7), fill=(232, 232, 226))
+    d.text((78, 37), "SUBWAY", font=font(30, "Arial Bold"), fill=(240, 240, 234), anchor="mm")
+    for x0, t, c in ((168, "4", (32, 128, 66)), (200, "8", (30, 82, 160)), (232, "U", (222, 112, 34))):
+        d.ellipse((x0 - 13, 24, x0 + 13, 50), fill=c); d.text((x0, 37), t, font=font(19, "Arial Bold"), fill=(250, 250, 244), anchor="mm")
+    save("sign_subway", weather(im, 45, 0.1))
     for i, (big, small, bg, fg) in enumerate((("VOTE", "FOR LUNCH", (178, 54, 40), (244, 226, 180)), ("LOST", "MY APPETITE", (226, 214, 182), (44, 40, 40)),
                                              ("EAT", "AT YOUR OWN RISK", (44, 78, 98), (240, 202, 96)), ("WANTED", "FOOD CRITIC", (204, 176, 122), (74, 40, 24)))):
         im, d = canvas(64, 96, bg)

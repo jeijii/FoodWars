@@ -31,6 +31,9 @@ var shove := Vector3.ZERO  # which way they were sent flying
 var shrugs := 0  # punches they put up with so far
 var grudge := 0.0  # seconds until those are forgotten
 var slow := 0.0  # seconds left of being stuck in curry
+var stairs := 0.0  # how far down the subway stairs, 0..1
+var room := Vector3.ZERO  # which way to step aside for others
+var way_out := 0  # which way home, see `doorway`
 var net_position := Vector3.ZERO
 var net_yaw := 0.0
 
@@ -98,7 +101,17 @@ func spawn(new_kind: int, at: Vector3, new_look: int) -> void:
 	grudge = 0.0
 	pause = 0.0
 	hunger = randf_range(1.0, 10.0)
+	stairs = 0.0
+	way_out = randi() % 10
 	stop()
+
+
+## Two out of three take the subway, the rest walk off round a corner.
+static func doorway(n: int) -> Vector3:
+	if n < 7:
+		var i := n % Town.SUBWAYS.size()
+		return Town.SUBWAYS[i] - Town.SUBWAY_DOWN[i] * 0.8
+	return Town.EXITS[(n * 7 + 1) % Town.EXITS.size()]
 
 
 ## Dies the hard way.
@@ -139,9 +152,12 @@ func walk(town: Town, goal: Vector3, speed: float, delta: float, push := Vector3
 		speed *= Rules.CURRY_SLOW
 	_repath -= delta
 	if goal.distance_to(_goal) > 0.7 and _repath <= 0.0 or _path.is_empty():
+		if town.searches <= 0:  # everybody goes home at the same moment; let them set off one after the other
+			return false
+		town.searches -= 1
 		_goal = goal
 		_repath = 0.6
-		_path = town.path(position, goal) if not town.line_clear(position, goal) else PackedVector3Array([goal])
+		_path = town.path(position, goal) if not town.stroll_clear(position, goal) else PackedVector3Array([goal])
 		_step = 0
 		if _path.is_empty():
 			return true
@@ -171,7 +187,7 @@ func pack_into(out: PackedFloat32Array) -> void:
 	if state == OFF:
 		return
 	# Small whole numbers are folded together to keep each update inside one network packet.
-	out.append_array(PackedFloat32Array([index + kind * 64 + state * 256, look + order * 64 + emote * 256 + int(fuse >= 0.0) * 4096 + int(state == DEAD and poison) * 8192, position.x, position.z, rotation.y, patience if state == QUEUE else (timer if state == SICK else 0.0)]))
+	out.append_array(PackedFloat32Array([index + kind * 64 + state * 256, look + order * 64 + emote * 256 + int(fuse >= 0.0) * 4096 + int(state == DEAD and poison) * 8192, position.x, position.z, rotation.y, patience if state == QUEUE else (timer if state == SICK else stairs)]))
 
 
 func unpack(d: PackedFloat32Array, k: int) -> void:
@@ -191,6 +207,7 @@ func unpack(d: PackedFloat32Array, k: int) -> void:
 	net_yaw = d[k + 4]
 	patience = d[k + 5]
 	timer = d[k + 5]
+	stairs = d[k + 5] if state in [WANDER, LEAVE] else 0.0
 	poison = a / 256 == DEAD and b >= 8192
 
 
@@ -212,6 +229,9 @@ func refresh(delta: float, server: Stall, host_side := true) -> void:
 		return
 	_dress()
 	var here := _glide.between(position, rotation.y) if host_side else transform
+	if stairs > 0.0:
+		var way := Town.SUBWAY_DOWN[0 if here.origin.z < 0.0 else 1]
+		here.origin += way * Town.STAIRS * stairs + Vector3.DOWN * 2.7 * maxf(stairs - 0.15, 0.0)
 	_seen.transform = transform.affine_inverse() * here
 	var moved := Vector2(here.origin.x - _last.x, here.origin.z - _last.z).length()
 	_last = here.origin
@@ -240,7 +260,7 @@ func refresh(delta: float, server: Stall, host_side := true) -> void:
 	var waiting := state == QUEUE and server != null
 	_bar.visible = waiting and patience > 0.0
 	if _bar.visible:
-		var left := clampf(patience / Rules.CUSTOMER_PATIENCE, 0.03, 1.0)
+		var left := clampf(patience / Rules.PATIENCE_FIRST, 0.03, 1.0)
 		_bar.scale.x = left
 		_bar.global_rotation = Vector3(0, get_viewport().get_camera_3d().global_rotation.y if get_viewport().get_camera_3d() else 0.0, 0)
 		(_bar.get_surface_override_material(0) as ShaderMaterial).set_shader_parameter("tint", Color(0.9, 0.15, 0.1).lerp(Color(0.3, 0.85, 0.25), left))

@@ -10,6 +10,8 @@ const JUMP := 5.0
 const GRAVITY := 14.0
 const LOOK := 0.0023
 const EYE := 1.62
+const DUCK_EYE := 0.95
+const DUCK_SPEED := 2.6
 const DRIVE_SPEED := 11.5
 
 signal landed  # after a leap
@@ -65,6 +67,8 @@ var hold_index := 0
 var hold_time := 0.0
 var hold_need := 1.0
 var deaths := 0
+var xp := 0.0  # see Rules.LEVELS
+var ducking := false
 var dose := 0.0
 var attacker := -1
 var hurt_ago := 99.0
@@ -126,6 +130,7 @@ var _fan: Node3D
 var _gas: CPUParticles3D
 var _gas_sound: AudioStreamPlayer3D
 var _slap := 0.0
+var _down := 0.0  # 0 = standing, 1 = ducked
 var _drama := 0.0  # 0 = through the eyes, 1 = watching from outside
 var _drama_from := Transform3D.IDENTITY
 
@@ -201,6 +206,7 @@ func fall(gore: Gore, push: Vector3, cuts: int) -> void:
 
 
 func respawn(at: Vector3) -> void:
+	ducking = false
 	driving = false
 	settle()
 	hp = Rules.HP
@@ -327,7 +333,20 @@ func heading() -> float:
 
 
 func eye() -> Vector3:
-	return position + Vector3(0, EYE, 0)
+	return position + Vector3(0, DUCK_EYE if ducking else EYE, 0)
+
+
+## How far up a bullet still hits.
+func tall() -> float:
+	return 1.2 if ducking else 1.9
+
+
+func level() -> int:
+	return Rules.level_of(xp)
+
+
+func has(part: String) -> bool:
+	return Rules.has(xp, part)
 
 
 ## Busy ruining somebody's food: 1 or 2, like the filth it leaves.
@@ -353,7 +372,8 @@ func _read_input() -> void:
 		x = float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A))
 		z = float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W))
 		jump = Input.is_physical_key_pressed(KEY_SPACE)
-		sprint = Input.is_physical_key_pressed(KEY_SHIFT)
+		ducking = Input.is_physical_key_pressed(KEY_CTRL) or Input.is_physical_key_pressed(KEY_C) and not has("move")
+		sprint = Input.is_physical_key_pressed(KEY_SHIFT) and not ducking
 	wish = (Basis(Vector3.UP, rotation.y) * Vector3(x, 0, z)).normalized()
 
 
@@ -369,6 +389,8 @@ func _physics_process(delta: float) -> void:
 		return
 	if is_local:
 		_read_input()
+	if state != OK or pushing:
+		ducking = false
 	if _course_left > 0.0:
 		velocity = _course + Vector3.UP * _swoop * cos(PI * (1.0 - _course_left / _course_for))
 		_course_left -= delta
@@ -384,6 +406,8 @@ func _physics_process(delta: float) -> void:
 	elif carry > 0:
 		top = CARRY_SPEED
 	top *= 1.0 - 0.06 * maxi(crates() - 1, 0)
+	if ducking:
+		top = minf(top, DUCK_SPEED)
 	if slow > 0.0:
 		top *= Rules.CURRY_SLOW
 	if block > 0.0 or spewing():
@@ -427,10 +451,10 @@ func _physics_process(delta: float) -> void:
 
 ## However hard somebody was hit, and whatever roof they were on.
 func _stay_in_town() -> void:
-	position.x = clampf(position.x, 0.5 - Town.HALF, Town.HALF - 0.5)
-	position.z = clampf(position.z, 0.5 - Town.HALF, Town.HALF - 0.5)
+	position.x = clampf(position.x, 0.5 - Town.HALF_X, Town.HALF_X - 0.5)
+	position.z = clampf(position.z, 0.5 - Town.HALF_Z, Town.HALF_Z - 0.5)
 	if position.y < -5.0:
-		place(Vector3(0, 0, 4))
+		place(Vector3(0, 0, 9))
 
 
 ## Round and round in the tornado, higher and higher.
@@ -490,7 +514,7 @@ func refresh(delta: float, sfx: Sfx) -> void:
 	_steps += moved
 	if _steps > 1.9:
 		_steps = 0.0
-		if position.y < 0.2 and not driving:
+		if position.y < 0.2 and not driving and not ducking:
 			sfx.play("step", position, -10.0, 0.2)
 	var business := relieving()
 	var cart: Stall = get_parent().stalls[hold_index] if business else null
@@ -498,7 +522,7 @@ func refresh(delta: float, sfx: Sfx) -> void:
 		corpse = null  # it stays, but it is not us any more
 		_drama = 0.0
 	_person.visible = (not is_local or business > 0) and not driving and not corpse
-	_tag.visible = not is_local and state != DEAD
+	_tag.visible = not is_local and state != DEAD and not ducking
 	_tag.text = nick
 	_tag.position.y = 3.6 if driving else 2.15
 	_crate.visible = carry > 0 and not is_local
@@ -514,6 +538,7 @@ func refresh(delta: float, sfx: Sfx) -> void:
 		elif state == TIED: _person.pose = Person.TIED
 		elif state == SWEPT: _person.pose = Person.SCARED
 		elif pushing: _person.pose = Person.PUSH
+		elif ducking: _person.pose = Person.DUCK
 		elif carry > 0: _person.pose = Person.CARRY
 		elif not hold_kind.is_empty() or cooking: _person.pose = Person.COOK
 		if business:
@@ -539,7 +564,8 @@ func refresh(delta: float, sfx: Sfx) -> void:
 	_bob += minf(speed, 9.0) * delta * 1.55
 	var amount := clampf(speed / 6.0, 0.0, 1.0) if is_on_floor() else 0.0
 	var at := seen_at()
-	var height := EYE if state != DEAD else 0.35
+	_down = move_toward(_down, 1.0 if ducking else 0.0, delta * 7.0)
+	var height := lerpf(EYE, DUCK_EYE, smoothstep(0.0, 1.0, _down)) if state != DEAD else 0.35
 	camera.position = at + Vector3(0, height + sin(_bob * 2.0) * 0.035 * amount, 0)
 	camera.rotation = Vector3(pitch + randf_range(-1, 1) * shake * 0.05, rotation.y + randf_range(-1, 1) * shake * 0.05,
 		cos(_bob) * 0.006 * amount + (1.2 if state == DEAD else 0.0) + (sin(Time.get_ticks_msec() * 0.004) * 0.12 if state == STUN else 0.0))
@@ -616,7 +642,7 @@ func show_swing(ability: bool) -> void:
 
 func pack() -> PackedFloat32Array:
 	return PackedFloat32Array([active, who, position.x, position.y, position.z, rotation.y, pitch, hp, state, state_time, held, ult, ult_time, fuel, charge, cooldown,
-		pushing, cooking, hold_time / hold_need if not hold_kind.is_empty() else -1.0, relieving() + hold_index * 4, driving] + bag[1] + bag[2] + bag[3] + [move_cooldown, block, slow, jet])
+		pushing, cooking, hold_time / hold_need if not hold_kind.is_empty() else -1.0, relieving() + hold_index * 4, driving] + bag[1] + bag[2] + bag[3] + [move_cooldown, block, slow, jet, xp, ducking])
 
 
 func unpack(d: PackedFloat32Array) -> void:
@@ -640,6 +666,9 @@ func unpack(d: PackedFloat32Array) -> void:
 	block = d[31]
 	slow = d[32]
 	jet = d[33] > 0.5
+	xp = d[34]
+	if not is_local:
+		ducking = d[35] > 0.5
 	fuel = d[13]
 	charge = d[14]
 	cooldown = d[15]

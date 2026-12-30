@@ -1,7 +1,7 @@
 extends Node
 ## Ragdolls, lost limbs and how long the dead stay: godot --path . res://tests/gore_test.tscn -- <folder>
 
-const SPOT := Vector3(-15, 0, 12)
+const SPOT := Vector3(20, 0, 2)  # in the road, clear of the parked cars
 
 var game: Node
 var me: Player
@@ -17,7 +17,8 @@ func _ready() -> void:
 	await get_tree().create_timer(0.6).timeout
 	game.start_solo(Rules.RAJ, 1, 1)
 	game.bots.clear()
-	game._chaos_timer = 9999.0
+	game._car_timer = 9999.0
+	game._truck_timer = 9999.0
 	me = game.players[0]
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	await _wait(0.5)
@@ -56,7 +57,7 @@ func _ready() -> void:
 	for i in 6:
 		var b := row[i].corpse
 		print("   ", i, " cuts ", b.cuts, " gap ", worst[i], " bend ", wrong[i])
-		_check("body %d lies still on the ground (%.2f m up, %s)" % [i, b.middle().y, "moving" if b.moving else "still"], not b.moving and b.middle().y > -0.05 and b.middle().y < 0.6)
+		_check("body %d lies still on the ground (%.2f m up, %s)" % [i, b.middle().y, "moving" if b.moving else "still"], not b.moving and b.middle().y > -0.05 and (b.middle().y < 0.6 or i == 5))  # a head may end up on a car
 	_check("cut off is cut off", row[1].corpse.cuts == cuts[1] and row[2].corpse.cuts == cuts[2])
 	_check("the hard hit went furthest", row[4].corpse.middle().distance_to(SPOT + Vector3(1.8, 0, -4.5)) > row[0].corpse.middle().distance_to(SPOT + Vector3(-3.0, 0, -4.5)) + 1.0)
 	_check("the rules know where the body rolled to", game.flat(row[4].position, row[4].corpse.middle()) < 0.3)

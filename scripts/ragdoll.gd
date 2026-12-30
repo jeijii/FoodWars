@@ -29,6 +29,7 @@ var _still := 0.0
 var _bleeding := {}  # piece -> seconds
 var _drip := 0.0
 var _smeared := Vector3.INF
+var _astray := Vector3.ZERO  # how far from where the host has it
 var _sinking := 0.0
 
 
@@ -244,6 +245,12 @@ func _lie_still() -> void:
 	_draw()
 	set_physics_process(false)
 	set_process(false)
+	# It got stuck behind something here but not on the host: slide the rest of the way, or Lee would look in the wrong place.
+	if npc and not multiplayer.is_server() and not cuts & GIB:
+		var off := npc.net_position - middle()
+		_astray = Vector3(off.x, minf(0.15 - middle().y, 0.0), off.z)
+		if Vector2(off.x, off.z).length() > 0.6:
+			set_process(true)
 	if mess and middle().y < 0.6 and not cuts & GIB:
 		mess.splat(Vector3(middle().x, 0, middle().z), Vector3.UP, Mess.COLORS.blood, randf_range(1.3, 1.9))
 
@@ -258,6 +265,13 @@ func _process(delta: float) -> void:
 		if _sinking <= 0.0:
 			queue_free()
 		return
+	if not moving:
+		var step := _astray.limit_length(delta * 3.0)
+		_astray -= step
+		for i in PIECES:
+			_now[i].origin += step
+		if _astray.length() < 0.01:
+			set_process(false)
 	_draw()
 
 

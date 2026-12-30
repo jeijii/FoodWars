@@ -1,26 +1,61 @@
 class_name Town
 extends Node3D
-## A small town, 96 m across: nine blocks around a market plaza, a ring road, and houses all along the edge.
-## Also owns the walking grid that bots and customers use, and the time of day.
+## One long block in New York, 92 m from corner to corner: a two-way street with cars parked along both sides, wide
+## pavements, shops and brownstones, alleys, and the subway. North is -Z. Also owns the walking grid that bots and
+## customers use, the rubbish worth digging through, and the time of day.
 
-const HALF := 48.0
+const HALF_X := 56.0
+const HALF_Z := 27.0
 const CELL := 0.5
+const KERB := 6.2  # where the road ends and the pavement starts
+const FRONT := 12.5  # where the pavement ends and the houses start
+const CORNER := 46.0  # where the houses end
+const END := 15.6  # how far you can walk round the corner
+const LANE := 1.9
 const SQUARE := 24.0  # how much town is drawn in one go
-const BINS: Array[Vector3] = [Vector3(-12.6, 0, -6), Vector3(12.6, 0, 6), Vector3(-4, 0, 17.8), Vector3(9.5, 0, -17.6),
-	Vector3(-29.5, 0, -29.3), Vector3(28.4, 0, -28.5), Vector3(-28.4, 0, 31.4), Vector3(33.5, 0, 34.5), Vector3(-41.2, 0, -8), Vector3(41.4, 0, 12.5),
-	Vector3(-17, 0, 41.5), Vector3(16, 0, -41.6), Vector3(0, 0, 30.4), Vector3(24, 0, 9.5), Vector3(-20, 0, 12.6), Vector3(-6, 0, -17.6)]
-## The districts. Each one has its own appetite, see Rules.
+const TRIFLES_SEEN := 26.0  # metres
+const ROAD_COST := 4.0  # people would rather walk this much further than cross where they should not
+
+## Where there can be food in the rubbish, and how many times it can be dug through when full. Which ones have something
+## in them is up to the host. `yaw`: the front faces +Z at 0.
+const BINS: Array[Dictionary] = [
+	{"kind": "dumpster", "at": Vector3(-25.25, 0, -18.5), "yaw": PI / 2}, {"kind": "dumpster", "at": Vector3(-6, 0, -26.2), "yaw": 0.0},
+	{"kind": "dumpster", "at": Vector3(16.25, 0, -19.5), "yaw": -PI / 2}, {"kind": "dumpster", "at": Vector3(17, 0, 26.2), "yaw": PI}, {"kind": "dumpster", "at": Vector3(-1.6, 0, 26.2), "yaw": PI},
+	{"kind": "bags", "at": Vector3(-34, 0, -7.1), "yaw": 0.0}, {"kind": "bags", "at": Vector3(14.6, 0, -7.1), "yaw": 0.0}, {"kind": "bags", "at": Vector3(30, 0, -7.1), "yaw": 0.0},
+	{"kind": "bags", "at": Vector3(-24, 0, 7.1), "yaw": PI}, {"kind": "bags", "at": Vector3(4.2, 0, 7.1), "yaw": PI}, {"kind": "bags", "at": Vector3(33, 0, 7.1), "yaw": PI},
+	{"kind": "basket", "at": Vector3(-44.6, 0, -7.4), "yaw": 0.0}, {"kind": "basket", "at": Vector3(44.6, 0, -7.4), "yaw": 0.0}, {"kind": "basket", "at": Vector3(-44.6, 0, 7.4), "yaw": PI},
+	{"kind": "basket", "at": Vector3(44.6, 0, 7.4), "yaw": PI}, {"kind": "basket", "at": Vector3(-3.4, 0, -7.2), "yaw": 0.0}, {"kind": "basket", "at": Vector3(-3.4, 0, 7.2), "yaw": PI},
+	{"kind": "boxes", "at": Vector3(-8, 0, -11.85), "yaw": 0.0}, {"kind": "boxes", "at": Vector3(23, 0, -11.85), "yaw": 0.0}, {"kind": "boxes", "at": Vector3(-28, 0, 11.85), "yaw": PI}, {"kind": "boxes", "at": Vector3(39, 0, 11.85), "yaw": PI}]
+const FULL := {"dumpster": 3, "bags": 2, "basket": 1, "boxes": 1}
+const BIN_SIZE := {"dumpster": Vector3(1.7, 1.3, 1.05), "bags": Vector3(1.9, 0.7, 0.9), "basket": Vector3(0.62, 0.95, 0.62), "boxes": Vector3(1.5, 0.8, 0.7)}
+## The districts. Each one has its own appetite, see Rules. West to east, the north side first.
 const HOTSPOTS: Array[Dictionary] = [
-	{"id": "plaza", "at": Vector3(0, 0, 6)}, {"id": "town_hall", "at": Vector3(0, 0, -23)}, {"id": "park", "at": Vector3(-29, 0, 0)},
-	{"id": "petrol", "at": Vector3(25, 0, 0)}, {"id": "bazaar", "at": Vector3(0, 0, 30)}, {"id": "warehouse", "at": Vector3(30, 0, 35)},
-	{"id": "flea_market", "at": Vector3(-23.5, 0, -23)}, {"id": "building_site", "at": Vector3(-23, 0, 24.5)}, {"id": "car_park", "at": Vector3(23, 0, -24.5)}]
-const STARTS: Array[Vector3] = [Vector3(-23.5, 0, -22), Vector3(22.5, 0, -23), Vector3(-22.5, 0, 23.5), Vector3(30, 0, 36)]
-const TRIFLES_SEEN := 24.0  # metres
-const RICH_BIN := 27.0  # bins this far out have better leftovers in them
-const EXITS: Array[Vector3] = [Vector3(-15, 0, -47), Vector3(15, 0, -47), Vector3(-15, 0, 47), Vector3(15, 0, 47), Vector3(-47, 0, -15), Vector3(-47, 0, 15), Vector3(47, 0, -15), Vector3(47, 0, 15)]
-const TRUCK_ROUTE: Array[Vector3] = [Vector3(-44, 0, -44), Vector3(-15, 0, -44), Vector3(-15, 0, -15), Vector3(15, 0, -15), Vector3(15, 0, -44), Vector3(44, 0, -44),
-	Vector3(44, 0, 15), Vector3(15, 0, 15), Vector3(15, 0, 44), Vector3(-15, 0, 44), Vector3(-15, 0, 15), Vector3(-44, 0, 15)]
-const PLASTERS: Array[Color] = [Color(0.95, 0.82, 0.62), Color(0.88, 0.62, 0.46), Color(0.72, 0.77, 0.72), Color(1.0, 0.94, 0.8), Color(0.78, 0.7, 0.62), Color(0.93, 0.72, 0.52), Color(0.68, 0.74, 0.82)]
+	{"id": "laundromat", "at": Vector3(-30, 0, -9.4)}, {"id": "subway", "at": Vector3(0, 0, -9.4)}, {"id": "theater", "at": Vector3(30, 0, -9.4)},
+	{"id": "pizza", "at": Vector3(-30, 0, 9.4)}, {"id": "deli", "at": Vector3(0, 0, 9.4)}, {"id": "pawn", "at": Vector3(30, 0, 9.4)}]
+const STARTS: Array[Vector3] = [Vector3(-36, 0, 10.0), Vector3(36.5, 0, -10.0), Vector3(-17, 0, -10.0), Vector3(14.5, 0, 10.0)]
+## The top step of each way down to the trains, and which way the stairs go down.
+const SUBWAYS: Array[Vector3] = [Vector3(8.2, 0, -7.9), Vector3(-12.2, 0, 7.9)]
+const SUBWAY_DOWN: Array[Vector3] = [Vector3(1, 0, 0), Vector3(-1, 0, 0)]
+const STAIRS := 3.6
+## Round the corners, through the builders' fence.
+const EXITS: Array[Vector3] = [Vector3(-47.6, 0, -14.9), Vector3(47.6, 0, -14.9), Vector3(-47.6, 0, 14.9), Vector3(47.6, 0, 14.9)]
+## Out of the way, where nobody looks unless they are looking.
+const HIDEOUTS: Array[Vector3] = [Vector3(-25.4, 0, -15.2), Vector3(-25.3, 0, -26.2), Vector3(-15.5, 0, -26.3), Vector3(5.5, 0, -26.3), Vector3(13.6, 0, -23.2), Vector3(16.3, 0, -25.6),
+	Vector3(-2.4, 0, 21.8), Vector3(8, 0, 26.2), Vector3(20.3, 0, 22), Vector3(12.6, 0, -7.0), Vector3(-16.6, 0, 7.0), Vector3(-54.6, 0, 11.5), Vector3(54.6, 0, -11.5), Vector3(-54.6, 0, -12.5), Vector3(54.6, 0, 12.5)]
+## Cars left along the kerb: where, and what: 0-4 are cars, 5 a taxi, 6 a van. The rest of the kerb is free to cross.
+const PARKED := [[[-40.5, 1], [-34.9, 6], [-28.5, 2], [-19.6, 5], [-14.0, 0], [-8.4, 3], [8.6, 4], [18.4, 6], [24.0, 2], [35.2, 1]],
+	[[-39.4, 0], [-31.0, 4], [-20.0, 6], [-14.4, 1], [9.0, 2], [14.6, 0], [23.4, 3], [29.0, 6], [38.6, 4]]]  # north side, south side
+const BRICKS: Array[Color] = [Color(1.0, 0.86, 0.8), Color(0.86, 0.66, 0.6), Color(1.0, 0.97, 0.9), Color(0.75, 0.62, 0.58), Color(1.05, 0.8, 0.66)]
+const BROWN := Color(0.62, 0.44, 0.36)
+const IRON := Color(0.2, 0.22, 0.21)
+const SIGN_DELI := 0
+const SIGN_PIZZA := 1
+const SIGN_LAUNDRY := 2
+const SIGN_PAWN := 3
+const SIGN_BODEGA := 4
+const SIGN_THEATER := 5
+
+static var _lane: Curve3D
 
 var grid := AStarGrid2D.new()
 var footprints: Array[Rect2] = []  # for the map
@@ -31,33 +66,33 @@ var places := {}  # kind of thing -> where one stands, for the skin editor
 var _warm := 5  # frames of night at the start, or the game stops to prepare it at the first dusk
 var _streetscape := {}  # map square -> Geo
 var _trifles := {}  # by where they are, see `_trifle`
-var _hands: Array[MeshInstance3D] = []  # of the town hall clock: hour, minute, hour, minute...
 var _lamps: Array[OmniLight3D] = []
 var _random := RandomNumberGenerator.new()
+var _heaps: Array[MeshInstance3D] = []  # what each bin looks like now...
+var _scraps: Array[MeshInstance3D] = []  # ...and the small things in it
+var _shown: Array[int] = []
 
 
 func _ready() -> void:
 	_random.seed = 7
-	var side := int(HALF * 2 / CELL)
-	grid.region = Rect2i(0, 0, side, side)
+	grid.region = Rect2i(0, 0, int(HALF_X * 2 / CELL), int(HALF_Z * 2 / CELL))
 	grid.cell_size = Vector2(CELL, CELL)
-	grid.offset = Vector2(-HALF + CELL / 2, -HALF + CELL / 2)
+	grid.offset = Vector2(-HALF_X + CELL / 2, -HALF_Z + CELL / 2)
 	grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
 	grid.default_compute_heuristic = AStarGrid2D.HEURISTIC_OCTILE
 	grid.default_estimate_heuristic = AStarGrid2D.HEURISTIC_OCTILE
 	grid.update()
 	_sky()
 	_ground()
-	_blocks()
-	_edge()
-	_plaza()
-	_park()
-	_petrol_station()
-	_yard()
-	_corners()
-	_streets()
+	_houses()
+	_alleys()
+	_avenues()
+	_subway(0)
+	_subway(1)
+	_street()
 	for bin in BINS:
-		_dumpster(bin)
+		_bin(bin)
+	_close_off()
 	for square: Vector3i in _streetscape:
 		var node := (_streetscape[square] as Geo).attach(self)
 		if square.y == 0:
@@ -85,12 +120,12 @@ func _stand(g: Geo, at := Vector3.ZERO, grime := 0.0, yaw := 0.0, glow := 0.0, s
 
 
 ## Small things with a lot of corners, like what is in the bins: only drawn when somebody is near enough to tell.
-func _trifle(g: Geo, at := Vector3.ZERO) -> void:
+func _trifle(g: Geo, at := Vector3.ZERO, yaw := 0.0) -> void:
 	var mid := at + g.bounds().get_center()
 	var spot := Vector2i(roundi(mid.x / 6.0), roundi(mid.z / 6.0))
 	if not _trifles.has(spot):
 		_trifles[spot] = Geo.new()
-	(_trifles[spot] as Geo).merge(g, Transform3D(Basis.IDENTITY, at))
+	(_trifles[spot] as Geo).merge(g, Transform3D(Basis(Vector3.UP, yaw), at))
 
 
 static func district(at: Vector3) -> int:
@@ -105,15 +140,39 @@ static func place_name(i: int) -> String:
 	return Text.of("places." + HOTSPOTS[i].id)
 
 
-static func rich_bin(i: int) -> bool:
-	return Vector2(BINS[i].x, BINS[i].z).length() > RICH_BIN
+## Which way a cart faces here: towards the road, with its owner against the houses.
+static func facing(at: Vector3) -> float:
+	return PI if at.z < 0.0 else 0.0
+
+
+## Where a car is that has driven this far. Lane 0 goes east on the south side, lane 1 west on the north side. Both come
+## round the corner at one end and leave round the corner at the other.
+static func on_lane(lane: int, metres: float) -> Transform3D:
+	var c := lane_curve()
+	var at := c.sample_baked(metres)
+	var ahead := c.sample_baked(minf(metres + 0.6, c.get_baked_length())) - c.sample_baked(minf(metres, c.get_baked_length() - 0.6))
+	if lane == 1:
+		at = -at
+		ahead = -ahead
+	return Transform3D(Basis(Vector3.UP, atan2(-ahead.x, -ahead.z)), at)
+
+
+static func lane_curve() -> Curve3D:
+	if _lane == null:
+		_lane = Curve3D.new()
+		_lane.add_point(Vector3(-52, 0, 60))
+		for side: float in [-1.0, 1.0]:
+			for i in 7:
+				var a := PI / 2 * (i / 6.0 if side < 0.0 else 1.0 - i / 6.0)
+				_lane.add_point(Vector3(side * (47.9 + 4.1 * cos(a)), 0, 6.0 - 4.1 * sin(a)))
+		_lane.add_point(Vector3(52, 0, 60))
+	return _lane
 
 
 # --- Walking -------------------------------------------------------------
 
 func _cell(at: Vector3) -> Vector2i:
-	var n := grid.region.size.x - 1
-	return Vector2i(clampi(int((at.x + HALF) / CELL), 0, n), clampi(int((at.z + HALF) / CELL), 0, n))
+	return Vector2i(clampi(int((at.x + HALF_X) / CELL), 0, grid.region.size.x - 1), clampi(int((at.z + HALF_Z) / CELL), 0, grid.region.size.y - 1))
 
 
 func _center(cell: Vector2i) -> Vector3:
@@ -122,13 +181,27 @@ func _center(cell: Vector2i) -> Vector3:
 
 
 func is_free(at: Vector3) -> bool:
-	return absf(at.x) < HALF - 0.6 and absf(at.z) < HALF - 0.6 and not grid.is_point_solid(_cell(at))
+	return absf(at.x) < HALF_X - 0.6 and absf(at.z) < HALF_Z - 0.6 and not grid.is_point_solid(_cell(at))
+
+
+## The same place, but not beyond the edge of the map.
+static func inside(at: Vector3, margin := 0.7) -> Vector3:
+	return Vector3(clampf(at.x, margin - HALF_X, HALF_X - margin), 0, clampf(at.z, margin - HALF_Z, HALF_Z - margin))
+
+
+## Anywhere that can be reached.
+func somewhere() -> Vector3:
+	return nearest_free(Vector3(randf_range(-HALF_X, HALF_X), 0, randf_range(-HALF_Z, HALF_Z)))
+
+
+static func on_road(at: Vector3) -> bool:
+	return absf(at.z) < KERB and absf(at.x) < CORNER + 3.0 or absf(at.x) > CORNER + 3.0
 
 
 func nearest_free(at: Vector3) -> Vector3:
 	var c := _cell(at)
 	if not grid.is_point_solid(c):
-		return Vector3(clampf(at.x, -HALF + 0.7, HALF - 0.7), 0, clampf(at.z, -HALF + 0.7, HALF - 0.7))
+		return inside(at)
 	for r in range(1, 24):
 		var best := Vector3.INF
 		for x in range(-r, r + 1):
@@ -151,6 +224,20 @@ func line_clear(a: Vector3, b: Vector3) -> bool:
 	return true
 
 
+## Nothing in between, and it does not lead across the road where there is no crossing, unless you are on the road already.
+func stroll_clear(a: Vector3, b: Vector3) -> bool:
+	var steps := int(a.distance_to(b) / 0.25) + 1
+	var jaywalking := grid.get_point_weight_scale(_cell(a)) > 1.0
+	for i in steps + 1:
+		var cell := _cell(a.lerp(b, float(i) / steps))
+		if grid.is_point_solid(cell) or not jaywalking and grid.get_point_weight_scale(cell) > 1.0:
+			return false
+	return true
+
+
+var searches := 0  # how many more customers may look for a way in this tick
+
+
 func path(from: Vector3, to: Vector3) -> PackedVector3Array:
 	var start := nearest_free(from)
 	var goal := nearest_free(to)
@@ -160,8 +247,9 @@ func path(from: Vector3, to: Vector3) -> PackedVector3Array:
 		return out
 	# Cut the corners the grid put in: keep only the points where the straight line is blocked.
 	var points: Array[Vector3] = []
-	for c in cells:
-		points.append(_center(c))
+	for k in cells.size():  # the corners are enough, with one now and then on a long straight
+		if k == 0 or k == cells.size() - 1 or k % 12 == 0 or cells[k] - cells[k - 1] != cells[k + 1] - cells[k]:
+			points.append(_center(cells[k]))
 	points[-1] = goal
 	var here := start
 	var i := 0
@@ -169,7 +257,7 @@ func path(from: Vector3, to: Vector3) -> PackedVector3Array:
 		var far := i
 		var step := 16
 		while step > 0:
-			while far + step < points.size() and line_clear(here, points[far + step]):
+			while far + step < points.size() and stroll_clear(here, points[far + step]):
 				far += step
 			step /= 2
 		here = points[far]
@@ -183,6 +271,27 @@ func _block(x0: float, z0: float, x1: float, z1: float, margin := 0.38) -> void:
 	var a := _cell(Vector3(x0 - margin + CELL / 2, 0, z0 - margin + CELL / 2))
 	var b := _cell(Vector3(x1 + margin - CELL / 2, 0, z1 + margin - CELL / 2))
 	grid.fill_solid_region(Rect2i(a, b - a + Vector2i.ONE), true)
+
+
+## Whatever cannot be walked to from the middle of the street does not count as free.
+func _close_off() -> void:
+	var size := grid.region.size
+	var seen := PackedByteArray()
+	seen.resize(size.x * size.y)
+	var todo: Array[Vector2i] = [_cell(Vector3(0, 0, 9))]
+	seen[todo[0].y * size.x + todo[0].x] = 1
+	while todo:
+		var c: Vector2i = todo.pop_back()
+		for way: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			var n := c + way
+			if n.x < 0 or n.y < 0 or n.x >= size.x or n.y >= size.y or seen[n.y * size.x + n.x] or grid.is_point_solid(n):
+				continue
+			seen[n.y * size.x + n.x] = 1
+			todo.append(n)
+	for y in size.y:
+		for x in size.x:
+			if not seen[y * size.x + x]:
+				grid.set_point_solid(Vector2i(x, y), true)
 
 
 func _collider(size: Vector3, at: Vector3, yaw := 0.0, walk := true) -> void:
@@ -230,13 +339,16 @@ func _sky() -> void:
 	add_child(world)
 
 
+## OpenGL adds the sun to the shade after gamma, which makes it much brighter. On a Mac (Metal) this makes up for it, so that
+## the town looks the same everywhere.
+static var OPENGL := RenderingServer.get_current_rendering_method() == "gl_compatibility"
+
+
 static func darkness(hour: float) -> float:
 	return clampf(maxf(smoothstep(18.0, 20.0, hour), 1.0 - smoothstep(5.0, 6.5, hour)), 0.0, 1.0)
 
 
 func set_hour(hour: float) -> void:
-	for i in _hands.size():
-		_hands[i].rotation.z = -TAU * (fmod(hour, 1.0) if i % 2 else hour / 12.0)
 	_warm = maxi(_warm - 1, 0)
 	if _warm > 0:
 		hour = 0.0
@@ -246,9 +358,9 @@ func set_hour(hour: float) -> void:
 	var arc := (hour - 6.0) / 12.5 * PI if night < 0.99 else 1.1
 	sun.rotation = Vector3(-clampf(sin(arc), 0.28, 0.92) * 1.15, lerpf(1.5, -1.0, clampf((hour - 6.0) / 12.5, 0.0, 1.0)) if night < 0.99 else 0.6, 0)
 	sun.light_color = Color(1.0, 0.93, 0.78).lerp(Color(1.0, 0.6, 0.32), minf(golden, 1.0)).lerp(Color(0.5, 0.62, 1.0), night)
-	sun.light_energy = lerpf(1.18, 0.3, night)
+	sun.light_energy = lerpf(1.18, 0.3, night) * (1.0 if OPENGL else 2.2)
 	env.ambient_light_color = Color(0.64, 0.69, 0.8).lerp(Color(0.68, 0.52, 0.5), minf(golden, 1.0) * 0.6).lerp(Color(0.34, 0.38, 0.58), night)
-	env.ambient_light_energy = lerpf(0.76, 0.6, night)
+	env.ambient_light_energy = lerpf(0.76, 0.6, night) * (1.0 if OPENGL else 0.85)
 	var horizon := Color(0.8, 0.82, 0.8).lerp(Color(0.96, 0.6, 0.34), minf(golden, 1.0)).lerp(Color(0.1, 0.12, 0.22), night)
 	var top := Color(0.2, 0.42, 0.76).lerp(Color(0.32, 0.32, 0.55), minf(golden, 1.0)).lerp(Color(0.02, 0.03, 0.09), night)
 	sky.set_shader_parameter("top", Vector3(top.r, top.g, top.b))
@@ -293,402 +405,463 @@ func _floor(tex: String, x0: float, z0: float, x1: float, z1: float, y: float, t
 
 
 func _ground() -> void:
-	_collider(Vector3(HALF * 2 + 20, 1, HALF * 2 + 20), Vector3(0, -0.5, 0), 0.0, false)
-	_floor("asphalt", -HALF, -HALF, HALF, HALF, 0.0, 0.25)
-	var starts := [-40.0, -11.0, 19.0]
-	var ends := [-19.0, 11.0, 40.0]
-	for i in 3:
-		for j in 3:
-			_floor("sidewalk", starts[i] - 1.5, starts[j] - 1.5, ends[i] + 1.5, ends[j] + 1.5, 0.03, 0.5)
-	_floor("cobble", -11, -11, 11, 11, 0.045, 0.55)
-	_floor("paving", -11, -32, 11, -19, 0.045, 0.35)
-	_floor("cobble", -11, 19, 11, 40, 0.045, 0.55, Color(1.0, 0.92, 0.84))
-	_floor("grass", -40, -11, -19, 11, 0.045, 0.3)
-	_floor("dirt", 19, 19, 40, 40, 0.045, 0.25)
-	_floor("dirt", -40, -40, -19, -19, 0.045, 0.3)
-	_floor("cobble", 19, -40, 40, -19, 0.045, 0.55)
-	_floor("cobble", -40, 19, -19, 40, 0.045, 0.55)
-	# Pavement along the ring road, and faded centre lines.
+	_collider(Vector3(HALF_X * 2 + 60, 1, HALF_Z * 2 + 80), Vector3(0, -0.5, 0), 0.0, false)
+	_floor("asphalt", -62, -KERB, 62, KERB, 0.0, 0.25)
 	for s: float in [-1.0, 1.0]:
-		_floor("sidewalk", -HALF, minf(s * 46.2, s * HALF), HALF, maxf(s * 46.2, s * HALF), 0.03, 0.5)
-		_floor("sidewalk", minf(s * 46.2, s * HALF), -46.2, maxf(s * 46.2, s * HALF), 46.2, 0.03, 0.5)
+		var hole := SUBWAYS[0 if s < 0.0 else 1]
+		var deep := hole + SUBWAY_DOWN[0 if s < 0.0 else 1] * STAIRS
+		var z := absf(hole.z)
+		for strip: Array in [[-49.0, KERB, 49.0, z - 0.75], [-49.0, z - 0.75, minf(hole.x, deep.x), z + 0.75], [maxf(hole.x, deep.x), z - 0.75, 49.0, z + 0.75], [-49.0, z + 0.75, 49.0, FRONT]]:
+			_floor("sidewalk", strip[0], minf(s * strip[1], s * strip[3]), strip[2], maxf(s * strip[1], s * strip[3]), 0.03, 0.4)
+		for e: float in [-1.0, 1.0]:  # the avenues at both ends
+			_floor("asphalt", minf(e * 49, e * 57), minf(s * KERB, s * 62), maxf(e * 49, e * 57), maxf(s * KERB, s * 62), 0.0, 0.25)
+			_floor("sidewalk", minf(e * CORNER, e * 49), minf(s * FRONT, s * 62), maxf(e * CORNER, e * 49), maxf(s * FRONT, s * 62), 0.03, 0.4)
+			_floor("sidewalk", minf(e * 56, e * 60), minf(0, s * 62), maxf(e * 56, e * 60), maxf(0, s * 62), 0.03, 0.4)
+		var kerb := Geo.new()
+		kerb.asset = "ground"
+		for x in range(-49, 49, 7):
+			kerb.box("stone", Vector3(6.98, 0.12, 0.2), Vector3(x + 3.5, 0.0, s * KERB), Color(0.9, 0.9, 0.92), 0.4)
+		_stand(kerb, Vector3.ZERO, 0.0, 0.0, 0.0, false)
+	# Behind the houses.
+	_floor("asphalt", -26, -27, 17, -22.5, 0.01, 0.3, Color(0.72, 0.7, 0.68))
+	_floor("asphalt", -26, -22.5, -22, -FRONT, 0.01, 0.3, Color(0.72, 0.7, 0.68))
+	_floor("asphalt", 13, -22.5, 17, -FRONT, 0.01, 0.3, Color(0.72, 0.7, 0.68))
+	_floor("asphalt", 6, FRONT, 10, 21.5, 0.01, 0.3, Color(0.72, 0.7, 0.68))
+	_floor("paving", -3, 21.5, 21, 27, 0.01, 0.35, Color(0.8, 0.78, 0.74))
+	# Paint on the road.
 	var g := Geo.new()
 	g.asset = "road_lines"
-	for line: float in [-43.8, -15.0, 15.0, 43.8]:
-		for i in 24:
-			var t := -46.0 + 4.0 * i
-			if absf(absf(t) - 15) < 4.5 or absf(absf(t) - 43.8) < 4.0:
-				continue
-			g.box("cloth", Vector3(0.14, 0.012, 1.7), Vector3(line, 0.006, t), Color(0.85, 0.8, 0.62))
-			g.box("cloth", Vector3(1.7, 0.012, 0.14), Vector3(t, 0.006, line), Color(0.85, 0.8, 0.62))
+	var white := Color(0.84, 0.83, 0.78)
+	for x in range(-42, 42, 4):
+		if absi(x + 2) < 4:
+			continue
+		for z: float in [-0.13, 0.13]:
+			g.box("cloth", Vector3(4.0, 0.012, 0.1), Vector3(x + 2, 0.008, z), Color(0.86, 0.66, 0.2))
+		for z: float in [-4.1, 4.1]:
+			g.box("cloth", Vector3(3.0, 0.012, 0.09), Vector3(x + 2, 0.008, z), white)
+	for x: float in [-45.2, 0.0, 45.2]:
+		for i in 13:
+			g.box("cloth", Vector3(3.0, 0.012, 0.46), Vector3(x, 0.008, -5.7 + 0.95 * i), white)
+	for s: float in [-1.0, 1.0]:  # where the cars wait
+		for x: float in [-2.6 * s, 42.8 * s]:
+			g.box("cloth", Vector3(0.35, 0.012, 3.8), Vector3(x, 0.008, s * 2.1), white)
+		for x: float in [-26.0, -6.5, 12.0, 31.0]:
+			g.cylinder("metal", 0.42, 0.02, Vector3(x * s, 0.008, s * 2.2), Color(0.42, 0.4, 0.38), 12, -1.0, Vector3.ZERO, Vector2(6, 1))
 	_stand(g, Vector3.ZERO, 0.0, 0.0, 0.0, false)
+	grid.fill_weight_scale_region(Rect2i(_cell(Vector3(-HALF_X, 0, -KERB + 0.3)), Vector2i(grid.region.size.x, int((KERB - 0.3) * 2 / CELL))), ROAD_COST)
+	for e: float in [-1.0, 1.0]:
+		grid.fill_weight_scale_region(Rect2i(_cell(Vector3(minf(e * 49, e * 56), 0, -HALF_Z)), Vector2i(14, grid.region.size.y)), ROAD_COST)
+	for x: float in [-45.2, 0.0, 45.2]:
+		grid.fill_weight_scale_region(Rect2i(_cell(Vector3(x - 1.5, 0, -KERB)), Vector2i(6, int(KERB * 2 / CELL) + 1)), 1.0)
 
 
 # --- Buildings -----------------------------------------------------------
 
-func _building(x0: float, z0: float, x1: float, z1: float, floors: int, shops := 0.5) -> void:
+## The west to east order is that of the street. `shops`: the sign over each shop; without any it is just a house.
+func _houses() -> void:
+	_house(-46, -35, -1, 14.5, 5, "tenement", [SIGN_LAUNDRY])
+	_house(-35, -26, -1, 14.5, 4, "brownstone")
+	_house(-22, -11, -1, 10, 5, "tenement", [SIGN_BODEGA, SIGN_PAWN])
+	_house(-11, 2, -1, 10, 6, "loft", [SIGN_DELI, SIGN_LAUNDRY])
+	_house(2, 13, -1, 10, 4, "tenement", [SIGN_PIZZA])
+	_house(17, 28, -1, 14.5, 5, "loft", [SIGN_BODEGA])
+	_house(28, 38, -1, 14.5, 3, "theater", [SIGN_THEATER])
+	_house(38, 46, -1, 14.5, 5, "tenement", [SIGN_DELI])
+	_house(-46, -36, 1, 14.5, 4, "tenement", [SIGN_PIZZA])
+	_house(-36, -25, 1, 14.5, 6, "loft", [SIGN_BODEGA, SIGN_PIZZA])
+	_house(-25, -14, 1, 14.5, 4, "brownstone")
+	_house(-14, -3, 1, 14.5, 5, "tenement", [SIGN_LAUNDRY])
+	_house(-3, 6, 1, 9, 4, "tenement", [SIGN_DELI])
+	_house(10, 21, 1, 9, 6, "tenement", [SIGN_BODEGA, SIGN_DELI])
+	_house(21, 33, 1, 14.5, 4, "brownstone")
+	_house(33, 46, 1, 14.5, 5, "loft", [SIGN_PAWN, SIGN_PAWN])
+
+
+func _house(x0: float, x1: float, side: int, deep: float, floors: int, style: String, shops: Array = []) -> void:
 	var r := _random
-	var size := Vector3(x1 - x0, 3.4 + 2.9 * (floors - 1), z1 - z0)
-	var mid := Vector3((x0 + x1) / 2, 0, (z0 + z1) / 2)
+	var wide := x1 - x0
+	var tall := 3.8 + 3.1 * (floors - 1)
+	var wall: String = {"tenement": "brick", "brownstone": "stone", "loft": "brick", "theater": "plaster"}[style]
+	var tint: Color = {"brownstone": BROWN, "theater": Color(0.62, 0.32, 0.3), "loft": Color(1.05, 1.0, 0.92)}.get(style, BRICKS[r.randi() % BRICKS.size()])
+	var trim: Color = {"brownstone": BROWN.lightened(0.1), "loft": Color(0.9, 0.86, 0.78)}.get(style, Color(0.86, 0.8, 0.7))
 	var g := Geo.new()
 	g.asset = "house"
-	var tint: Color = PLASTERS[r.randi() % PLASTERS.size()]
-	var wall: String = ["plaster", "plaster", "plaster_peeled", "plaster", "brick", "plaster", "stone"][r.randi() % 7]
-	if wall in ["brick", "stone"]:
-		tint = Color(1.0, 0.95, 0.9)
-	var trim := tint.lightened(0.25)
-	g.box(wall, size, Vector3(0, size.y / 2, 0), tint, 0.32)
-	g.box("stone", Vector3(size.x + 0.12, 0.7, size.z + 0.12), Vector3(0, 0.35, 0), tint.darkened(0.3), 0.4)
-	g.box("stone", Vector3(size.x + 0.16, 0.18, size.z + 0.16), Vector3(0, 3.3, 0), trim, 0.5)
-	# Flat roof with a parapet, or low-pitched tiles.
-	if r.randf() < 0.45 and minf(size.x, size.z) < 10.5:
-		g.box("roof", Vector3(size.x + 0.9, 1.7, size.z + 0.9), Vector3(0, size.y + 0.85, 0), Color.WHITE, 0.45, Vector3.ZERO, Vector2(0.45, 0.12) if size.x > size.z else Vector2(0.12, 0.45))
-		g.box("brick", Vector3(0.6, 1.6, 0.6), Vector3(size.x * 0.22, size.y + 1.3, size.z * 0.18), Color.WHITE, 0.8)
-	else:
-		for s: float in [-1.0, 1.0]:
-			g.box(wall, Vector3(size.x + 0.2, 0.7, 0.25), Vector3(0, size.y + 0.3, s * size.z / 2), trim, 0.4)
-			g.box(wall, Vector3(0.25, 0.7, size.z + 0.2), Vector3(s * size.x / 2, size.y + 0.3, 0), trim, 0.4)
-		if r.randf() < 0.6:  # water tank
-			var at := Vector3(r.randf_range(-0.25, 0.25) * size.x, size.y, r.randf_range(-0.25, 0.25) * size.z)
-			g.cylinder("corrugated", 0.9, 1.6, at + Vector3(0, 1.4, 0), Color.WHITE, 10, -1.0, Vector3.ZERO, Vector2(4, 1))
-			for i in 4:
-				g.box("wood", Vector3(0.1, 0.7, 0.1), at + Vector3(0.6 if i % 2 else -0.6, 0.35, 0.6 if i / 2 else -0.6))
-		if r.randf() < 0.7:  # aerial
-			var at := Vector3(r.randf_range(-0.35, 0.35) * size.x, size.y + 1.5, r.randf_range(-0.35, 0.35) * size.z)
-			g.box("metal", Vector3(0.05, 3.0, 0.05), at, Props.DARK)
-			for i in 3:
-				g.box("metal", Vector3(0.9 - 0.2 * i, 0.04, 0.04), at + Vector3(0, 0.8 + 0.25 * i, 0), Props.DARK)
-	var shutter: String = ["window_green", "window_blue", "window_red"][r.randi() % 3]
-	for turn in 4:
-		var along := size.x if turn % 2 == 0 else size.z
-		var out := size.z / 2 if turn % 2 == 0 else size.x / 2
-		var face := Transform3D(Basis(Vector3.UP, turn * PI / 2), Vector3.ZERO) * Transform3D(Basis.IDENTITY, Vector3(0, 0, out))
-		var normal := face.basis.z
-		var world := mid + normal * (out + 1.0)
-		if maxf(absf(world.x), absf(world.z)) > HALF:
-			continue
-		g.xf = face
-		_facade(g, along, floors, shutter, trim, shops)
-	g.xf = Transform3D.IDENTITY
-	_stand(g, mid, 1.0)
-	_collider(size, mid + Vector3(0, size.y / 2, 0))
-	footprints.append(Rect2(x0, z0, x1 - x0, z1 - z0))
-
-
-func _facade(g: Geo, along: float, floors: int, shutter: String, trim: Color, shops: float) -> void:
-	var r := _random
-	var bays := maxi(int(along / 2.9), 1)
-	var step := along / bays
-	for floor_index in range(1, floors):
-		var y := 3.4 + 2.9 * (floor_index - 1) + 1.45
+	# The front is at z = 0 and faces +Z.
+	g.box(wall, Vector3(wide - 0.04, tall, deep), Vector3(0, tall / 2, -deep / 2), tint, 0.55 if wall == "brick" else 0.35)
+	g.box("stone", Vector3(wide, 0.55, 0.12), Vector3(0, 0.27, 0.02), trim.darkened(0.3), 0.4)
+	# A heavy cornice on brackets, and a parapet round the rest of the roof.
+	var top: Color = trim.darkened(0.25) if style != "tenement" else [Color(0.36, 0.42, 0.36), Color(0.45, 0.3, 0.24), Color(0.3, 0.32, 0.36)][r.randi() % 3]
+	g.box("stone", Vector3(wide, 0.3, 0.75), Vector3(0, tall + 0.35, 0.3), top, 0.5)
+	g.box("stone", Vector3(wide - 0.1, 0.55, 0.35), Vector3(0, tall - 0.05, 0.12), top.darkened(0.1), 0.5)
+	for i in int(wide / 1.1):
+		g.box("stone", Vector3(0.16, 0.5, 0.5), Vector3(-wide / 2 + 0.55 + 1.1 * i, tall - 0.02, 0.22), top, 0.5)
+	for x: float in [-1.0, 1.0]:
+		g.box(wall, Vector3(0.25, 0.7, deep), Vector3(x * (wide / 2 - 0.13), tall + 0.35, -deep / 2), tint, 0.4)
+	if r.randf() < 0.7 and floors > 3:
+		_water_tank(g, Vector3(r.randf_range(-0.25, 0.25) * wide, tall, -deep * 0.45))
+	var bays := maxi(int(wide / 2.7), 2)
+	var step := wide / bays
+	var busy := -1 if style != "tenement" else r.randi_range(0, bays - 2)  # where the fire escape is, between two bays
+	for storey in range(1, floors):
+		var y := 3.8 + 3.1 * (storey - 1)
+		if style == "loft":
+			g.box("stone", Vector3(wide, 0.16, 0.14), Vector3(0, y + 0.1, 0.05), trim, 0.5)
 		for i in bays:
-			var x := (i + 0.5) * step - along / 2
-			if r.randf() < 0.1:
+			if style == "theater" and storey == 1:
 				continue
-			g.box(shutter, Vector3(1.55, 1.6, 0.1), Vector3(x, y, 0.03), Color.WHITE, 0.0)
-			g.box("stone", Vector3(1.7, 0.1, 0.24), Vector3(x, y - 0.84, 0.1), trim, 0.5)
-			var extra := r.randf()
-			if extra < 0.12:  # air conditioner
-				g.box("metal", Vector3(0.75, 0.5, 0.4), Vector3(x + 0.3, y - 1.2, 0.24), Color(0.95, 0.95, 0.9), 1.0)
-				g.cylinder("rubber", 0.18, 0.02, Vector3(x + 0.2, y - 1.2, 0.45), Color.WHITE, 8, -1.0, Vector3(PI / 2, 0, 0))
-			elif extra < 0.24:  # balcony
-				g.box("stone", Vector3(2.0, 0.12, 0.8), Vector3(x, y - 0.98, 0.42), trim, 0.5)
-				for b in 9:
-					g.box("metal", Vector3(0.03, 0.75, 0.03), Vector3(x - 0.94 + 0.235 * b, y - 0.55, 0.78), Props.DARK)
-				g.box("metal", Vector3(2.0, 0.05, 0.05), Vector3(x, y - 0.16, 0.78), Props.DARK)
-			elif extra < 0.34:  # washing
-				g.box("cloth", Vector3(0.45, 0.6, 0.02), Vector3(x - 0.35, y - 1.2, 0.3), [Color(0.8, 0.3, 0.3), Color(0.4, 0.5, 0.8), Color(1, 1, 1)][r.randi() % 3])
-				g.box("cloth", Vector3(0.4, 0.45, 0.02), Vector3(x + 0.25, y - 1.13, 0.3), [Color(0.95, 0.85, 0.4), Color(0.5, 0.7, 0.5), Color(1, 1, 1)][r.randi() % 3])
-	var door := r.randi() % bays
-	var shop_sign := false
+			var x := (i + 0.5) * step - wide / 2
+			_window(g, Vector3(x, y + 1.6, 0), Vector2(1.95, 2.0) if style == "loft" else Vector2(1.2, 1.9), trim)
+			if style != "theater" and r.randf() < 0.16 and i != busy and i != busy + 1:  # air conditioner
+				g.box("metal", Vector3(0.72, 0.46, 0.5), Vector3(x, y + 0.86, 0.25), Color(0.86, 0.86, 0.82), 1.0)
+				g.box("shutter", Vector3(0.6, 0.34, 0.02), Vector3(x, y + 0.86, 0.505), Color(0.7, 0.7, 0.7), 0.0)
+		if busy >= 0:
+			_fire_escape(g, Vector3((busy + 1) * step - wide / 2, y + 0.55, 0), step + 1.5, storey, storey == floors - 1)
+	if deep < 12:  # there is an alley behind it
+		for storey in range(0, floors):
+			for i in bays:
+				if r.randf() < 0.6:
+					var old := g.place(Vector3((i + 0.5) * step - wide / 2, 3.8 + 3.1 * (storey - 1) + 1.6, -deep), Vector3(0, PI, 0))
+					_window(g, Vector3.ZERO, Vector2(1.1, 1.6), trim.darkened(0.2))
+					g.xf = old
+	match style:
+		"brownstone": _stoops(g, wide, trim, x0, side)
+		"theater": _marquee(g, wide)
+		_: _shops(g, wide, bays, shops, trim)
+	var mid := Vector3((x0 + x1) / 2, 0, side * FRONT)
+	_stand(g, mid, 0.7, 0.0 if side < 0 else PI)
+	_collider(Vector3(wide, tall, deep), mid + Vector3(0, tall / 2, side * deep / 2))
+	footprints.append(Rect2(x0, minf(side * FRONT, side * (FRONT + deep)), wide, deep))
+
+
+func _window(g: Geo, at: Vector3, size: Vector2, trim: Color) -> void:
+	g.box("window_sash", Vector3(size.x, size.y, 0.06), at + Vector3(0, 0, 0.01), Color.WHITE, 0.0)
+	g.box("stone", Vector3(size.x + 0.25, 0.24, 0.14), at + Vector3(0, size.y / 2 + 0.1, 0.05), trim, 0.6)
+	g.box("stone", Vector3(size.x + 0.2, 0.11, 0.24), at + Vector3(0, -size.y / 2 - 0.05, 0.08), trim, 0.6)
+
+
+## A landing outside the windows, a rail around it and a ladder to the one below.
+func _fire_escape(g: Geo, at: Vector3, wide: float, storey: int, last: bool) -> void:
+	g.box("metal", Vector3(wide, 0.05, 1.05), at + Vector3(0, 0, 0.55), IRON, 2.0)
+	for y: float in [0.5, 0.95]:
+		g.box("metal", Vector3(wide, 0.04, 0.04), at + Vector3(0, y, 1.05), IRON)
+		for x: float in [-1.0, 1.0]:
+			g.box("metal", Vector3(0.04, 0.04, 1.05), at + Vector3(x * wide / 2, y, 0.55), IRON)
+	for i in 7:
+		g.box("metal", Vector3(0.03, 0.95, 0.03), at + Vector3(-wide / 2 + wide * i / 6.0, 0.48, 1.05), IRON)
+	for x: float in [-1.0, 1.0]:  # what holds it up
+		g.box("metal", Vector3(0.05, 0.05, 1.25), at + Vector3(x * wide * 0.4, -0.35, 0.5), IRON, 1.0, Vector3(-0.65, 0, 0))
+	if last:
+		return
+	var way := 1.0 if storey % 2 else -1.0
+	for z: float in [0.42, 0.86]:
+		g.box("metal", Vector3(0.05, 3.5, 0.05), at + Vector3(0, 1.55, z), IRON, 1.0, Vector3(0, 0, way * 0.48))
+	for i in 9:
+		var u := (i + 0.5) / 9.0 - 0.5
+		g.box("metal", Vector3(0.2, 0.03, 0.44), at + Vector3(-way * sin(0.48) * 3.5 * u, 1.55 + cos(0.48) * 3.5 * u, 0.64), IRON)
+
+
+func _water_tank(g: Geo, at: Vector3) -> void:
+	for i in 4:
+		g.box("metal", Vector3(0.12, 2.2, 0.12), at + Vector3(0.9 if i % 2 else -0.9, 1.1, 0.9 if i / 2 else -0.9), IRON)
+	g.box("wood", Vector3(2.4, 0.12, 2.4), at + Vector3(0, 2.2, 0), Props.WOODY)
+	g.cylinder("wood", 1.25, 2.5, at + Vector3(0, 3.5, 0), Color(0.8, 0.68, 0.56), 12, 1.15, Vector3.ZERO, Vector2(8, 1))
+	g.loft("roof", [[4.75, 1.4, 1.4], [5.7, 0.05, 0.05]], 12, at, Color(0.6, 0.55, 0.5), Vector2(6, 1))
+
+
+## Shop windows with an awning and a sign, and the front door of whoever lives upstairs.
+func _shops(g: Geo, wide: float, bays: int, shops: Array, trim: Color) -> void:
+	var r := _random
+	var step := wide / bays
+	var door := r.randi_range(0, bays - 1)
+	g.box("stone", Vector3(wide, 0.24, 0.3), Vector3(0, 3.78, 0.12), trim, 0.5)
+	var each := ceili(float(bays) / maxi(shops.size(), 1))
 	for i in bays:
-		var x := (i + 0.5) * step - along / 2
+		var x := (i + 0.5) * step - wide / 2
 		if i == door:
-			g.box(["door_wood", "door_green"][r.randi() % 2], Vector3(1.15, 2.3, 0.1), Vector3(x, 1.15, 0.05), Color.WHITE, 0.0)
-			g.box("stone", Vector3(1.4, 0.16, 0.45), Vector3(x, 0.08, 0.2), trim, 0.5)
-			g.box("roof", Vector3(1.6, 0.08, 0.6), Vector3(x, 2.55, 0.3), Color.WHITE, 0.6, Vector3(0.3, 0, 0))
-		elif r.randf() < shops:
-			g.box("shopfront", Vector3(2.4, 2.3, 0.12), Vector3(x, 1.15, 0.05), Color.WHITE, 0.0)
-			var cloth: Color = [Color(0.85, 0.3, 0.24), Color(0.3, 0.55, 0.4), Color(0.9, 0.7, 0.3), Color(0.35, 0.5, 0.75)][r.randi() % 4]
-			g.box("stripes", Vector3(2.6, 0.05, 1.3), Vector3(x, 2.62, 0.62), cloth.lightened(0.2), 0.9, Vector3(0.32, 0, 0))
-			g.box("stripes", Vector3(2.6, 0.22, 0.03), Vector3(x, 2.33, 1.23), cloth.lightened(0.2), 0.9)
-			if not shop_sign:
-				g.box("sign_shop%d" % (r.randi() % 6), Vector3(2.2, 0.5, 0.1), Vector3(x, 3.12, 0.1), Color.WHITE, 0.0)
-				shop_sign = true
-		elif r.randf() < 0.45:
-			g.box("shutter", Vector3(2.0, 2.3, 0.08), Vector3(x, 1.15, 0.04), Color.WHITE, 0.0)
-		elif r.randf() < 0.6:
-			g.box(shutter, Vector3(1.5, 1.5, 0.1), Vector3(x, 1.75, 0.03), Color.WHITE, 0.0)
+			g.box("stone", Vector3(1.7, 2.75, 0.16), Vector3(x, 1.37, 0.02), trim.darkened(0.1), 0.6)
+			g.box(["door_wood", "door_green"][r.randi() % 2], Vector3(1.15, 2.35, 0.1), Vector3(x, 1.18, 0.09), Color.WHITE, 0.0)
+			g.box("stone", Vector3(1.6, 0.1, 0.4), Vector3(x, 0.05, 0.25), trim, 0.5)
+			continue
+		if r.randf() < 0.12:
+			g.box("shutter", Vector3(step - 0.35, 2.7, 0.1), Vector3(x, 1.38, 0.05), Color.WHITE, 0.0)
 		else:
-			for p in 2:
-				g.box("poster%d" % (r.randi() % 4), Vector3(0.62, 0.9, 0.02), Vector3(x - 0.4 + 0.75 * p, 1.6 + r.randf_range(-0.1, 0.1), 0.02), Color.WHITE, 0.0, Vector3(0, 0, r.randf_range(-0.06, 0.06)))
-	# Drainpipe down the corner.
-	var tall := 3.4 + 2.9 * (floors - 1)
-	g.cylinder("metal", 0.06, tall, Vector3(along / 2 - 0.25, tall / 2, 0.08), Color(0.6, 0.55, 0.5), 6)
+			g.box("shopfront", Vector3(step - 0.3, 2.7, 0.12), Vector3(x, 1.38, 0.05), Color.WHITE, 0.0)
+		for s: float in [-1.0, 1.0]:
+			g.box("metal", Vector3(0.12, 2.75, 0.18), Vector3(x + s * (step - 0.2) / 2, 1.38, 0.06), IRON)
+	for k in shops.size():  # one sign and one awning over the bays that belong to it
+		var first := k * each
+		var last := mini(first + each, bays)
+		var long := (last - first) * step - 0.4
+		var x := (first + last) / 2.0 * step - wide / 2
+		var cloth: Color = [Color(0.8, 0.22, 0.18), Color(0.85, 0.24, 0.2), Color(0.25, 0.42, 0.72), Color(0.85, 0.65, 0.2), Color(0.25, 0.52, 0.35), Color.WHITE][shops[k]]
+		g.box("sign_shop%d" % shops[k], Vector3(minf(long, 4.2), 0.7, 0.14), Vector3(x, 3.26, 0.2), Color.WHITE, 0.0)
+		g.box("stripes", Vector3(long, 0.05, 1.25), Vector3(x, 2.66, 0.66), cloth.lightened(0.2), 0.9, Vector3(0.3, 0, 0))
+		g.box("stripes", Vector3(long, 0.24, 0.03), Vector3(x, 2.36, 1.26), cloth.lightened(0.2), 0.9)
+	if r.randf() < 0.8:
+		g.box("poster%d" % (r.randi() % 4), Vector3(0.44, 0.66, 0.02), Vector3((door + 0.5) * step - wide / 2 + 1.1, 1.6, 0.03), Color.WHITE, 0.0)
 
 
-func _blocks() -> void:
-	# Residential corners, each cut up by alleys with a yard in the middle.
-	_building(-40, -40, -31, -31, 2, 0.2); _building(-28, -40, -19, -30, 3, 0.4); _building(-40, -28, -32, -19, 3, 0.3);
-	_building(19, -40, 29, -33, 2, 0.4); _building(32, -40, 40, -30, 3, 0.2); _building(30, -27, 40, -19, 2, 0.4)
-	_building(-40, 19, -30, 27, 2, 0.4); _building(-40, 30, -33, 40, 3, 0.2); _building(-30, 33, -19, 40, 2, 0.4)
-	# Bazaar: four shop rows with a covered cross between them.
-	_building(-11, 19, -2.6, 28.6, 2, 0.95); _building(2.6, 19, 11, 28.6, 3, 0.95); _building(-11, 32.2, -2.6, 40, 3, 0.8); _building(2.6, 32.2, 11, 40, 2, 0.8)
+## The steps up to a brownstone. Good to sit on, and to hide behind.
+func _stoops(g: Geo, wide: float, trim: Color, x0: float, side: int) -> void:
+	for half: float in [-1.0, 1.0]:
+		var x := half * wide / 4 + 0.7
+		for i in 5:
+			g.box("stone", Vector3(1.5, 0.24 * (i + 1), 0.36), Vector3(x, 0.12 * (i + 1), 1.7 - 0.36 * i), trim, 0.6)
+		g.box("stone", Vector3(1.9, 2.9, 0.2), Vector3(x, 2.6, 0.02), trim, 0.6)
+		g.box("stone", Vector3(2.2, 0.3, 0.5), Vector3(x, 4.1, 0.16), trim, 0.6)
+		g.box(["door_wood", "door_green"][_random.randi() % 2], Vector3(1.2, 2.4, 0.1), Vector3(x, 2.4, 0.12), Color.WHITE, 0.0)
+		for s: float in [-0.82, 0.82]:
+			g.box("metal", Vector3(0.05, 0.05, 2.1), Vector3(x + s, 1.62, 0.95), IRON, 1.0, Vector3(0.6, 0, 0))
+			for i in 4:
+				g.box("metal", Vector3(0.035, 0.9, 0.035), Vector3(x + s, 0.55 + 0.3 * i, 1.75 - 0.45 * i), IRON)
+			g.box("metal", Vector3(0.12, 1.25, 0.12), Vector3(x + s, 0.62, 1.85), IRON)
+		_window(g, Vector3(x - 2.0, 2.4, 0), Vector2(1.2, 1.9), trim)
+		_window(g, Vector3(x - 2.0, 0.75, 0), Vector2(1.1, 0.6), trim)
+		var at := Vector3(x0 + wide / 2 + (x if side < 0 else -x), 0.6, side * (FRONT - 0.95))
+		_collider(Vector3(1.75, 1.2, 1.9), at)
+
+
+## The theater: a canopy with light bulbs all round, and doors underneath.
+func _marquee(g: Geo, wide: float) -> void:
+	for i in 3:
+		g.box("door_wood", Vector3(1.3, 2.4, 0.1), Vector3(-1.7 + 1.7 * i, 1.2, 0.05), Color(1.0, 0.6, 0.5), 0.0)
+	for x: float in [-1.0, 1.0]:
+		for k in 2:
+			g.box("poster%d" % (k + int(x > 0) * 2), Vector3(0.75, 1.1, 0.04), Vector3(x * (3.1 + 0.95 * k), 1.55, 0.05), Color.WHITE, 0.0)
+	g.box("metal", Vector3(wide * 0.78, 1.0, 1.9), Vector3(0, 3.75, 0.95), Color(0.5, 0.14, 0.16), 0.5)
+	g.box("sign_shop5", Vector3(wide * 0.6, 0.86, 0.06), Vector3(0, 3.76, 1.92), Color.WHITE, 0.0)
+	g.box("sign_shop5", Vector3(4.8, 1.0, 0.35), Vector3(wide / 6, 6.9, 0.3), Color.WHITE, 0.0, Vector3(0, 0, PI / 2))
+	var lights := Geo.new()
+	lights.asset = "house"
+	for i in 22:
+		var x := -wide * 0.39 + wide * 0.78 * i / 21.0
+		for y: float in [3.28, 4.22]:
+			lights.box("grain", Vector3(0.09, 0.09, 0.09), Vector3(x, y, 1.95), Color(1.4, 1.1, 0.6))
+	_stand(lights, Vector3(33, 0, -FRONT), 0.0, 0.0, 1.0, false)
+	_lamp(Vector3(33, 3.0, -FRONT + 2.2), 9.0, Color(1.0, 0.8, 0.5))
+
+
+## What stands behind the alleys, and the builders' fences that keep everybody on the block.
+func _alleys() -> void:
+	for w: Array in [[-26.0, 17.0, -1.0, 5], [-3.0, 21.0, 1.0, 4]]:
+		var wide: float = w[1] - w[0]
+		var tall: float = 3.1 * w[3]
+		var g := Geo.new()
+		g.asset = "house"
+		g.box("brick", Vector3(wide + 0.2, tall, 3), Vector3(0, tall / 2, -1.5), BRICKS[3], 0.55)
+		for storey: int in w[3]:
+			for i in int(wide / 3.2):
+				if _random.randf() < 0.55:
+					_window(g, Vector3(-wide / 2 + 1.6 + 3.2 * i, 1.7 + 3.1 * storey, 0), Vector2(1.1, 1.6), Color(0.6, 0.56, 0.5))
+		for i in 3:  # pipes
+			g.cylinder("metal", 0.07, tall, Vector3(-wide * 0.4 + wide * 0.37 * i, tall / 2, 0.1), Color(0.5, 0.42, 0.36), 6)
+		var at := Vector3((w[0] + w[1]) / 2, 0, w[2] * HALF_Z)
+		_stand(g, at, 0.9, 0.0 if w[2] < 0.0 else PI)
+		_collider(Vector3(wide, tall, 3), at + Vector3(0, tall / 2, w[2] * 1.5), 0.0, false)
+	_lamp(Vector3(-24, 4.2, -21), 9.0, Color(1.0, 0.7, 0.4)); _lamp(Vector3(-4, 4.2, -25), 11.0, Color(1.0, 0.7, 0.4)); _lamp(Vector3(15, 4.2, -21), 9.0, Color(1.0, 0.7, 0.4)); _lamp(Vector3(9, 4.2, 23), 12.0, Color(1.0, 0.7, 0.4))
+	_crates(Vector3(-12, 0, -26.1), 3); _crates(Vector3(-15.3, 0, -23.6), 1); _crates(Vector3(2.6, 0, -26.1), 2); _crates(Vector3(4, 0, 26), 3); _crates(Vector3(19.2, 0, 23.4), 2)
+	# Washing lines across the yard.
 	var g := Geo.new()
-	g.asset = "bazaar"
-	for z in range(20, 40, 3):
-		var c: Color = [Color(0.85, 0.35, 0.28), Color(0.95, 0.75, 0.35), Color(0.35, 0.6, 0.6)][z % 3]
-		g.box("cloth", Vector3(5.6, 0.03, 1.9), Vector3(0, 4.0 + 0.3 * (z % 2), z), c, 1.0, Vector3(0.06, 0, 0.05 if z % 2 else -0.05))
-	for z: float in [19.2, 39.8]:
-		g.box("stone", Vector3(5.4, 1.1, 0.7), Vector3(0, 4.6, z), Color(1.0, 0.9, 0.75), 0.4)
-		g.box("sign_shop1", Vector3(3.0, 0.7, 0.8), Vector3(0, 4.6, z), Color.WHITE, 0.0)
-	for z: float in [21.5, 26.0, 35.0, 38.0]:
-		for x: float in [-2.2, 2.2]:
-			_goods(g, Vector3(x, 0, z), 0.0)
+	g.asset = "washing"
+	for line in 2:
+		var x := 2.0 + 10.5 * line
+		g.box("rubber", Vector3(0.02, 0.02, 5.6), Vector3(x, 4.4 + line, 24.2), Color(0.8, 0.8, 0.8))
+		for i in 5:
+			g.box("cloth", Vector3(0.02, 0.7 + 0.2 * (i % 2), 0.6), Vector3(x, 4.0 + line - 0.1 * (i % 2), 22.2 + i), [Color(0.8, 0.3, 0.3), Color(0.4, 0.5, 0.8), Color(1, 1, 1), Color(0.95, 0.85, 0.4)][(i + line) % 4])
 	_stand(g)
-	_lamp(Vector3(0, 3.4, 23.5), 9.0)
-	_lamp(Vector3(0, 3.4, 36), 9.0)
-	# Town hall with its clock tower.
-	_building(-11, -40, 11, -32.5, 3, 0.0)
-	g = Geo.new()
-	g.asset = "town_hall"
-	g.box("stone", Vector3(5, 13, 4), Vector3(0, 6.5, 0), Color(1.0, 0.93, 0.8), 0.35)
-	g.box("stone", Vector3(5.6, 0.5, 4.6), Vector3(0, 13.2, 0), Color(1.0, 0.95, 0.85), 0.5)
-	g.box("roof", Vector3(5.4, 3.4, 4.4), Vector3(0, 15.1, 0), Color(0.75, 0.85, 0.8), 0.5, Vector3.ZERO, Vector2(0.05, 0.05))
-	g.box("door_wood", Vector3(2.2, 3.2, 0.12), Vector3(0, 1.6, 2.02), Color.WHITE, 0.0)
-	for turn in 4:
-		g.xf = Transform3D(Basis(Vector3.UP, turn * PI / 2), Vector3.ZERO) * Transform3D(Basis.IDENTITY, Vector3(0, 11, 2.0 if turn % 2 == 0 else 2.5))
-		g.cylinder("cloth", 1.35, 0.12, Vector3(0, 0, 0.02), Color(1.0, 0.97, 0.86), 14, -1.0, Vector3(PI / 2, 0, 0))
-		for i in 12:
-			g.box("rubber", Vector3(0.08, 0.22, 0.02), Vector3(sin(i * TAU / 12), cos(i * TAU / 12), 0) * 1.15 + Vector3(0, 0, 0.09), Color.WHITE, 1.0, Vector3(0, 0, -i * TAU / 12))
-		for long: bool in [false, true]:
-			var hand := Geo.new()
-			hand.asset = "town_hall"
-			hand.box("rubber", Vector3(0.07, 1.05, 0.02) if long else Vector3(0.11, 0.72, 0.02), Vector3(0, 0.42 if long else 0.26, 0), Color.WHITE)
-			var node := hand.attach(self)
-			node.transform = Transform3D(Basis.IDENTITY, Vector3(0, 0, -30.5)) * g.xf * Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.13 if long else 0.1))
-			_hands.append(node)
-	g.xf = Transform3D.IDENTITY
-	_stand(g, Vector3(0, 0, -30.5), 1.0)
-	_collider(Vector3(5, 13, 4), Vector3(0, 6.5, -30.5))
-	for x: float in [-9.0, 9.0]:
-		_planter(Vector3(x, 0, -21))
-		_planter(Vector3(x, 0, -28))
-		_bench(Vector3(x, 0, -24.5), PI / 2 * signf(x))
 
 
-func _edge() -> void:
-	for turn in 4:
-		var t := Transform3D(Basis(Vector3.UP, turn * PI / 2), Vector3.ZERO)
-		var x := -HALF
-		while x < HALF - 1:
-			var w := minf(_random.randf_range(9, 12.5), HALF - x)
-			if HALF - x - w < 5:
-				w = HALF - x
-			var a := t * Vector3(x, 0, HALF)
-			var b := t * Vector3(x + w, 0, HALF + 8)
-			_building(minf(a.x, b.x), minf(a.z, b.z), maxf(a.x, b.x), maxf(a.z, b.z), _random.randi_range(2, 4), 0.35)
-			x += w
-		# Gates where the customers come and go.
-		for side: float in [-15.0, 15.0]:
-			var g := Geo.new()
-			g.asset = "gate"
-			g.box("rubber", Vector3(3.0, 3.1, 0.1), Vector3(side, 1.55, -0.12), Color(0.5, 0.45, 0.5), 0.5)
-			for s: float in [-1.0, 1.0]:
-				g.box("stone", Vector3(0.5, 3.4, 0.4), Vector3(side + s * 1.7, 1.7, -0.15), Color(1.0, 0.92, 0.78), 0.6)
-			g.box("stone", Vector3(4.2, 0.6, 0.5), Vector3(side, 3.5, -0.15), Color(1.0, 0.92, 0.78), 0.6)
-			_stand(g, t * Vector3(0, 0, HALF), 0.0, turn * PI / 2)
-	# Hazy towers further out so the town does not just stop.
+## Both ends of the block: the avenue the traffic comes from, a fence along it, and the city going on behind that.
+func _avenues() -> void:
+	for e: float in [-1.0, 1.0]:
+		var fence := Geo.new()
+		fence.asset = "fence"
+		for i in 13:  # plywood, with posters on it
+			var z := -14.4 + 2.4 * i
+			fence.box("wood", Vector3(0.08, 2.4, 2.36), Vector3(e * 55.75, 1.2, z), Color(0.55, 0.72, 0.62).darkened(0.08 * (i % 3)), 0.5)
+			if i % 3 != 1:
+				for k in 2:
+					fence.box("poster%d" % ((i + k) % 4), Vector3(0.02, 1.0, 0.68), Vector3(e * 55.69, 1.45, z - 0.5 + 0.8 * k), Color.WHITE, 0.0)
+		for s: float in [-1.0, 1.0]:
+			fence.box("rubber", Vector3(2.0, 2.4, 0.1), Vector3(e * 47.6, 1.2, s * (END + 0.12)), Color(0.35, 0.33, 0.35), 0.5)  # a way through
+			for x: float in [46.3, 48.85]:
+				fence.box("wood", Vector3(0.62, 3.0, 0.12), Vector3(e * x, 1.5, s * (END + 0.05)), Color(0.5, 0.66, 0.58), 0.5)
+			fence.box("stripes", Vector3(3.2, 0.5, 0.1), Vector3(e * 47.55, 2.7, s * (END + 0.02)), Color(1.0, 0.6, 0.35), 0.8)
+			for x: float in [49.7, 54.6]:  # sawhorses beside the lane
+				fence.box("stripes", Vector3(1.3, 0.24, 0.05), Vector3(e * x, 0.95, s * END), Color(1.0, 0.6, 0.35), 1.0)
+				for k: float in [-0.5, 0.5]:
+					fence.box("wood", Vector3(0.07, 1.0, 0.45), Vector3(e * x + k, 0.5, s * END), Props.WOODY)
+			_collider(Vector3(12, 6, 0.3), Vector3(e * 51, 3, s * (END + 0.2)))
+			# The elevated railway, out of whose shadow the cars come.
+			fence.box("metal", Vector3(18, 1.3, 7), Vector3(e * 52, 6.2, s * 59), Color(0.3, 0.36, 0.33), 0.5)
+			fence.box("rubber", Vector3(18, 6, 0.2), Vector3(e * 52, 3, s * 61.5), Color(0.15, 0.15, 0.16), 0.5)
+			for x: float in [46.6, 57.2]:
+				fence.box("metal", Vector3(0.5, 6, 0.5), Vector3(e * x, 3, s * 56.5), Color(0.3, 0.36, 0.33))
+			_backdrop(Vector3(e * CORNER, 0, s * 44.5), 35, 10, 12.0 + 4.0 * _random.randi_range(0, 3), -PI / 2 * -e)
+		_stand(fence, Vector3.ZERO, 0.5)
+		_collider(Vector3(0.3, 6, END * 2 + 1), Vector3(e * 55.8, 3, 0))
+		for i in 7:
+			_backdrop(Vector3(e * 59.5, 0, -51.0 + 17.0 * i), 17, 12, 14.0 + 3.1 * _random.randi_range(0, 5), PI / 2 * -e)
+	# Skyscrapers.
 	var far := Geo.new()
 	far.asset = "far_towers"
-	for i in 26:
-		var a := TAU * i / 26.0 + _random.randf_range(-0.08, 0.08)
-		var h := _random.randf_range(12, 26)
-		far.box("plaster", Vector3(_random.randf_range(7, 13), h, _random.randf_range(7, 13)), Vector3(cos(a), 0, sin(a)) * _random.randf_range(72, 95) + Vector3(0, h / 2, 0), PLASTERS[i % 7].darkened(0.15), 0.2, Vector3(0, a, 0))
+	for i in 34:
+		var a := TAU * i / 34.0 + _random.randf_range(-0.06, 0.06)
+		var h := _random.randf_range(26, 66)
+		var at := Vector3(cos(a) * _random.randf_range(88, 120), 0, sin(a) * _random.randf_range(58, 100))
+		var w := _random.randf_range(11, 19)
+		far.box("window_tower", Vector3(w, h, w * 0.9), at + Vector3(0, h / 2, 0), PLAIN[i % PLAIN.size()], 0.045)
+		if i % 3 == 0:
+			far.box("window_tower", Vector3(w * 0.6, 12, w * 0.55), at + Vector3(0, h + 6, 0), PLAIN[i % PLAIN.size()], 0.045)
+	for e: float in [-1.0, 1.0]:  # one at each end of the street that everybody knows from somewhere
+		for part: Array in [[20.0, 44.0], [14.0, 66.0], [9.0, 80.0], [4.0, 88.0], [1.0, 104.0]]:
+			far.box("window_tower" if part[0] > 5.0 else "metal", Vector3(part[0], part[1], part[0]), Vector3(e * 112, part[1] / 2, e * 7), Color(0.95, 0.9, 0.82), 0.045)
 	far.attach(self)
-	places.far_towers = AABB(Vector3(-20, 0, -90), Vector3(40, 20, 20))
+	places.far_towers = AABB(Vector3(80, 0, -20), Vector3(40, 60, 40))
 
 
-# --- Places --------------------------------------------------------------
+const PLAIN: Array[Color] = [Color(1.0, 0.92, 0.82), Color(0.8, 0.7, 0.62), Color(0.85, 0.9, 0.95), Color(0.95, 0.8, 0.68), Color(0.72, 0.74, 0.78)]
 
-func _plaza() -> void:
+
+## A house nobody will ever get close to: a wall of windows over a row of shops. `at` is the middle of the front.
+func _backdrop(at: Vector3, wide: float, deep: float, tall: float, yaw: float) -> void:
 	var g := Geo.new()
-	g.asset = "fountain"
-	for side: float in [-1.0, 1.0]:
-		g.box("stone", Vector3(4.4, 0.6, 0.35), Vector3(0, 0.3, side * 2.02), Color(1.0, 0.95, 0.85), 0.5)
-		g.box("stone", Vector3(0.35, 0.6, 3.7), Vector3(side * 2.02, 0.3, 0), Color(1.0, 0.95, 0.85), 0.5)
-	g.box("water", Vector3(3.7, 0.04, 3.7), Vector3(0, 0.46, 0), Color.WHITE, 0.4)
-	g.box("stone", Vector3(0.7, 1.4, 0.7), Vector3(0, 0.7, 0), Color(1.0, 0.95, 0.85), 0.6, Vector3.ZERO, Vector2(0.7, 0.7))
-	g.box("stone", Vector3(1.5, 0.22, 1.5), Vector3(0, 1.5, 0), Color(1.0, 0.95, 0.85), 0.6, Vector3.ZERO, Vector2(1.2, 1.2))
-	g.box("water", Vector3(1.55, 0.02, 1.55), Vector3(0, 1.615, 0), Color.WHITE, 0.4)
-	# The town's founder: a sausage on a plinth.
-	g.loft("metal", [[1.6, 0.16, 0.16], [2.1, 0.12, 0.12]], 8, Vector3.ZERO, Color(0.7, 0.6, 0.35))
-	g.loft("metal", [[2.05, 0.05, 0.05], [2.15, 0.2, 0.2], [3.0, 0.22, 0.22, 0.08], [3.35, 0.16, 0.16, 0.0], [3.45, 0.04, 0.04]], 9, Vector3.ZERO, Color(0.85, 0.7, 0.35))
-	_stand(g)
-	_collider(Vector3(4.2, 1.2, 4.2), Vector3(0, 0.6, 0))
-	for x: float in [-10.0, 10.0]:
-		for z: float in [-10.0, 10.0]:
-			_lamp_post(Vector3(x, 0, z))
-		_bench(Vector3(x, 0, 0), PI / 2 * signf(x))
-	g = Geo.new()
-	g.asset = "string_lights"
-	for i in 4:  # strings of bulbs from the lamps to the fountain
-		var from := Vector3(10 if i % 2 else -10, 3.9, 10 if i / 2 else -10)
-		for k in 12:
-			var u := (k + 0.5) / 12.0
-			var at := from.lerp(Vector3(0, 3.6, 0), u) - Vector3(0, sin(u * PI) * 0.7, 0)
-			g.box("grain", Vector3(0.05, 0.075, 0.05), at, [Color(1.4, 1.1, 0.6), Color(1.3, 0.8, 0.45)][k % 2], 1.0, Vector3.ZERO, Vector2(0.6, 0.6))
-	_stand(g, Vector3.ZERO, 0.0, 0.0, 1.1, false)
+	g.asset = "house"
+	var tint := BRICKS[_random.randi() % BRICKS.size()]
+	g.box("brick", Vector3(wide - 0.05, tall, deep), Vector3(0, tall / 2, -deep / 2), tint, 0.55)
+	var across := roundi(wide / 3.0)
+	var up := roundi((tall - 4.0) / 3.1)
+	for y in up:
+		for x in across:
+			g.box("window_sash", Vector3(1.3, 1.9, 0.05), Vector3(-wide / 2 + (x + 0.5) * wide / across, 5.6 + 3.1 * y, 0.02), Color.WHITE, 0.0)
+	for x in across:
+		g.box("shopfront" if (x + across) % 4 else "shutter", Vector3(wide / across - 0.3, 2.7, 0.08), Vector3(-wide / 2 + (x + 0.5) * wide / across, 1.4, 0.03), Color.WHITE, 0.0)
+	g.box("sign_shop%d" % (_random.randi() % 5), Vector3(4.0, 0.75, 0.12), Vector3(0, 3.3, 0.1), Color.WHITE, 0.0)
+	g.box("stone", Vector3(wide, 0.35, 0.6), Vector3(0, tall + 0.1, 0.2), tint.darkened(0.45), 0.5)
+	_stand(g, at, 0.7, yaw, 0.0, false)
 
 
-func _park() -> void:
-	_floor("dirt", -40, -1.4, -19, 1.4, 0.055, 0.3, Color(1.1, 1.05, 0.95))
-	_floor("dirt", -30.8, -11, -28, 11, 0.06, 0.3, Color(1.1, 1.05, 0.95))
-	for at: Vector3 in [Vector3(-37.5, 0, -8.5), Vector3(-33, 0, -7), Vector3(-37, 0, 8), Vector3(-22, 0, -8), Vector3(-25.5, 0, 8.8), Vector3(-21.5, 0, 6), Vector3(-37.8, 0, -3.5), Vector3(-25, 0, -4.2)]:
-		_tree(at, _random.randf_range(0.85, 1.25))
-	# Bandstand.
+# --- The street ----------------------------------------------------------
+
+func _subway(i: int) -> void:
+	var green := Color(0.2, 0.42, 0.3)
 	var g := Geo.new()
-	g.asset = "bandstand"
-	g.cylinder("wood", 2.6, 0.04, Vector3(0, 0.08, 0), Color.WHITE, 8, -1.0, Vector3.ZERO, Vector2(4, 1))
-	for i in 8:
-		var a := TAU * (i + 0.5) / 8.0
-		g.cylinder("wood", 0.07, 2.8, Vector3(cos(a) * 2.4, 1.5, sin(a) * 2.4), Color(1.2, 1.2, 1.15), 6)
-	g.loft("roof", [[2.9, 3.0, 3.0], [3.1, 2.8, 2.8], [4.2, 0.15, 0.15]], 8, Vector3.ZERO, Color(0.7, 0.9, 0.85), Vector2(6, 2))
-	_stand(g, Vector3(-34, 0, 5.2))
-	for i in 8:
-		var a := TAU * (i + 0.5) / 8.0
-		_block(-34 + cos(a) * 2.4 - 0.1, 5.2 + sin(a) * 2.4 - 0.1, -34 + cos(a) * 2.4 + 0.1, 5.2 + sin(a) * 2.4 + 0.1, 0.2)
-	g = Geo.new()
-	g.asset = "pond"
-	g.boxy = 0.7
-	g.loft("stone", [[0, 2.4, 1.9], [0.25, 2.3, 1.8]], 8, Vector3.ZERO, Color(0.9, 0.9, 0.85), Vector2(6, 0.3))
-	g.loft("water", [[0.26, 2.1, 1.6], [0.27, 2.1, 1.6]], 8)
-	_stand(g, Vector3(-24.2, 0, 3.8))
-	_collider(Vector3(3.8, 0.5, 3.0), Vector3(-24.2, 0.25, 3.8))
-	for at: Vector3 in [Vector3(-27, 0, -2.2), Vector3(-32, 0, -2.2)]:
-		_bench(at, 0.0)
-	_lamp_post(Vector3(-27.3, 0, 1.9))
-	_lamp_post(Vector3(-31.4, 0, -10))
-	_lamp_post(Vector3(-38.5, 0, 2.0))
+	g.asset = "subway"
+	# The stairs go down towards +X.
+	for k in 9:
+		g.box("stone", Vector3(STAIRS / 9.0, 0.3, 1.5), Vector3(STAIRS / 9.0 * (k + 0.5), -0.15 - 0.3 * k, 0), Color(0.62, 0.62, 0.6).darkened(0.09 * k), 0.8)
+	for s: float in [-1.0, 1.0]:
+		g.box("paving", Vector3(STAIRS, 3.0, 0.08), Vector3(STAIRS / 2, -1.5, s * 0.78), Color(0.55, 0.56, 0.54), 1.2)
+	g.box("rubber", Vector3(0.08, 3.0, 1.6), Vector3(STAIRS + 0.02, -1.5, 0), Color(0.1, 0.1, 0.1))
+	for s: float in [-1.0, 1.0]:
+		g.box("stone", Vector3(STAIRS + 0.1, 0.16, 0.14), Vector3(STAIRS / 2, 0.08, s * 0.82), Color(0.7, 0.7, 0.7), 0.6)
+		for y: float in [0.3, 1.12]:
+			g.box("metal", Vector3(STAIRS, 0.06, 0.06), Vector3(STAIRS / 2, y, s * 0.82), green)
+		for k in 15:
+			g.box("metal", Vector3(0.03, 0.95, 0.03), Vector3(STAIRS * k / 14.0, 0.62, s * 0.82), green)
+		g.box("metal", Vector3(0.12, 2.5, 0.12), Vector3(0, 1.25, s * 0.82), green)
+		g.box("sign_subway", Vector3(2.4, 0.6, 0.05), Vector3(STAIRS / 2, 0.76, s * 0.88), Color.WHITE, 0.0)
+	for y: float in [0.3, 1.12]:
+		g.box("metal", Vector3(0.06, 0.06, 1.64), Vector3(STAIRS, y, 0), green)
+	for k in 7:
+		g.box("metal", Vector3(0.03, 0.95, 0.03), Vector3(STAIRS, 0.62, -0.8 + 0.267 * k), green)
+	g.box("sign_subway", Vector3(0.06, 0.42, 1.68), Vector3(0, 2.3, 0), Color.WHITE, 0.0)
+	var globes := Geo.new()
+	globes.asset = "subway"
+	for s: float in [-1.0, 1.0]:
+		globes.loft("grain", [[2.5, 0.06, 0.06], [2.58, 0.15, 0.15], [2.72, 0.19, 0.19], [2.86, 0.14, 0.14], [2.94, 0.03, 0.03]], 8, Vector3(0, 0, s * 0.82), Color(0.5, 1.25, 0.65))
+	var yaw := 0.0 if SUBWAY_DOWN[i].x > 0.0 else PI
+	_stand(g, SUBWAYS[i], 0.3, yaw)
+	_stand(globes, SUBWAYS[i], 0.0, yaw, 1.0, false)
+	_collider(Vector3(STAIRS, 1.2, 1.7), SUBWAYS[i] + SUBWAY_DOWN[i] * STAIRS / 2 + Vector3(0, 0.6, 0))
+	_lamp(SUBWAYS[i] + Vector3(0, 2.9, 0), 7.0, Color(0.7, 1.0, 0.75))
 
 
-func _petrol_station() -> void:
-	_building(33, -9, 40, 9, 1, 1.0)
-	var g := Geo.new()
-	g.asset = "petrol_station"
-	g.box("metal", Vector3(9, 0.55, 8), Vector3(0, 4.3, 0), Color(0.95, 0.35, 0.25), 0.4)
-	g.box("cloth", Vector3(9.06, 0.2, 8.06), Vector3(0, 4.3, 0), Color(1, 1, 0.95), 0.4)
-	for z: float in [-2.4, 2.4]:
-		g.cylinder("metal", 0.14, 4.1, Vector3(0, 2.05, z), Color(0.95, 0.95, 0.9), 8)
-		g.box("stone", Vector3(1.0, 0.16, 2.2), Vector3(0, 0.08, z), Color.WHITE, 0.6)
-		for s: float in [-0.7, 0.7]:
-			g.box("metal", Vector3(0.6, 1.45, 0.45), Vector3(0, 0.85, z + s), Color(0.95, 0.4, 0.3), 1.0)
-			g.box("rubber", Vector3(0.62, 0.35, 0.35), Vector3(0, 1.25, z + s), Color(2.0, 2.6, 2.2), 1.0)
-		_collider(Vector3(0.9, 1.6, 2.1), Vector3(26, 0.8, z))
-	_stand(g, Vector3(26, 0, 0))
-	_lamp(Vector3(26, 3.7, 0), 12.0, Color(0.85, 0.95, 1.0))
-	_car_at(Vector3(23, 0, -3.5), 0.1, 1); _car_at(Vector3(29.6, 0, 3.0), 3.2, 4)
-	_crates(Vector3(31.5, 0, -10.2), 3)
-	_lamp_post(Vector3(19.5, 0, 10.5)); _lamp_post(Vector3(20, 0, -10))
-
-
-func _yard() -> void:
-	# Open-ended warehouse you can run through.
-	var g := Geo.new()
-	g.asset = "warehouse"
-	for wall: Array in [[21, 21, 40, 21.4], [21, 30.6, 27, 31], [32, 30.6, 40, 31], [39.6, 21.4, 40, 30.6]]:
-		var s := Vector3(wall[2] - wall[0], 5, wall[3] - wall[1])
-		var m := Vector3((wall[0] + wall[2]) / 2, 2.5, (wall[1] + wall[3]) / 2)
-		g.box("corrugated", s, m, Color(0.85, 0.95, 1.0), 0.4)
-		_collider(s, m)
-		footprints.append(Rect2(wall[0], wall[1], s.x, s.z))
-	g.box("corrugated", Vector3(19.6, 0.2, 5.4), Vector3(30.5, 5.75, 23.5), Color(0.9, 0.75, 0.65), 0.4, Vector3(-0.28, 0, 0))
-	g.box("corrugated", Vector3(19.6, 0.2, 5.4), Vector3(30.5, 5.75, 28.5), Color(0.9, 0.75, 0.65), 0.4, Vector3(0.28, 0, 0))
-	for x: float in [24.0, 30.0, 36.0]:
-		g.box("metal", Vector3(0.15, 0.15, 9.4), Vector3(x, 4.95, 26), Props.DARK)
-	for c: Array in [[22.5, 37.5, 0.0, Color(0.8, 0.4, 0.3)], [37.2, 36.5, PI / 2, Color(0.35, 0.55, 0.7)]]:
-		var at := Vector3(c[0], 1.3, c[1])
-		g.box("corrugated", Vector3(6, 2.6, 2.4), at, c[3], 0.5, Vector3(0, c[2], 0))
-		_collider(Vector3(6, 2.6, 2.4), at, c[2])
-	_stand(g, Vector3.ZERO, 0.8)
-	_crates(Vector3(24, 0, 23), 5); _crates(Vector3(37, 0, 29), 4); _crates(Vector3(34, 0, 23.2), 3); _crates(Vector3(28.5, 0, 39), 4)
-	_lamp(Vector3(30, 4.4, 26), 12.0); _lamp_post(Vector3(29, 0, 32.3))
-
-
-func _streets() -> void:
-	for spot: Array in [[18, -24, 0.0, 0], [-18, -30, 0.05, 1], [-12.2, 24, PI, 2], [41.5, -20, 0.0, 3], [-41.4, 26, PI, 4], [12.4, 35, PI, 0], [-26, -12.3, PI / 2, 2], [30, 17.7, PI / 2, 3], [-5, -41.4, PI / 2, 1], [6, 41.6, PI / 2, 4], [34, -12.4, 1.6, 0]]:
-		_car_at(Vector3(spot[0], 0, spot[1]), spot[2], spot[3])
-	for at: Vector3 in [Vector3(-12.2, 0, -17.5), Vector3(12.2, 0, 17.6), Vector3(-41.2, 0, -28), Vector3(41.2, 0, 28), Vector3(-28, 0, -41.3), Vector3(28, 0, 41.3), Vector3(41.2, 0, -30), Vector3(-41.2, 0, 30), Vector3(-30, 0, 41.2), Vector3(17.8, 0, -34)]:
+func _street() -> void:
+	for side in 2:
+		var s := -1.0 if side == 0 else 1.0
+		for car: Array in PARKED[side]:
+			_car_at(Vector3(car[0], 0, s * 5.15), PI / 2 * -s + _random.randf_range(-0.03, 0.03), car[1])
+	for at: Vector3 in [Vector3(-38, 0, -6.9), Vector3(-19, 0, -6.9), Vector3(4.4, 0, -6.9), Vector3(20.5, 0, -6.9), Vector3(39.5, 0, -6.9),
+			Vector3(-29.5, 0, 6.9), Vector3(-7.2, 0, 6.9), Vector3(11.5, 0, 6.9), Vector3(28, 0, 6.9), Vector3(43, 0, 6.9)]:
 		_lamp_post(at)
-	_lamp(Vector3(-30, 3, -29), 8.0); _lamp(Vector3(29, 3, -30), 8.0); _lamp(Vector3(-30, 3, 30), 8.0)
-	_crates(Vector3(-33, 0, -29.6), 2); _crates(Vector3(30.5, 0, -37), 3); _crates(Vector3(-32, 0, 36), 3)
-	# Telegraph wires zigzagging over the streets.
-	for x: float in [-15.0, 15.0]:
-		for i in 6:
-			var g := Geo.new()
-			g.asset = "flags"
-			var z := -36.0 + 13.0 * i
-			g.box("rubber", Vector3(9, 0.03, 0.03), Vector3(x, 5.9, z), Color(0.7, 0.7, 0.7), 1.0, Vector3(0, 0.35 if i % 2 else -0.35, 0.03))
-			for k in 7:
-				g.box("cloth", Vector3(0.34, 0.4, 0.01), Vector3(x - 3.3 + 1.1 * k, 5.68, z - (k - 3) * 1.1 * (0.36 if i % 2 else -0.36)), [Color(0.9, 0.35, 0.3), Color(0.95, 0.8, 0.35), Color(0.35, 0.65, 0.6), Color(1, 1, 0.95)][k % 4], 2.0, Vector3(PI, 0.35 if i % 2 else -0.35, 0), Vector2(0.05, 1.0))
-			_stand(g)
-
-
-## Three corner blocks open up into squares of their own.
-func _corners() -> void:
-	# Flea market: junk on tables under tarpaulins.
-	_floor("paving", -29, -28.5, -17.5, -17.5, 0.05, 0.35, Color(1.0, 0.95, 0.88))
+	for at: Vector3 in [Vector3(-30, 0, -7.0), Vector3(-10.8, 0, -7.0), Vector3(25.5, 0, -7.0), Vector3(-19.3, 0, 7.0), Vector3(19.6, 0, 7.0), Vector3(25.2, 0, 7.0), Vector3(36.6, 0, 7.0)]:
+		_tree(at, _random.randf_range(0.85, 1.1))
+	for at: Vector3 in [Vector3(-23.6, 0, -6.9), Vector3(-41.5, 0, 6.9), Vector3(17, 0, 6.9)]:
+		_stand(hydrant_model(), at)
+		_collider(Vector3(0.4, 0.8, 0.4), at + Vector3(0, 0.4, 0))
+	for spot: Array in [[Vector3(-41.8, 0, -7.0), 0.0], [Vector3(34.4, 0, -7.0), 0.0], [Vector3(-9.2, 0, 7.05), PI]]:
+		_stand(news_model(), spot[0], 0.4, spot[1])
+		_collider(Vector3(1.2, 1.1, 0.5), spot[0] + Vector3(0, 0.55, 0))
+	for spot: Array in [[Vector3(-14.4, 0, -7.0), 0.0], [Vector3(40.9, 0, 7.0), PI]]:
+		_stand(mailbox_model(), spot[0], 0.4, spot[1])
+		_collider(Vector3(0.6, 1.3, 0.6), spot[0] + Vector3(0, 0.65, 0))
+	_bench(Vector3(-42.5, 0, -11.7), PI); _bench(Vector3(2.8, 0, 11.8), 0.0); _bench(Vector3(42.5, 0, 11.8), 0.0)
+	_planter(Vector3(29.4, 0, -11.6)); _planter(Vector3(36.8, 0, -11.6))
 	var g := Geo.new()
-	g.asset = "flea_market"
-	for t: Array in [[-28.2, -25.0, Color(0.85, 0.35, 0.28)], [-28.2, -20.8, Color(0.35, 0.55, 0.7)], [-21.0, -28.0, Color(0.95, 0.78, 0.35)]]:
-		var at := Vector3(t[0], 0, t[1])
-		var side := at.x < -25.0
-		_goods(g, at, 0.0 if side else PI / 2)
-		for x: float in [-1.0, 1.0]:
-			for z: float in [-1.0, 1.0]:
-				g.box("wood", Vector3(0.06, 2.3, 0.06), at + Vector3(x * (0.6 if side else 1.1), 1.15, z * (1.1 if side else 0.6)), Props.WOODY)
-		g.box("cloth", Vector3(1.7 if side else 2.6, 0.04, 2.6 if side else 1.7), at + Vector3(0, 2.32, 0), t[2], 1.0, Vector3(0, 0, 0.14) if side else Vector3(0.14, 0, 0))
-	g.box("sign_shop3", Vector3(3.0, 0.75, 0.08), Vector3(-20.0, 3.1, -18.2), Color.WHITE, 0.0)
-	for x: float in [-21.4, -18.6]:
-		g.box("metal", Vector3(0.1, 3.4, 0.1), Vector3(x, 1.7, -18.2), Props.DARK)
-		_collider(Vector3(0.15, 3.4, 0.15), Vector3(x, 1.7, -18.2))
+	_goods(g, Vector3(-20.6, 0, -11.9), PI / 2); _goods(g, Vector3(18.6, 0, 11.9), PI / 2)
 	_stand(g)
-	_lamp_post(Vector3(-25.6, 0, -18.4))
-	# Car park: painted bays, a ticket booth and a barrier nobody lowers.
-	_floor("asphalt", 17.5, -31, 28.5, -17.5, 0.05, 0.3, Color(0.85, 0.85, 0.88))
-	g = Geo.new()
-	g.asset = "ticket_booth"
-	for i in 5:
-		g.box("cloth", Vector3(0.1, 0.012, 3.6), Vector3(18.6 + 2.4 * i, 0.06, -29.6), Color(0.95, 0.92, 0.8))
-	g.box("metal", Vector3(1.3, 2.3, 1.3), Vector3(27.3, 1.15, -19.6), Color(0.9, 0.75, 0.3), 0.6)
-	g.box("rubber", Vector3(1.34, 0.7, 0.9), Vector3(27.3, 1.6, -19.6), Color(2.0, 2.5, 2.9))
-	g.box("metal", Vector3(1.6, 0.1, 1.6), Vector3(27.3, 2.35, -19.6), Props.DARK, 0.6)
-	g.box("stripes", Vector3(0.12, 0.12, 3.2), Vector3(26.3, 2.2, -18.9), Color(1.0, 0.6, 0.5), 1.0, Vector3(-1.1, 0, 0))
-	_stand(g, Vector3.ZERO, 0.6)
-	_collider(Vector3(1.3, 2.3, 1.3), Vector3(27.3, 1.15, -19.6))
-	_car_at(Vector3(19.8, 0, -29.7), 0.04, 2); _car_at(Vector3(24.6, 0, -29.6), PI - 0.05, 4)
-	_lamp_post(Vector3(18.3, 0, -25.5))
-	# Building site: scaffolding, a skip, blocks on pallets.
-	_floor("dirt", -28, 17.5, -17.5, 31, 0.05, 0.3, Color(1.1, 1.0, 0.85))
-	g = Geo.new()
-	g.asset = "building_site"
-	for level in 2:
-		g.box("wood", Vector3(1.3, 0.06, 7.0), Vector3(-28.9, 2.1 + 2.1 * level, 23.5), Props.WOODY, 0.6)
-		g.box("metal", Vector3(0.05, 0.05, 7.0), Vector3(-28.3, 3.1 + 2.1 * level, 23.5), Props.STEEL)
-	for i in 4:
-		for x: float in [-29.5, -28.3]:
-			g.box("metal", Vector3(0.06, 5.6, 0.06), Vector3(x, 2.8, 20.1 + 2.27 * i), Props.STEEL)
-	for p: Array in [[-19.6, 29.6, "brick", 0.9], [-21.6, 29.7, "stone", 0.6], [-26.6, 30.0, "brick", 0.5]]:
-		g.box("wood", Vector3(1.4, 0.14, 1.1), Vector3(p[0], 0.07, p[1]), Props.WOODY)
-		g.box(p[2], Vector3(1.25, p[3], 0.95), Vector3(p[0], 0.14 + p[3] / 2, p[1]), Color.WHITE, 0.9)
-		_collider(Vector3(1.4, p[3] + 0.14, 1.1), Vector3(p[0], p[3] / 2 + 0.07, p[1]))
-	g.box("stripes", Vector3(3.0, 0.3, 0.05), Vector3(-26.0, 0.9, 18.3), Color(1.0, 0.65, 0.45), 1.0)
-	for x: float in [-27.2, -24.8]:
-		g.box("wood", Vector3(0.08, 1.0, 0.4), Vector3(x, 0.5, 18.3), Props.WOODY)
-	_stand(g, Vector3.ZERO, 0.6)
-	_collider(Vector3(1.4, 5, 7.2), Vector3(-28.9, 2.5, 23.5))
-	_collider(Vector3(3.0, 1.0, 0.4), Vector3(-26.0, 0.5, 18.3))
-	_lamp_post(Vector3(-18.4, 0, 27.0))
+	# Traffic lights and street names on the corners.
+	for e: float in [-1.0, 1.0]:
+		for s: float in [-1.0, 1.0]:
+			_stand(signal_model(), Vector3(e * 47.8, 0, s * 7.0), 0.3, PI if s > 0.0 else 0.0)
+			_collider(Vector3(0.25, 4, 0.25), Vector3(e * 47.8, 2, s * 7.0))
+
+
+static func hydrant_model() -> Geo:
+	var g := Geo.new()
+	g.asset = "hydrant"
+	var red := Color(0.78, 0.2, 0.14)
+	g.loft("metal", [[0, 0.17, 0.17], [0.08, 0.17, 0.17], [0.09, 0.12, 0.12], [0.5, 0.11, 0.11], [0.52, 0.15, 0.15], [0.58, 0.15, 0.15], [0.68, 0.1, 0.1], [0.74, 0.04, 0.04], [0.8, 0.035, 0.035]], 8, Vector3.ZERO, red)
+	g.cylinder("metal", 0.06, 0.4, Vector3(0, 0.42, 0), Color(0.85, 0.82, 0.7), 6, -1.0, Vector3(0, 0, PI / 2))
+	g.cylinder("metal", 0.075, 0.12, Vector3(0, 0.38, 0.14), Color(0.85, 0.82, 0.7), 6, -1.0, Vector3(PI / 2, 0, 0))
+	return g
+
+
+static func news_model() -> Geo:
+	var g := Geo.new()
+	g.asset = "news_boxes"
+	for i in 2:
+		var x := -0.3 + 0.6 * i
+		var c: Color = [Color(0.2, 0.36, 0.7), Color(0.85, 0.62, 0.14)][i]
+		g.box("metal", Vector3(0.5, 0.7, 0.42), Vector3(x, 0.72, 0), c, 1.0)
+		g.box("metal", Vector3(0.52, 0.12, 0.3), Vector3(x, 1.1, -0.04), c.darkened(0.2), 1.0, Vector3.ZERO, Vector2(1, 0.6))
+		g.box("cloth", Vector3(0.4, 0.42, 0.02), Vector3(x, 0.8, 0.215), Color(0.95, 0.93, 0.86))
+		for k in 5:
+			g.box("rubber", Vector3(0.3 if k else 0.36, 0.05 if k == 0 else 0.018, 0.005), Vector3(x, 0.95 - 0.06 * k, 0.228), Color.WHITE)
+		for a: float in [-0.18, 0.18]:
+			g.box("metal", Vector3(0.05, 0.4, 0.3), Vector3(x + a, 0.2, 0), IRON)
+	return g
+
+
+static func mailbox_model() -> Geo:
+	var g := Geo.new()
+	g.asset = "mailbox"
+	var blue := Color(0.16, 0.28, 0.6)
+	g.box("metal", Vector3(0.54, 0.75, 0.52), Vector3(0, 0.6, 0), blue)
+	g.cylinder("metal", 0.26, 0.54, Vector3(0, 0.98, 0), blue, 12, -1.0, Vector3(0, 0, PI / 2))
+	g.box("metal", Vector3(0.4, 0.05, 0.05), Vector3(0, 1.05, 0.25), Color(0.8, 0.82, 0.86))
+	g.box("cloth", Vector3(0.3, 0.2, 0.01), Vector3(0, 0.72, 0.265), Color(0.95, 0.95, 0.95))
+	for x: float in [-0.22, 0.22]:
+		for z: float in [-0.2, 0.2]:
+			g.box("metal", Vector3(0.06, 0.24, 0.06), Vector3(x, 0.12, z), IRON)
+	return g
+
+
+## A pole with an arm over the road, and the name of the street.
+static func signal_model() -> Geo:
+	var g := Geo.new()
+	g.asset = "traffic_light"
+	var steel := Color(0.4, 0.44, 0.42)
+	g.loft("metal", [[0, 0.16, 0.16], [0.3, 0.09, 0.09], [5.2, 0.06, 0.06]], 8, Vector3.ZERO, steel)
+	g.box("metal", Vector3(0.08, 0.08, 4.4), Vector3(0, 5.0, 2.1), steel)
+	for at: Vector3 in [Vector3(0, 4.55, 4.0), Vector3(0, 2.9, 0.22)]:
+		g.box("metal", Vector3(0.3, 0.9, 0.3), at, Color(0.85, 0.65, 0.15))
+		for x: float in [-1.0, 1.0]:
+			for k in 3:
+				g.cylinder("grain", 0.09, 0.04, at + Vector3(x * 0.16, 0.28 - 0.28 * k, 0), [Color(0.35, 0.05, 0.04), Color(0.4, 0.3, 0.05), Color(0.25, 1.2, 0.5)][k], 8, -1.0, Vector3(0, 0, PI / 2))
+	g.box("sign_street", Vector3(1.5, 0.34, 0.03), Vector3(0.85, 3.7, 0), Color.WHITE, 0.0)
+	return g
 
 
 # --- Street furniture ----------------------------------------------------
@@ -786,15 +959,27 @@ static func tree_model(s: float) -> Geo:
 		g.add_mesh("model_tree", load("res://assets/models/tree.res"))
 		return g
 	g.xf = Transform3D(Basis.from_scale(Vector3.ONE * s), Vector3.ZERO)
-	g.loft("wood", [[0, 0.24, 0.24], [0.4, 0.17, 0.17], [2.2, 0.14, 0.14, 0.12], [4.0, 0.1, 0.1, 0.4]], 7, Vector3.ZERO, Color(0.75, 0.68, 0.6), Vector2(2, 3))
-	_leaves(g, Vector3(0, 3.95, 0.4), 11, 2.1)
-	_leaves(g, Vector3(0, 4.1, 0.4), 6, 1.3)
+	g.box("dirt", Vector3(1.1, 0.04, 1.1), Vector3(0, 0.03, 0), Color(0.6, 0.5, 0.4), 0.8)
+	g.loft("wood", [[0, 0.17, 0.17], [0.4, 0.12, 0.12], [2.4, 0.1, 0.1, 0.05], [3.4, 0.07, 0.07, 0.1]], 7, Vector3.ZERO, Color(0.62, 0.56, 0.5), Vector2(2, 3))
+	for i in 4:
+		var a := TAU * i / 4.0 + 0.4
+		g.tube("wood", [Vector3(0, 2.3 + 0.15 * i, 0), Vector3(cos(a) * 0.5, 3.1, sin(a) * 0.5), Vector3(cos(a) * 0.95, 3.7, sin(a) * 0.95)], [0.06, 0.045, 0.02], 5, Color(0.62, 0.56, 0.5))
+	g.crease = 0.3
+	for clump: Array in [[0.0, 4.6, 0.0, 1.15], [0.95, 4.0, 0.35, 0.85], [-0.8, 4.1, 0.6, 0.9], [-0.35, 3.9, -0.95, 0.85], [0.6, 4.3, -0.7, 0.8]]:
+		var c := Color(0.72, 0.95, 0.5).darkened(0.04 * (int(clump[3] * 20) % 4))
+		var r: float = clump[3]
+		g.loft("grass", [[-0.62 * r, 0.35 * r, 0.4 * r], [-0.3 * r, 0.95 * r, 0.85 * r, 0.05], [0.2 * r, 0.9 * r, 1.0 * r, -0.05], [0.6 * r, 0.6 * r, 0.55 * r], [0.82 * r, 0.12 * r, 0.12 * r]], 7, Vector3(clump[0], clump[1], clump[2]), c, Vector2(3, 2), Vector3(0, r * 7.0, 0.1))
 	return g
 
 
-func _car_at(at: Vector3, yaw: float, color: int) -> void:
-	_stand(Props.model("car:%d" % color), at, 0.0, yaw)
-	_collider(Vector3(1.75, 1.35, 4.2), at + Vector3(0, 0.68, 0), yaw)
+func _car_at(at: Vector3, yaw: float, kind: int) -> void:
+	_stand(Props.model("car:%d" % kind), at, 0.0, yaw)
+	var size := car_size(kind)
+	_collider(size, at + Vector3(0, size.y / 2, 0), yaw)
+
+
+static func car_size(kind: int) -> Vector3:
+	return Vector3(1.95, 2.3, 4.9) if kind == 6 else Vector3(1.75, 1.4, 4.2)
 
 
 func _crates(at: Vector3, count: int) -> void:
@@ -844,14 +1029,58 @@ func _goods(g: Geo, at: Vector3, yaw: float) -> void:
 	_collider(Vector3(0.7, 0.9, 1.7), at + Vector3(0, 0.45, 0), yaw)
 
 
-func _dumpster(at: Vector3) -> void:
-	_stand(dumpster_model(), at)
-	if not Geo.made("trash_bin"):
-		_trifle(rubbish_model(), at)
-	_collider(Vector3(1.7, 1.3, 1.05), at + Vector3(0, 0.65, 0))
+# --- Rubbish -------------------------------------------------------------
+
+func _bin(bin: Dictionary) -> void:
+	var size: Vector3 = BIN_SIZE[bin.kind]
+	_collider(size, bin.at + Vector3(0, size.y / 2, 0), bin.yaw)
+	for list: Array in [_heaps, _scraps]:
+		var node := MeshInstance3D.new()
+		node.position = bin.at
+		node.rotation.y = bin.yaw
+		add_child(node)
+		list.append(node)
+	_scraps[-1].visibility_range_end = TRIFLES_SEEN
+	_scraps[-1].cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_shown.append(-1)
+	for left in FULL[bin.kind] + 1:  # now, rather than when somebody has dug in it
+		_bin_meshes(bin.kind, left)
+	places[{"dumpster": "trash_bin"}.get(bin.kind, "trash_" + bin.kind)] = AABB(bin.at - Vector3(1.2, 0, 1.2), Vector3(2.4, 1.6, 2.4))
+	show_bin(_shown.size() - 1, 0)
 
 
-static func dumpster_model() -> Geo:
+static var _models := {}  # what every kind looks like when so much is left
+
+
+## So much is left in it, and everybody can see that.
+func show_bin(i: int, left: int) -> void:
+	if _shown[i] == left:
+		return
+	_shown[i] = left
+	var kind: String = BINS[i].kind
+	var models := _bin_meshes(kind, left)
+	_heaps[i].mesh = models[0]
+	_scraps[i].mesh = models[1]
+
+
+static func _bin_meshes(kind: String, left: int) -> Array:
+	var key := "%s%d" % [kind, left]
+	if not _models.has(key):
+		var heap := bin_model(kind, left)
+		var bits := rubbish_model(kind, left)
+		_models[key] = [heap.build(0.4), null if bits.is_empty() else bits.build()]
+	return _models[key]
+
+
+static func bin_model(kind: String, left: int) -> Geo:
+	match kind:
+		"dumpster": return dumpster_model(left)
+		"bags": return _bags(left)
+		"basket": return _basket(left)
+	return _boxes(left)
+
+
+static func dumpster_model(left := 3) -> Geo:
 	var g := Geo.made("trash_bin")
 	if g:
 		return g
@@ -859,7 +1088,7 @@ static func dumpster_model() -> Geo:
 	g.asset = "trash_bin"
 	var c := Color(0.42, 0.62, 0.42)
 	var edge := c.darkened(0.3)
-	# An open steel box with somewhere to look: walls, rim, pockets for the lorry's forks, wheels and a lid hanging back.
+	# An open steel box with somewhere to look: walls, rim, pockets for the lorry's forks, wheels and two lids.
 	g.box("corrugated", Vector3(1.7, 0.96, 1.05), Vector3(0, 0.62, 0), c, 0.8, Vector3(PI, 0, 0), Vector2(0.92, 0.85))
 	for z: float in [-0.52, 0.52]:
 		g.box("metal", Vector3(1.8, 0.09, 0.08), Vector3(0, 1.12, z), edge)
@@ -870,31 +1099,116 @@ static func dumpster_model() -> Geo:
 		g.box("rubber", Vector3(0.102, 0.09, 0.625), Vector3(x * 1.02, 0.78, 0), Color(0.3, 0.3, 0.3))
 		for z: float in [-0.34, 0.34]:
 			g.cylinder("rubber", 0.075, 0.05, Vector3(x * 0.8, 0.075, z), Color.WHITE, 8, -1.0, Vector3(0, 0, PI / 2))
-	for x: float in [-0.43, 0.43]:
-		var lid := g.place(Vector3(x, 1.14, -0.54), Vector3(-0.28, 0, 0))
-		g.box("corrugated", Vector3(0.83, 0.84, 0.04), Vector3(0, 0.42, 0), c.darkened(0.2), 0.8)
-		g.box("metal", Vector3(0.83, 0.05, 0.07), Vector3(0, 0.83, 0.01), edge)
-		g.box("metal", Vector3(0.24, 0.03, 0.05), Vector3(0, 0.7, 0.04), edge)
+	for x: float in [-0.43, 0.43]:  # thrown open when there is something in it, shut when there is not
+		var lid := g.place(Vector3(x, 1.14, -0.54), Vector3(-0.28 if left > 0 else PI / 2 - 0.02, 0, 0))
+		g.box("corrugated", Vector3(0.83, 1.04 if left == 0 else 0.84, 0.04), Vector3(0, 0.52 if left == 0 else 0.42, 0), c.darkened(0.2), 0.8)
+		g.box("metal", Vector3(0.83, 0.05, 0.07), Vector3(0, 1.02 if left == 0 else 0.83, 0.01), edge)
+		g.box("metal", Vector3(0.24, 0.03, 0.05), Vector3(0, 0.7, -0.04 if left == 0 else 0.04), edge)
 		g.xf = lid
 	for s: float in [-1.0, 1.0]:
 		g.box("sign_scraps", Vector3(1.0, 0.28, 0.02), Vector3(0, 0.66, s * 0.525), Color.WHITE, 0.0)
-	# What everybody comes for. The heap is highest in the middle and spills over the front.
+	if left == 0:
+		return g
+	# What everybody comes for. A full one spills over the front.
 	g.boxy = 1.0
 	g.crease = 1.0
-	g.loft("trash", [[1.08, 0.81, 0.48], [1.14, 0.7, 0.4], [1.22, 0.38, 0.22], [1.25, 0.1, 0.06]], 8, Vector3.ZERO, Color.WHITE, Vector2(4, 0.7))
+	var up: float = [0.0, -0.3, -0.12, 0.0][left]
+	g.loft("trash", [[1.08 + up, 0.81, 0.48], [1.14 + up, 0.7, 0.4], [1.22 + up, 0.38, 0.22], [1.25 + up, 0.1, 0.06]], 8, Vector3.ZERO, Color.WHITE, Vector2(4, 0.7))
 	g.boxy = 0.0
 	g.crease = 0.6
-	for i in 5:
-		g.sack([Vector3(0.3, 0.26, 0.26), Vector3(0.27, 0.24, 0.24), Vector3(0.27, 0.22, 0.24), Vector3(0.24, 0.2, 0.22), Vector3(0.2, 0.18, 0.18)][i], [Vector3(-1.15, 0.26, 0.2), Vector3(1.18, 0.24, -0.1), Vector3(-0.5, 1.36, -0.16), Vector3(0.52, 1.33, -0.2), Vector3(-1.05, 0.2, -0.32)][i], [Color(0.75, 0.75, 0.82), Color(0.75, 0.75, 0.82), Color(0.75, 0.75, 0.82), Color(0.6, 0.95, 0.65), Color(0.6, 0.95, 0.65)][i], i * 1.3)
+	var sacks := [[Vector3(0.27, 0.22, 0.24), Vector3(-0.5, 1.36, -0.16), Color(0.75, 0.75, 0.82)], [Vector3(0.24, 0.2, 0.22), Vector3(0.52, 1.33, -0.2), Color(0.6, 0.95, 0.65)],
+		[Vector3(0.3, 0.26, 0.26), Vector3(-0.62, 0.26, 0.78), Color(0.75, 0.75, 0.82)], [Vector3(0.27, 0.24, 0.24), Vector3(0.62, 0.24, 0.76), Color(0.75, 0.75, 0.82)]]
+	for i in [0, 1, 2, 4][left]:
+		g.sack(sacks[i][0], sacks[i][1] + Vector3(0, up if i < 2 else 0.0, 0), sacks[i][2], i * 1.3)
+	return g
+
+
+## Black bags on the kerb, waiting for a lorry that comes tomorrow.
+static func _bags(left: int) -> Geo:
+	var g := Geo.new()
+	g.asset = "trash_bags"
+	var black := Color(1.7, 1.75, 1.95)
+	if left == 0:  # picked clean: two empty ones and what nobody wanted
+		for x: float in [-0.45, 0.4]:
+			g.loft("rubber", [[0, 0.4, 0.3], [0.05, 0.34, 0.24], [0.09, 0.16, 0.12]], 8, Vector3(x, 0.02, 0.06 * signf(x)), black, Vector2(3, 1), Vector3(0, x * 3.0, 0))
+		g.box("crate", Vector3(0.6, 0.03, 0.45), Vector3(0.05, 0.05, -0.2), Color(1, 0.92, 0.8), 0.0, Vector3(0.03, 0.5, 0.02))
+		return g
+	var all := [[0.36, -0.55, 0.3, 0.05], [0.34, 0.12, 0.29, 0.12], [0.33, 0.66, 0.27, -0.02], [0.3, -0.18, 0.27, -0.28], [0.32, -0.24, 0.72, -0.02], [0.29, 0.36, 0.68, -0.06], [0.25, 0.04, 1.02, -0.04], [0.24, -0.8, 0.22, -0.3]]
+	for i in ([3, 8][left - 1] as int):
+		var b: Array = all[i]
+		g.sack(Vector3(b[0], b[0] * 0.86, b[0] * 0.9), Vector3(b[1], b[2], b[3]), Color(1.0, 1.0, 1.0) if i == 5 else black, i * 1.7)
+	return g
+
+
+## The wire basket on every corner.
+static func _basket(left: int) -> Geo:
+	var g := Geo.new()
+	g.asset = "trash_basket"
+	var green := Color(0.24, 0.4, 0.3)
+	for ring: Array in [[0.04, 0.23], [0.45, 0.265], [0.88, 0.31]]:
+		g.cylinder("metal", ring[1], 0.05, Vector3(0, ring[0], 0), green, 12)
+	for i in 16:
+		var a := TAU * i / 16.0
+		g.box("metal", Vector3(0.025, 0.88, 0.02), Vector3(cos(a) * 0.27, 0.46, sin(a) * 0.27), green, 1.0, Vector3(0, -a + PI / 2, 0))
+	g.box("sign_scraps", Vector3(0.36, 0.16, 0.02), Vector3(0, 0.62, 0.3), Color.WHITE, 0.0)
+	g.loft("rubber", [[0.08, 0.2, 0.2], [0.9, 0.27, 0.27], [0.93, 0.3, 0.3]], 10, Vector3.ZERO, Color(0.8, 0.82, 0.86) if left > 0 else Color(0.5, 0.5, 0.55), Vector2(3, 2))
+	if left > 0:
+		g.boxy = 0.5
+		g.loft("trash", [[0.93, 0.29, 0.29], [1.05, 0.25, 0.25], [1.14, 0.1, 0.1]], 8, Vector3.ZERO, Color.WHITE, Vector2(2, 0.5))
+	else:
+		g.cylinder("rubber", 0.27, 0.01, Vector3(0, 0.94, 0), Color(0.12, 0.12, 0.12), 10)
+	return g
+
+
+## What a shop puts outside at closing time. Flat when there is nothing in them any more.
+static func _boxes(left: int) -> Geo:
+	var g := Geo.new()
+	g.asset = "trash_boxes"
+	var card := Color(1.0, 0.86, 0.66)
+	if left == 0:
+		for i in 4:
+			g.box("cloth", Vector3(1.0 - 0.1 * i, 0.035, 0.6), Vector3(-0.1 + 0.08 * i, 0.03 + 0.04 * i, 0.02), Color(0.74, 0.58, 0.4).darkened(0.05 * i), 0.8, Vector3(0, 0.12 * i - 0.2, 0))
+		return g
+	for b: Array in [[Vector3(0.66, 0.5, 0.5), Vector3(-0.4, 0.25, 0), 0.08], [Vector3(0.56, 0.42, 0.48), Vector3(0.36, 0.21, 0.02), -0.15], [Vector3(0.46, 0.36, 0.4), Vector3(-0.3, 0.68, -0.03), 0.3]]:
+		var old := g.place(b[1], Vector3(0, b[2], 0))
+		var s: Vector3 = b[0]
+		g.box("cloth", s, Vector3.ZERO, Color(0.74, 0.58, 0.4), 0.8)
+		g.box("trash", Vector3(s.x * 0.9, 0.02, s.z * 0.9), Vector3(0, s.y / 2 + 0.005, 0), card)
+		for x: float in [-1.0, 1.0]:  # the flaps
+			g.box("cloth", Vector3(0.2, 0.015, s.z), Vector3(x * (s.x / 2 + 0.08), s.y / 2 + 0.03, 0), Color(0.8, 0.64, 0.45), 0.8, Vector3(0, 0, x * 0.5))
+		g.box("cloth", Vector3(s.x + 0.004, 0.06, s.z + 0.004), Vector3(0, 0.02, 0), Color(0.86, 0.76, 0.56), 0.8)
+		g.xf = old
 	return g
 
 
 ## What there is to find in one, and what fell out.
-static func rubbish_model() -> Geo:
+static func rubbish_model(kind := "dumpster", left := 3) -> Geo:
 	var g := Geo.new()
 	g.asset = "trash_bin"
-	for it: Array in [["bones", -0.2, 1.3, 0.2, 0.4, 0.7, 1.3, 1.5], ["pizza", 0.32, 1.24, 0.24, 0.35, 0.3, -0.1, 1.5], ["peel", 0.06, 1.27, 0.3, 0.5, 0.2, 0.0, 1.4], ["tin", -0.42, 1.22, 0.3, 0.8, 0.5, 0.6, 1.4], ["bottle", 0.62, 1.22, 0.14, 0.9, 0.6, 0.3, 1.4], ["drumstick", 0.1, 1.31, 0.08, -0.4, 1.9, 0.0, 1.5], ["burger", -0.02, 1.33, -0.14, 0.5, 0.3, 0.3, 1.5],
-		["carton", -0.68, 1.2, 0.14, 0.5, 0.4, 1.1, 1.5], ["rat", 0.42, 1.21, 0.4, 0.35, -2.2, 0.1, 1.4], ["bread", -0.24, 1.23, 0.36, -0.9, 0.2, 0.3, 1.4], ["egg", 0.66, 1.2, 0.34, 0.2, 0.9, 0.0, 1.5], ["core", 0.22, 1.25, 0.36, 0.9, 0.0, 0.8, 1.4],
-		["peel", -0.55, 0.0, 0.68, 0.0, 0.8, 0.0, 1.4], ["bottle", 0.45, 0.045, 0.72, PI / 2, 0.0, 0.9, 1.4], ["tin", 0.9, 0.055, 0.5, PI / 2, 0.0, 0.4, 1.4]]:
-		Food.add(g, it[0], Vector3(it[1], it[2], it[3]), Vector3(it[4], it[5], it[6]), it[7])
+	if left == 0 or kind == "dumpster" and Geo.made("trash_bin"):
+		if kind == "bags":
+			Food.add(g, "bones", Vector3(0.1, 0.06, 0.25), Vector3(0, 0.7, 1.4), 1.3)
+			Food.add(g, "peel", Vector3(-0.7, 0.03, 0.1), Vector3.ZERO, 1.3)
+		return g
+	match kind:
+		"dumpster":
+			var up: float = [0.0, -0.3, -0.12, 0.0][left]
+			var some := 0
+			for it: Array in [["bones", -0.2, 1.3, 0.2, 0.4, 0.7, 1.3, 1.5], ["pizza", 0.32, 1.24, 0.24, 0.35, 0.3, -0.1, 1.5], ["peel", 0.06, 1.27, 0.3, 0.5, 0.2, 0.0, 1.4], ["drumstick", 0.1, 1.31, 0.08, -0.4, 1.9, 0.0, 1.5], ["burger", -0.02, 1.33, -0.14, 0.5, 0.3, 0.3, 1.5],
+				["rat", 0.42, 1.21, 0.4, 0.35, -2.2, 0.1, 1.4], ["tin", -0.42, 1.22, 0.3, 0.8, 0.5, 0.6, 1.4], ["bottle", 0.62, 1.22, 0.14, 0.9, 0.6, 0.3, 1.4], ["carton", -0.68, 1.2, 0.14, 0.5, 0.4, 1.1, 1.5], ["bread", -0.24, 1.23, 0.36, -0.9, 0.2, 0.3, 1.4], ["egg", 0.66, 1.2, 0.34, 0.2, 0.9, 0.0, 1.5], ["core", 0.22, 1.25, 0.36, 0.9, 0.0, 0.8, 1.4],
+				["peel", -0.15, 0.0, 0.76, 0.0, 0.8, 0.0, 1.4], ["bottle", 0.2, 0.045, 0.82, PI / 2, 0.0, 0.9, 1.4], ["tin", 0.96, 0.055, 0.5, PI / 2, 0.0, 0.4, 1.4]]:
+				some += 1
+				if some <= [0, 4, 8, 15][left]:
+					Food.add(g, it[0], Vector3(it[1], it[2] + (up if it[2] > 0.5 else 0.0), it[3]), Vector3(it[4], it[5], it[6]), it[7])
+		"bags":
+			var list := [["pizza", -0.1, 0.5, 0.34, 0.9, 0.3, 0.0], ["bones", 0.62, 0.06, 0.42, 0.0, 0.5, 1.4], ["peel", 0.2, 0.03, 0.46, 0.0, 1.0, 0.0], ["fish", -0.55, 0.56, 0.24, 0.5, 0.4, 1.3], ["bread", 0.4, 0.56, 0.22, 0.6, 0.2, 0.2], ["rat", -0.95, 0.03, 0.3, 0.0, 2.4, 0.0], ["tin", 0.9, 0.05, 0.1, PI / 2, 0.0, 0.5]]
+			for i in (3 if left == 1 else 7):
+				var it: Array = list[i]
+				Food.add(g, it[0], Vector3(it[1], it[2], it[3]), Vector3(it[4], it[5], it[6]), 1.4)
+		"basket":
+			for it: Array in [["pizza", 0.06, 1.12, 0.1, 0.5, 0.3, 0.0], ["bottle", -0.14, 1.12, -0.02, 0.5, 0.0, 0.4], ["core", 0.02, 1.16, -0.1, 0.4, 0.0, 0.6], ["burger", -0.08, 1.1, 0.14, 0.5, 0.2, 0.2], ["carton", 0.3, 0.06, 0.28, 0.0, 0.6, 1.5]]:
+				Food.add(g, it[0], Vector3(it[1], it[2], it[3]), Vector3(it[4], it[5], it[6]), 1.3)
+		"boxes":
+			for it: Array in [["tomato", -0.5, 0.53, 0.1], ["tomato", -0.32, 0.53, 0.14], ["lettuce", 0.3, 0.45, 0.08], ["corn", 0.46, 0.46, 0.02], ["carrot", 0.36, 0.46, 0.16], ["orange", -0.36, 0.89, 0.06], ["egg", -0.24, 0.89, -0.02], ["bananas", -0.3, 0.9, -0.1], ["fish", -0.4, 0.56, -0.1]]:
+				Food.add(g, it[0], Vector3(it[1], it[2], it[3]), Vector3(0.2, it[1] * 9.0, 0.3), 1.4)
 	return g

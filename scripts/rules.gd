@@ -7,6 +7,40 @@ const MAX_PLAYERS := 4
 const WIN_MONEY := 1000
 const MATCH_SECONDS := 900.0
 
+# Switched off while the basics are being worked out: cooking, scavenging and a street that gets busier. Everything
+# still works, so turning one on brings it back. Abilities then come with levels, see UNLOCKS.
+static var abilities := false  # attack, movement, ultimate and what is always on
+static var disasters := false  # tornado, rocket rain, gun sale, payday, zombies
+static var inspector := false
+static var bomber := false
+static var powerups := false
+
+# Levels come from serving, and a little from making life hard for the others.
+const LEVELS: Array[int] = [0, 75, 200, 400, 700]  # points needed for level 1, 2, 3...
+const UNLOCKS := {"attack": 2, "move": 3, "passive": 4, "ult": 5}  # at which level
+const XP_PLATE := 10.0
+const XP_RIGHT := 3.0  # on top, for what they asked for
+const XP_PERFECT := 2.0  # on top, for a perfect plate
+const XP_DAMAGE := 0.1  # per health point taken off a rival, so about 2 a punch
+const XP_KILL := 8.0
+const XP_RUINED := 6.0  # for a rival's food
+
+const RESPAWN_AWAY := 18.0  # metres from their own cart, at least
+
+# The street starts quiet and is at its busiest after this long.
+const BUSY_AFTER := 600.0
+const CUSTOMERS_FIRST := 12
+const CARS_FIRST := 2
+const CARS := 6
+const CAR_SPEED := 7.5
+const PATIENCE_FIRST := 48.0
+
+# Guns: few, late, and hidden. Nobody is told.
+const GUNS_FROM := 360.0
+const GUNS_EVERY := 80.0
+const GUNS_LYING := 2  # at once
+const GUN_FROM: Array[float] = [0.0, GUNS_FROM, 660.0, 510.0]  # when each kind starts to turn up
+
 # Ingredient tiers: scraps come from bins, fresh food only from the truck, mystery meat from bodies (Lee only).
 enum { T_NONE, T_SCRAPS, T_FRESH, T_MEAT }
 const TIER_IDS: Array[String] = ["", "scraps", "fresh", "meat"]
@@ -15,8 +49,11 @@ const TIER_COLORS: Array[Color] = [Color.WHITE, Color(0.62, 0.55, 0.42), Color(0
 const CRATE_SERVINGS := 10
 const SUPPLY_MAX := 20
 const STORAGE_BONUS := 5
-const BIN_COOLDOWN := 40.0
-const BIG_BIN_SERVINGS := 16  # bins out by the edge of town are fuller
+# Only so many of the bins have something in them, and that is one more than there are players. An empty one is made up
+# for somewhere else after a while.
+const BINS_EXTRA := 1
+const RESTOCK_SECONDS := 16.0
+const RESTOCK_AWAY := 14.0  # metres from the nearest player
 const GRAB_SECONDS := 1.0
 
 const SLOTS := 3
@@ -27,7 +64,7 @@ const FAST_BONUS := 0.25
 const PRICE_BONUS := 0.12
 const POWERUP_MAX := 3
 
-const CUSTOMERS := 36
+const CUSTOMERS := 32
 const NPC_POOL := 42
 
 # The dead. These decide what fights cost to draw: see tests/speed.gd.
@@ -71,7 +108,9 @@ const CLOSES := 21.0
 const OPEN_SECONDS := 165.0
 const CLOSED_SECONDS := 65.0
 const START_HOUR := OPENS
-const TRUCK_EVERY := 60.0
+const TRUCK_FIRST := 90.0
+const TRUCK_EVERY := 75.0
+const TRUCK_STOP := 14.0  # how long it stands still for each delivery
 const TRUCK_CRATES := 4
 const TRUCK_SECONDS := 100.0  # from being jacked to being towed away
 const JACK_SECONDS := 1.5
@@ -171,6 +210,29 @@ const BOT_LEVELS: Array[Dictionary] = [
 	{"think": 0.45, "slop": 0.8, "aggression": 0.35, "notice": 0.5, "speed": 0.92, "aim": 0.75},
 	{"think": 0.2, "slop": 0.25, "aggression": 0.6, "notice": 0.9, "speed": 1.0, "aim": 0.95},
 ]
+
+
+## 0 when a match starts, 1 when the street is as busy as it gets.
+static func rush(clock: float) -> float:
+	return clampf(clock / BUSY_AFTER, 0.0, 1.0)
+
+
+static func level_of(xp: float) -> int:
+	var level := 0
+	for need in LEVELS:
+		level += int(xp >= need)
+	return level
+
+
+## How far it is to the next level, 0..1. Full at the last one.
+static func level_progress(xp: float) -> float:
+	var level := level_of(xp)
+	return 1.0 if level >= LEVELS.size() else (xp - LEVELS[level - 1]) / (LEVELS[level] - LEVELS[level - 1])
+
+
+## May somebody with this many points use this ability?
+static func has(xp: float, part: String) -> bool:
+	return abilities and level_of(xp) >= UNLOCKS[part]
 
 
 static func hour_at(clock: float) -> float:

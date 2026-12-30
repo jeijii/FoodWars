@@ -270,7 +270,10 @@ static func _build(g: Geo, name: String, n: int) -> void:
 		"truck":
 			_truck(g)
 		"car":
-			_car(g, [Color(0.75, 0.25, 0.2), Color(0.35, 0.5, 0.65), Color(0.85, 0.8, 0.65), Color(0.35, 0.45, 0.35), Color(0.85, 0.65, 0.2)][n])
+			if n == 6:
+				_van(g)
+			else:
+				_car(g, [Color(0.75, 0.25, 0.2), Color(0.35, 0.5, 0.65), Color(0.85, 0.8, 0.65), Color(0.35, 0.45, 0.35), Color(0.3, 0.3, 0.34), Color(0.98, 0.72, 0.08)][n], n == 5)
 		"plane":  # Frank's ultimate: a hot dog the size of a bus, with wings. Front to -Z
 			var lie := Vector3(PI / 2, 0, 0)
 			var red := Color(0.92, 0.2, 0.15)
@@ -469,7 +472,7 @@ static func _truck(g: Geo) -> void:
 	g.box("metal", Vector3(2.1, 0.18, 0.16), Vector3(0, 0.65, -2.88), STEEL)
 
 
-static func _car(g: Geo, c: Color) -> void:
+static func _car(g: Geo, c: Color, taxi := false) -> void:
 	for z: float in [-1.3, 1.3]:
 		for x: float in [-0.78, 0.78]:
 			_wheel(g, Vector3(x, 0.32, z), 0.32)
@@ -482,6 +485,40 @@ static func _car(g: Geo, c: Color) -> void:
 		g.box("grain", Vector3(0.24, 0.12, 0.05), Vector3(x * 0.6, 0.7, 2.0), Color(0.8, 0.1, 0.08))
 	for z: float in [-2.05, 2.05]:
 		g.box("metal", Vector3(1.72, 0.14, 0.14), Vector3(0, 0.45, z), STEEL)
+	g.box("rubber", Vector3(0.8, 0.16, 0.04), Vector3(0, 0.68, -2.0), Color(0.5, 0.5, 0.5))
+	for x: float in [-1.0, 1.0]:
+		g.box("metal", Vector3(0.12, 0.1, 0.16), Vector3(x * 0.88, 0.98, -0.75), c)
+		for z: float in [-0.45, 0.55]:
+			g.box("metal", Vector3(0.03, 0.03, 0.16), Vector3(x * 0.86, 0.78, z + 0.3), STEEL)
+	if not taxi:
+		return
+	g.box("grain", Vector3(0.62, 0.2, 0.24), Vector3(0, 1.51, 0.2), Color(1.25, 1.15, 0.8))
+	for z: float in [-0.125, 0.125]:
+		for i in 4:  # T A X I would not be readable from anywhere, so: checks
+			g.box("rubber", Vector3(0.07, 0.07, 0.01), Vector3(-0.21 + 0.14 * i, 1.48 + 0.07 * (i % 2), 0.2 + z), Color(0.4, 0.4, 0.4))
+	for x: float in [-1.0, 1.0]:
+		for i in 14:
+			g.box("rubber", Vector3(0.012, 0.075, 0.13), Vector3(x * 0.842, 0.66 + 0.075 * (i % 2), -0.95 + 0.13 * i), Color(0.4, 0.4, 0.4))
+
+
+## Somebody's delivery, parked for the day. The best thing on the street to hide behind.
+static func _van(g: Geo) -> void:
+	var c := Color(0.92, 0.9, 0.84)
+	for z: float in [-1.55, 1.5]:
+		for x: float in [-0.84, 0.84]:
+			_wheel(g, Vector3(x, 0.36, z), 0.36)
+	g.box("metal", Vector3(1.9, 0.75, 4.8), Vector3(0, 0.78, 0), c, 0.6)
+	g.box("metal", Vector3(1.88, 1.2, 3.5), Vector3(0, 1.72, 0.62), c, 0.6, Vector3.ZERO, Vector2(0.93, 0.98))
+	g.box("rubber", Vector3(1.74, 0.75, 1.3), Vector3(0, 1.5, -1.3), Color(1.4, 1.8, 2.1), 1.0, Vector3.ZERO, Vector2(0.9, 0.5))
+	for x: float in [-1.0, 1.0]:
+		g.box("rubber", Vector3(0.03, 0.5, 0.75), Vector3(x * 0.93, 1.6, -0.7), Color(1.4, 1.8, 2.1))
+		g.box("sign_shop%d" % (4 if x > 0.0 else 0), Vector3(0.02, 0.62, 2.3), Vector3(x * 0.945, 1.55, 0.95), Color.WHITE, 0.0)
+		g.box("grain", Vector3(0.28, 0.18, 0.05), Vector3(x * 0.7, 0.85, -2.4), Color(1.2, 1.15, 0.95))
+		g.box("grain", Vector3(0.14, 0.34, 0.05), Vector3(x * 0.84, 0.95, 2.4), Color(0.8, 0.1, 0.08))
+	for z: float in [-2.42, 2.42]:
+		g.box("metal", Vector3(1.86, 0.18, 0.12), Vector3(0, 0.48, z), DARK)
+	g.box("rubber", Vector3(1.1, 0.24, 0.04), Vector3(0, 0.82, -2.4), Color(0.5, 0.5, 0.5))
+	g.box("metal", Vector3(0.03, 1.5, 0.03), Vector3(0, 1.35, 2.38), DARK)
 
 
 ## Cloth or tiles: the same sheet from both sides, darker underneath. Corners anticlockwise from above.

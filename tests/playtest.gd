@@ -78,8 +78,9 @@ func _ready() -> void:
 	await _shot("pushing")
 	game.send("cart")
 	# Raid a bin.
-	me.place(Town.BINS[0] + Vector3(1.7, 0, 0.6))
-	_aim(Town.BINS[0] + Vector3(0, 0.9, 0))
+	game.bins[0] = 3
+	me.place(Town.BINS[0].at + Vector3(1.7, 0, 0.6))
+	_aim(Town.BINS[0].at + Vector3(0, 0.9, 0))
 	await _wait(0.5)
 	game.use()
 	await _wait(0.6)
@@ -108,7 +109,7 @@ func _ready() -> void:
 	me.weapon = Rules.W_ROCKET
 	me.ammo = 2
 	me.swing_cooldown = 0.0
-	me.place(Vector3(-6, 0, 17))
+	me.place(Vector3(-9, 0, 9))
 	me.hp = 100
 	_aim(Vector3(-15, 0.6, -5))
 	await _wait(0.4)
@@ -116,8 +117,8 @@ func _ready() -> void:
 	await _wait(0.12)
 	await _shot("rocket")
 	me.weapon = Rules.W_PISTOL
-	game.explode(Vector3(-8, 0, 9), 4.0, 5.0, -1)
-	_aim(Vector3(-8, 1.2, 9))
+	game.explode(Vector3(-14, 0, 2), 4.0, 5.0, -1)
+	_aim(Vector3(-14, 1.2, 2))
 	await _wait(0.12)
 	await _shot("explosion")
 	game.hud.show_help = true

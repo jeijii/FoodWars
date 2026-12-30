@@ -11,7 +11,7 @@ func _ready() -> void:
 	await get_tree().create_timer(0.5).timeout
 	seed(1)
 	game.start_solo(0, 3, 1)
-	game._chaos_timer = 9999.0  # no tornado in the middle of this
+	game.clock = 600.0  # as busy as it gets
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = 0
@@ -24,7 +24,7 @@ func _ready() -> void:
 	var deaths: Array[float] = []
 	print("window %s, drawn at %d%%" % [get_window().size, roundi(get_viewport().scaling_3d_scale * 100)])
 	var gory := "gore" in OS.get_cmdline_user_args()
-	for view: Array in [["alive", Vector3(-15, 0, 12), 0.0, 0.0], ["killing", Vector3(-15, 0, 12), 0.0, 0.0], ["lying", Vector3(-15, 0, 12), 0.0, 0.0]] if gory else [["plaza", Vector3(-9, 0, 11), -PI / 4, 0.0], ["street", Vector3(-15, 0, 20), 0.0, 0.0], ["corner", Vector3(-24, 0, -20), PI, 0.0], ["night", Vector3(-9, 0, 11), -PI / 4, 185.0]]:
+	for view: Array in [["alive", Vector3(-15, 0, 9.5), PI / 2, 0.0], ["killing", Vector3(-15, 0, 9.5), PI / 2, 0.0], ["lying", Vector3(-15, 0, 9.5), PI / 2, 0.0]] if gory else [["west", Vector3(-44, 0, 9), -PI / 2, 0.0], ["street", Vector3(0, 0, 0), PI / 2, 0.0], ["across", Vector3(20, 0, 10), 0.6, 0.0], ["alley", Vector3(-24, 0, -24), PI, 0.0], ["night", Vector3(-44, 0, 9), -PI / 2, 875.0]]:
 		me.place(view[1])
 		me.rotation.y = view[2]
 		me.pitch = 0.0
@@ -69,6 +69,6 @@ func _ready() -> void:
 
 func _stand(game: Node, i: int) -> void:
 	var n: Npc = game.npcs[i]
-	n.spawn(Npc.CUSTOMER, Vector3(-18.0 + i % 7, 0, 6.0 - i / 7 * 1.6), i)
+	n.spawn(Npc.CUSTOMER, Vector3(-19.0 - i / 7 * 1.6, 0, 6.8 + 0.8 * (i % 7)), i)
 	n.pause = 99.0
 	n.hunger = 99.0

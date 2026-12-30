@@ -7,9 +7,9 @@ const SkinMixer := preload("skin_mixer.gd")
 const ASSETS: Array[Array] = [
 	["Characters and customers", ["person_"]], ["Carts and dishes", ["cart_", "dish_", "bottle", "bowl", "sausage", "noodles", "dough", "ball", "cup", "tongs", "ladle", "peel", "can"]],
 	["Vehicles", ["truck", "car", "plane"]], ["Weapons and pickups", ["pistol", "rocket", "mine", "shell", "bomb", "crate", "fast", "storage", "price", "bigsausage", "noodlelink", "gaspipe", "clipboard"]],
-	["Buildings and places", ["house", "town_hall", "bazaar", "warehouse", "petrol_station", "flea_market", "building_site", "ticket_booth", "gate", "far_towers", "fountain", "bandstand", "pond", "ground"]],
-	["Street furniture", ["trash_bin", "lamp_post", "bench", "planter", "tree", "street_crates", "fruit_stand", "flags", "string_lights", "road_lines"]], ["Gore", ["giblet", "heap", "log"]]]
-const VARIANTS := {"bowl": 6, "bottle": 2, "giblet": 6, "car": 5}  # models that come in several kinds
+	["Buildings and places", ["house", "subway", "fence", "far_towers", "washing", "ground", "road_lines"]],
+	["Street furniture", ["trash_bin", "trash_bags", "trash_basket", "trash_boxes", "lamp_post", "traffic_light", "hydrant", "mailbox", "news_boxes", "bench", "planter", "tree", "street_crates", "fruit_stand"]], ["Gore", ["giblet", "heap", "log"]]]
+const VARIANTS := {"bowl": 6, "bottle": 2, "giblet": 6, "car": 7}  # models that come in several kinds
 
 const GROUPS: Array[Array] = [
 	["Everywhere: faces", ["head_"]], ["Everywhere: clothes", ["torso_", "pants_", "boxers", "skin", "cloth"]], ["Everywhere: signs and posters", ["sign_", "poster"]],
@@ -92,7 +92,7 @@ func _notification(what: int) -> void:
 
 ## Finds out what everything is made of by building it all once.
 func _take_stock() -> void:
-	var meshes: Array = _town.find_children("*", "MeshInstance3D", true, false).map(func(n: MeshInstance3D) -> Mesh: return n.mesh)
+	var meshes: Array = _town.find_children("*", "MeshInstance3D", true, false).map(func(n: MeshInstance3D) -> Mesh: return n.mesh).filter(func(m: Mesh) -> bool: return m != null)
 	for group: Array in ASSETS:
 		for asset: String in group[1]:
 			if not _town.places.has(asset) and not asset.ends_with("_"):
@@ -250,6 +250,8 @@ func _build() -> void:
 func _light() -> void:
 	_town = Town.new()
 	_view.add_child(_town)
+	for i in Town.BINS.size():
+		_town.show_bin(i, Town.FULL[Town.BINS[i].kind])
 	for i in 6:
 		_town.set_hour(15.0)
 	_camera = Camera3D.new()

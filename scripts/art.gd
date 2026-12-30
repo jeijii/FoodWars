@@ -146,6 +146,9 @@ void sky() {
 		c = mix(c, LIGHT0_COLOR * 1.5, 1.0 - smoothstep(0.03, 0.045, d));
 	}
 	COLOR = c;
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+	COLOR = pow(max(c, vec3(0.0)), vec3(2.2));  // the colours above are as they should look on screen
+#endif
 }
 """
 

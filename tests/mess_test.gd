@@ -9,12 +9,11 @@ func _ready() -> void:
 	get_tree().root.add_child.call_deferred(game)
 	await get_tree().create_timer(0.5).timeout
 	game.start_solo(0, 0, 1)
-	game._chaos_timer = 9999.0  # no tornado in the middle of this
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	var me: Player = game.players[0]
 	me.set_process_unhandled_input(false)
 	game.stalls[0].money = 100
-	var stage := Vector3(-14.5, 0, -8)
+	var stage := Vector3(-15.5, 0, 9.5)
 	me.place(stage + Vector3(4.4, 0, 0.5))
 	me.rotation.y = PI / 2
 	me.pitch = -0.12
