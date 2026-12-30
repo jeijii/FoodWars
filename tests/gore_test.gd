@@ -20,7 +20,7 @@ func _ready() -> void:
 	game._car_timer = 9999.0
 	game._truck_timer = 9999.0
 	me = game.players[0]
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	game.grab_mouse(false)
 	await _wait(0.5)
 	_empty()
 

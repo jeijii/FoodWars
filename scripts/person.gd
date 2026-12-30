@@ -60,6 +60,15 @@ static var _crowd_moved := false
 static var _lines: Array[int] = []  # the free ones
 
 
+## Which of the recorded people speaks for them, and how many semitones higher or lower.
+const CHAR_VOICES: Array[Array] = [["m1", -2.5], ["m2", -0.5], ["m1", 0.5], ["m2", 2.0]]
+
+
+static func voice(id: int) -> Array:
+	id %= LOOKS
+	return [("m" if id < MEN else "f") + str(1 + id % 2), (id * 7 % 9 - 4) * 0.5]
+
+
 static func customer(id: int, risen := false) -> Dictionary:
 	id %= LOOKS
 	return {"head": "man_%02d" % (id + 1) if id < MEN else "woman_%02d" % (id - MEN + 1), "body": true, "risen": risen}

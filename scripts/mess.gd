@@ -208,7 +208,7 @@ func _physics_process(delta: float) -> void:
 			b.size *= 0.7
 			_place(b)
 			if randf() < 0.35:
-				sfx.play("splat", b.at, -12.0, 0.3)
+				sfx.play("splat", b.at, -12.0, 4.0)
 			continue
 		if not b.solid or normal.y < 0.5 or cart:
 			_drop(k)

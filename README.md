@@ -146,11 +146,13 @@ Raise `VERSION` in the same file whenever network messages change.
 
 ## Controls
 
+These are the keys to begin with. SETTINGS, on the title screen, in the lobby and in the Esc menu, changes them, and also the mouse, the picture
+and the sound. It is kept on your own computer, in `user://settings.cfg`.
+
 | Key | Does |
 | --- | --- |
 | WASD, Shift, Space | Move, sprint, jump, or drive the truck. Mash Space when tied up |
 | Left click | Use whatever part of your cart you aim at; anywhere else, hit or shoot |
-| Q and F | At your own cart: the two toppings |
 | Ctrl, or C | Duck |
 | Right click | Your attack (off for now) |
 | C, or a side button on the mouse | Your movement or block (off for now). Raj: hold it |
@@ -167,8 +169,11 @@ Raise `VERSION` in the same file whenever network messages change.
 ## Code
 
 `rules.gd` has every number worth tuning, and `text.cfg` every word. `main.gd` is the host's simulation and the networking. `props.gd`, `food.gd`, `hands.gd`, `person.gd`
-and `town.gd` build all the models in code through `geo.gd`. `tools/` paints the textures and synthesises the sounds
-(`python tools/make_textures.py`, needs numpy and pillow).
+and `town.gd` build all the models in code through `geo.gd`. `tools/` paints the textures (`python tools/make_textures.py`, needs numpy and pillow)
+and makes the sounds (`python tools/make_sounds.py`, needs numpy, ffmpeg and the sound pack in `online_resources/`).
+
+The sounds are mixed from the Essentials Series by NOX SOUND, which is CC0. Every sound has several takes: `gun_1.wav`, `gun_2.wav` and so on. Add
+another number to add a take. `python tools/make_sounds.py gun` makes only that one again. Names with `m1`, `m2`, `f1` and `f2` are the four voices.
 
 The customers are downloaded models. They are CC0 (public domain). `tools/make_people.gd` turns the ones listed in it into `assets/people` and
 `assets/textures/body_*.webp`, which is all the game needs. The downloads themselves stay in `online_resources/`, which git and Godot ignore.
@@ -178,13 +183,16 @@ The customers are downloaded models. They are CC0 (public domain). `tools/make_p
     godot --headless --path . res://tests/net_test.tscn -- host      (and `-- client` in a second terminal)
     godot --headless --path . res://tests/lobby_test.tscn -- host .  (and `-- guest .` and `-- late .` in two more)
     godot --headless --path . res://tests/soak.tscn -- 1 900         four bots play a whole match
+    tests/quiet/run.sh res://tests/street_test.tscn -- <folder>      any test on a Mac, behind your windows: takes neither focus nor mouse
+    tests/quiet/run.sh res://tests/settings_test.tscn -- <folder>    settings: keys, mouse, picture, sound, and keeping them
+    godot --headless --path . res://tests/sound_test.tscn            sounds, takes and voices
     godot --path . res://tests/input_test.tscn -- <folder>           mouse and keyboard, menu to money
     godot --path . res://tests/steam_test.tscn                       opens a real Steam lobby
     godot --path . res://tests/stock_test.tscn -- <folder>           empty start and stock levels, with pictures
     godot --path . res://tests/sabotage_test.tscn -- <folder>        both ways to ruin food, with pictures
     godot --path . res://tests/skins_test.tscn -- <folder>           the skin editor (keeps its files in that folder)
     godot --path . res://tests/truck_test.tscn -- <folder>           jacking, driving and unloading the food truck
-    godot --path . res://tests/street_test.tscn -- <folder>          levels, trash, hidden guns, traffic, ducking, topping keys
+    godot --path . res://tests/street_test.tscn -- <folder>          levels, trash, hidden guns, traffic, ducking, cooking keys
     godot --path . res://tests/chaos_test.tscn -- <folder>           pockets, opening hours and disasters
     godot --path . res://tests/abilities_test.tscn -- <folder>       every ability and `text.cfg` (add 0 to 3 for one character)
     godot --path . res://tests/gore_test.tscn -- <folder>            ragdolls, lost limbs and how long bodies stay

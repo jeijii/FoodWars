@@ -61,17 +61,14 @@ func _ready() -> void:
 	_check("abilities follow the levels once they are on", me.has("attack") and not me.has("move") and not me.has("ult"))
 	Rules.abilities = false
 
-	# The keys at the cart.
+	# Cooking works as it always did: the toppings are clicked, and Q only drops things.
 	me.place(cart.station())
 	me.rotation.y = cart.rotation.y
-	cart.tray = [[1.0, false, 0]] if cart.tray.is_empty() else cart.tray
+	cart.tray = [[1.0, Rules.T_SCRAPS, 0, 0]]
 	await _wait(0.2)
-	var had := int(cart.tray[0][2])
 	await _tap(KEY_Q)
-	_check("Q puts on the first topping", int(cart.tray[0][2]) == had ^ 1)
 	await _tap(KEY_F)
-	_check("F puts on the second", int(cart.tray[0][2]) == had ^ 3)
-	await _shot("toppings")
+	_check("Q and F leave the plate alone", int(cart.tray[0][2]) == 0)
 	cart.tray.clear()
 
 	# Every crate at once.

@@ -80,7 +80,7 @@ func _pee(delta: float, done: float, person: Person, target: Vector3, cart: Stal
 	var now := Time.get_ticks_msec() / 1000.0
 	if _grunts == 0 and done > 0.12:
 		_grunts = 1
-		sfx.play("relief", person.global_position + Vector3(0, 1.5, 0), 2.0, 0.15)
+		sfx.play("relief", person.global_position + Vector3(0, 1.5, 0), 2.0)
 	# Starts, steadies, then ends in spurts and a shake.
 	var want := smoothstep(0.08, 0.16, done)
 	if done > 0.8:
@@ -124,7 +124,7 @@ func _poo(done: float, person: Person, target: Vector3, away: Vector3, cart: Sta
 	for cue: Array in [[0.1, "strain", 3.0], [0.2, "fart", 4.0], [0.42, "strain", 2.0], [0.66, "fart", 3.0], [0.92, "relief", 3.0]]:
 		if _grunts == [0.1, 0.2, 0.42, 0.66, 0.92].find(cue[0]) and done > cue[0]:
 			_grunts += 1
-			sfx.play(cue[1], mouth, cue[2], 0.12)
+			sfx.play(cue[1], mouth, cue[2])
 	var exit := person.hips() - away * 0.15 + Vector3(0, -0.13, 0)
 	for i in DROPS.size():
 		var age := done - DROPS[i]
@@ -145,5 +145,5 @@ func _poo(done: float, person: Person, target: Vector3, away: Vector3, cart: Sta
 				_landed = i + 1
 				one.visible = false
 				var wet := cart.who in [Rules.LEE, Rules.FIZZ]
-				sfx.play("plop" if wet else "splat", target, 4.0, 0.15)
+				sfx.play("plop" if wet else "splat", target, 4.0, 2.0)
 				sfx.burst(target, Color(0.4, 0.24, 0.12), 12, 2.4, 0.07, 0.5)

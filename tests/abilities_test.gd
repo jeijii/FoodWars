@@ -44,7 +44,7 @@ func _ready() -> void:
 ## Every line the code asks for is in the file, and every line in the file is asked for.
 func _words() -> void:
 	var asked := {}
-	var find := RegEx.create_from_string("\"((?:menu|lobby|bots|connection|food|weapons|places|keys|hud|prompts|help|notes|events)\\.[a-z_0-9]+)\"")
+	var find := RegEx.create_from_string("\"((?:menu|lobby|bots|connection|food|weapons|places|keys|hud|prompts|help|notes|events|settings)\\.[a-z_0-9]+)\"")
 	var code := ""
 	for file in DirAccess.get_files_at("res://scripts"):
 		if file.ends_with(".gd"):
@@ -56,7 +56,7 @@ func _words() -> void:
 	var lines := Text.read(FileAccess.get_file_as_string(Text.FILE))
 	var unused := lines.keys().filter(func(k: String) -> bool:
 		var part := k.get_slice(".", 0)
-		return not asked.has(k) and part not in ["frank", "lee", "raj", "fizz", "help", "places", "bots", "food", "weapons"] and not "\"%s\"" % k.get_slice(".", 1).trim_suffix("_small") in code and not "\"%s_\"" % k.get_slice("_", 0) in code)
+		return not asked.has(k) and part not in ["frank", "lee", "raj", "fizz", "help", "places", "bots", "food", "weapons"] and not "\"%s\"" % k.get_slice(".", 1).trim_suffix("_small") in code and not "\"%s_\"" % k.get_slice("_", 0) in code and not (k.right(1).is_valid_int() and ("\"%s\"" % k.get_slice(".", 1).left(-2) in code or k.begins_with("keys.mouse_"))))
 	_check("no line in text.cfg is left over %s" % [unused], unused.is_empty())
 	var same := true
 	for key: String in lines:

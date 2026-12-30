@@ -2,28 +2,63 @@ class_name Sfx
 extends Node3D
 ## Sounds, particles and other short-lived things. Every peer runs its own; nothing here affects the rules.
 
-var _streams := {}
+## Semitones by which a sound moves up or down each time, unless told otherwise. 12 would be an octave.
+const DRIFT := 1.0
+const VOICES: Array[String] = ["m1", "m2", "f1", "f2"]
+
+var speaker := Callable()  # given a place, says who is there: [one of VOICES, semitones]
+var _takes := {}  # by name: every recording of it
+var _last := {}  # by name: the one played most recently
 var _planes: Array[Dictionary] = []
 var _shells: Array[Dictionary] = []
 
 
-func stream(name: String) -> AudioStreamWAV:
-	if not _streams.has(name):
-		var s: AudioStreamWAV = load("res://assets/sounds/%s.wav" % name)
+## Loads them all, so that nothing hitches the first time it is heard. "gun_2.wav" is another take of "gun".
+func prepare() -> void:
+	for file in ResourceLoader.list_directory("res://assets/sounds"):
+		if not file.ends_with(".wav"):
+			continue
+		var name := file.get_basename()
+		var s: AudioStreamWAV = load("res://assets/sounds/" + file)
 		if name.ends_with("_loop"):
 			s.loop_mode = AudioStreamWAV.LOOP_FORWARD
-			s.loop_end = int(s.get_length() * s.mix_rate)
-		_streams[name] = s
-	return _streams[name]
+			s.loop_end = roundi(s.get_length() * s.mix_rate)
+		else:
+			name = name.left(name.rfind("_"))
+		if not _takes.has(name):
+			_takes[name] = []
+		_takes[name].append(s)
 
 
-func play(name: String, at: Vector3, volume := 0.0, pitch_spread := 0.08) -> void:
+## Any take but the one heard last.
+func stream(name: String) -> AudioStreamWAV:
+	var all: Array = _takes[name]
+	var i := randi() % all.size()
+	if all.size() > 1 and i == _last.get(name, -1):
+		i = (i + 1 + randi() % (all.size() - 1)) % all.size()
+	_last[name] = i
+	return all[i]
+
+
+static func semitones(n: float) -> float:
+	return pow(2.0, n / 12.0)
+
+
+func play(name: String, at: Vector3, volume := 0.0, drift := DRIFT) -> void:
+	var tone := randf_range(-drift, drift)
+	var bus := "Effects"
+	if not _takes.has(name):  # somebody's voice, which stays theirs
+		var voice: Array = speaker.call(at) if speaker.is_valid() else [VOICES[0], 0.0]
+		name += "_" + voice[0]
+		bus = "Voices"
+		tone = tone * 0.6 + voice[1]
 	var p := AudioStreamPlayer3D.new()
 	p.stream = stream(name)
-	p.volume_db = volume
+	p.volume_db = volume + randf_range(-1.0, 1.0)
 	p.unit_size = 7.0
 	p.max_distance = 60.0
-	p.pitch_scale = randf_range(1.0 - pitch_spread, 1.0 + pitch_spread)
+	p.bus = bus
+	p.pitch_scale = semitones(tone)
 	add_child(p)
 	p.global_position = at
 	p.play()
@@ -33,6 +68,7 @@ func play(name: String, at: Vector3, volume := 0.0, pitch_spread := 0.08) -> voi
 func play_flat(name: String, volume := -6.0, from := 0.0) -> void:
 	var p := AudioStreamPlayer.new()
 	p.stream = stream(name)
+	p.bus = "Voices" if name.contains("_") else "Effects"
 	p.volume_db = volume
 	add_child(p)
 	p.play(from)
@@ -45,6 +81,8 @@ func loop(parent: Node3D, name: String, volume := -8.0) -> AudioStreamPlayer3D:
 	p.volume_db = volume
 	p.unit_size = 4.0
 	p.max_distance = 30.0
+	p.bus = "Effects"
+	p.pitch_scale = semitones(randf_range(-DRIFT, DRIFT))  # two grills side by side do not hum in step
 	parent.add_child(p)
 	return p
 
@@ -153,6 +191,7 @@ func text(at: Vector3, words: String, color: Color) -> void:
 	l.outline_size = 18
 	l.pixel_size = 0.006
 	l.modulate = color
+	l.outline_modulate = Color(0, 0, 0, color.a)
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	l.no_depth_test = true
 	add_child(l)

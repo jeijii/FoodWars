@@ -8,7 +8,7 @@ const CARRY_SPEED := 4.9
 const PUSH_SPEED := 3.9
 const JUMP := 5.0
 const GRAVITY := 14.0
-const LOOK := 0.0023
+const LOOK := 0.0023  # radians per dot of mouse, times the sensitivity
 const EYE := 1.62
 const DUCK_EYE := 0.95
 const DUCK_SPEED := 2.6
@@ -165,7 +165,7 @@ func setup(index: int) -> void:
 	_tag.modulate = Rules.COLORS[index].lightened(0.3)
 	_seen.add_child(_tag)
 	camera = Camera3D.new()
-	camera.fov = 82.0
+	camera.fov = Settings.value("fov")
 	camera.near = 0.04
 	camera.far = 220.0
 	camera.top_level = true
@@ -359,21 +359,22 @@ func can_act() -> bool:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if is_local and event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		rotation.y -= event.relative.x * LOOK
-		pitch = clampf(pitch - event.relative.y * LOOK, -1.45, 1.45)
+	if is_local and event is InputEventMouseMotion and get_parent().mouse_grabbed:
+		var turn: Vector2 = event.relative * LOOK * Settings.value("sensitivity")
+		rotation.y -= turn.x
+		pitch = clampf(pitch - (-turn.y if Settings.choice("invert_y") else turn.y), -1.45, 1.45)
 		view.sway(event.relative)
 
 
 func _read_input() -> void:
 	var x := 0.0
 	var z := 0.0
-	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		x = float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A))
-		z = float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W))
-		jump = Input.is_physical_key_pressed(KEY_SPACE)
-		ducking = Input.is_physical_key_pressed(KEY_CTRL) or Input.is_physical_key_pressed(KEY_C) and not has("move")
-		sprint = Input.is_physical_key_pressed(KEY_SHIFT) and not ducking
+	if get_parent().mouse_grabbed:
+		x = float(Settings.held("right")) - float(Settings.held("left"))
+		z = float(Settings.held("back")) - float(Settings.held("forward"))
+		jump = Settings.held("jump")
+		ducking = Settings.held("duck", "move" if has("move") else "")
+		sprint = Settings.held("sprint") and not ducking
 	wish = (Basis(Vector3.UP, rotation.y) * Vector3(x, 0, z)).normalized()
 
 
@@ -474,9 +475,9 @@ func _whirl(delta: float) -> void:
 func _drive(delta: float) -> void:
 	var gas := 0.0
 	var steer := 0.0
-	if is_local and state == OK and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		gas = float(Input.is_physical_key_pressed(KEY_W)) - 0.5 * float(Input.is_physical_key_pressed(KEY_S))
-		steer = float(Input.is_physical_key_pressed(KEY_A)) - float(Input.is_physical_key_pressed(KEY_D))
+	if is_local and state == OK and get_parent().mouse_grabbed:
+		gas = float(Settings.held("forward")) - 0.5 * float(Settings.held("back"))
+		steer = float(Settings.held("left")) - float(Settings.held("right"))
 	drive_speed = move_toward(drive_speed, gas * DRIVE_SPEED, delta * (18.0 if gas * drive_speed < 0.0 else 8.0))
 	var turn := steer * clampf(drive_speed / 5.0, -1.0, 1.0) * 1.6 * delta
 	drive_yaw += turn
@@ -515,7 +516,7 @@ func refresh(delta: float, sfx: Sfx) -> void:
 	if _steps > 1.9:
 		_steps = 0.0
 		if position.y < 0.2 and not driving and not ducking:
-			sfx.play("step", position, -10.0, 0.2)
+			sfx.play("step", position, -10.0, 1.5)
 	var business := relieving()
 	var cart: Stall = get_parent().stalls[hold_index] if business else null
 	if corpse and (not is_instance_valid(corpse) or state != DEAD and corpse.age > 0.7):
@@ -567,9 +568,10 @@ func refresh(delta: float, sfx: Sfx) -> void:
 	_down = move_toward(_down, 1.0 if ducking else 0.0, delta * 7.0)
 	var height := lerpf(EYE, DUCK_EYE, smoothstep(0.0, 1.0, _down)) if state != DEAD else 0.35
 	camera.position = at + Vector3(0, height + sin(_bob * 2.0) * 0.035 * amount, 0)
-	camera.rotation = Vector3(pitch + randf_range(-1, 1) * shake * 0.05, rotation.y + randf_range(-1, 1) * shake * 0.05,
+	var jolt := shake * 0.05 * Settings.value("shake")
+	camera.rotation = Vector3(pitch + randf_range(-1, 1) * jolt, rotation.y + randf_range(-1, 1) * jolt,
 		cos(_bob) * 0.006 * amount + (1.2 if state == DEAD else 0.0) + (sin(Time.get_ticks_msec() * 0.004) * 0.12 if state == STUN else 0.0))
-	camera.fov = lerpf(camera.fov, 90.0 if sprint and speed > 6.0 else 82.0, 1.0 - exp(-delta * 8.0))
+	camera.fov = lerpf(camera.fov, Settings.value("fov") + (8.0 if sprint and speed > 6.0 else 0.0), 1.0 - exp(-delta * 8.0))
 	view.refresh(delta, self, _bob, amount)
 	# Step outside to watch the performance. Moving the mouse circles round it.
 	_drama = move_toward(_drama, 1.0 if business or driving or corpse else 0.0, delta * 3.5)

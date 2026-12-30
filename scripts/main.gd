@@ -74,6 +74,7 @@ var _truck_glide := Glide.new()
 var _truck_body: CollisionShape3D  # solid while it is parked
 var _engine: AudioStreamPlayer3D
 var _car_nodes: Array[MeshInstance3D] = []
+var _car_hums: Array[AudioStreamPlayer3D] = []
 var _post: ShaderMaterial
 var _crowd: AudioStreamPlayer
 var _night: AudioStreamPlayer
@@ -83,13 +84,20 @@ var _wash := 0.0
 var _skip_lobby := false
 var _leaving := false
 var _drawn_clock := 0.0
+var mouse_grabbed := false
+static var quiet := Array(OS.get_cmdline_args()).any(func(a: String) -> bool: return a.begins_with("res://tests/"))
 
 
 func _ready() -> void:
+	if not quiet:
+		Settings.read()
+	Settings.make_buses()
 	town = Town.new()
 	add_child(town)
 	sfx = Sfx.new()
 	add_child(sfx)
+	sfx.prepare()
+	sfx.speaker = _speaker
 	mess = Mess.new()
 	mess.sfx = sfx
 	add_child(mess)
@@ -141,6 +149,8 @@ func _ready() -> void:
 		solid.add_child(hull)
 		car.add_child(solid)
 		_car_nodes.append(car)
+		_car_hums.append(sfx.loop(car, "car_loop", -80.0))
+		_car_hums[-1].bus = "Street"
 	appetite.resize(Town.HOTSPOTS.size())
 	appetite.fill(1.0)
 	_set_hotspots(0, 1)
@@ -181,9 +191,6 @@ func _ready() -> void:
 	for name: String in ["crate:1", "crate:2", "crate:3", "giblet:0", "giblet:1", "giblet:2", "giblet:3", "giblet:4", "giblet:5", "car:0", "car:1", "car:2", "car:3", "car:4", "car:5", "car:6", "shell", "plane", "pistol", "rocket", "mine", "fast", "storage", "price"]:
 		Props.mesh(name)
 	# Load everything now rather than hitching the first time it is needed.
-	for file in ResourceLoader.list_directory("res://assets/sounds"):
-		if file.ends_with(".wav"):
-			sfx.stream(file.get_basename())
 	for file in ResourceLoader.list_directory("res://assets/textures"):
 		if file.ends_with(".webp") and not Art.on_models(file.get_basename()):
 			Art.tex(file.get_basename())
@@ -227,8 +234,8 @@ func _ready() -> void:
 	_night = _ambient("night_loop")
 	_music = _ambient("music_loop")
 	_music.volume_db = -14.0
-	get_viewport().size_changed.connect(_resize)
-	_resize()
+	get_viewport().size_changed.connect(func() -> void: Settings.picture(self))
+	Settings.apply(self)
 	multiplayer.peer_connected.connect(_on_peer_connected)
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
 	multiplayer.connected_to_server.connect(func() -> void:
@@ -243,17 +250,11 @@ func _ready() -> void:
 func _ambient(name: String) -> AudioStreamPlayer:
 	var p := AudioStreamPlayer.new()
 	p.stream = sfx.stream(name)
+	p.bus = "Music" if name == "music_loop" else "Street"
 	p.volume_db = -80.0
 	add_child(p)
 	p.play()
 	return p
-
-
-## Sharp up to 1440 lines; larger windows stretch the 3D picture a little to stay quick.
-func _resize() -> void:
-	get_viewport().msaa_3d = Viewport.MSAA_4X
-	get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
-	get_viewport().scaling_3d_scale = clampf(1440.0 / maxf(get_window().size.y, 1.0), 0.4, 1.0)
 
 
 # --- Joining and leaving -------------------------------------------------
@@ -284,6 +285,21 @@ func _on_steam_hosted(peer: MultiplayerPeer) -> void:
 
 func tidy(text: String) -> String:
 	return text.strip_edges().strip_escapes().left(16)
+
+
+## Whose voice it is, for Sfx: that of whoever stands closest. Everybody keeps the same one.
+func _speaker(at: Vector3) -> Array:
+	var best := INF
+	var voice := ["m1", 0.0]
+	for p in players:
+		if p.active and flat(p.position, at) < best:
+			best = flat(p.position, at)
+			voice = Person.CHAR_VOICES[p.who]
+	for n in npcs:
+		if n.state != Npc.OFF and flat(n.position, at) < best:
+			best = flat(n.position, at)
+			voice = Person.voice(n.look) if n.kind in [Npc.CUSTOMER, Npc.ZOMBIE] else ["m1", -1.5]
+	return voice
 
 
 func title(slot: int) -> String:
@@ -472,7 +488,7 @@ func back_to_menu(message: String) -> void:
 	multiplayer.multiplayer_peer.close()
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	Menu.message = message
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	grab_mouse(false)
 	get_tree().reload_current_scene.call_deferred()
 
 
@@ -548,64 +564,77 @@ func _enter(slot: int, at: Vector3) -> void:
 	players[slot].make_local()
 	menu.close()
 	hud.begin()
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	grab_mouse(true)
 
 
 # --- Input ---------------------------------------------------------------
+
+## The game holds on to the mouse while you play. The tests only pretend to, so that they leave the real one alone.
+func grab_mouse(on: bool) -> void:
+	mouse_grabbed = on
+	if not quiet:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if on else Input.MOUSE_MODE_VISIBLE
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_IN and mouse_grabbed:  # back from another window
+		grab_mouse(true)
+	if what in [NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_APPLICATION_FOCUS_OUT]:
+		Settings.quieten(what == NOTIFICATION_APPLICATION_FOCUS_IN)
+
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not playing:
 		return
 	if event is InputEventMouseButton:
 		if event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
-			send("select", posmod(players[my_slot].held + (1 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1), Player.BAG))
+			var down: bool = (event.button_index == MOUSE_BUTTON_WHEEL_DOWN) != (Settings.choice("invert_wheel") == 1)
+			send("select", posmod(players[my_slot].held + (1 if down else -1), Player.BAG))
 			return
-		if event.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		if event.pressed and not mouse_grabbed:
 			if not menu.visible:
-				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+				grab_mouse(true)
 			return
-		if event.button_index == MOUSE_BUTTON_LEFT:
-			primary(event.pressed)
-		elif event.button_index == MOUSE_BUTTON_RIGHT:
-			send("ability" if event.pressed else "ability_up")
-		elif event.button_index in [MOUSE_BUTTON_XBUTTON1, MOUSE_BUTTON_XBUTTON2]:
-			_move_key(event.pressed)
-	if not event is InputEventKey or event.echo:
+	var key := Settings.code(event)
+	if key == 0 or event.is_echo():
 		return
-	if not event.pressed:
-		if event.physical_keycode in [KEY_E, KEY_F, KEY_X, KEY_R]:
+	if key == KEY_ESCAPE:
+		if event.is_pressed():
+			menu.pause()
+	elif not (event.is_pressed() and menu.visible):  # with the menu open, keys can only be let go
+		for what: String in Settings.on(key):
+			_do(what, event.is_pressed())
+
+
+func _do(what: String, down: bool) -> void:
+	match what:
+		"click": primary(down)
+		"attack": send("ability" if down else "ability_up")
+		"move": _move_key(down)
+	if not down:
+		if what in ["use", "use_2", "throw", "dump"]:
 			send("release")
-		elif event.physical_keycode == KEY_C:
-			_move_key(false)
 		return
-	match event.physical_keycode:
-		KEY_ESCAPE: menu.pause()
-		KEY_E: use()
-		KEY_F:
+	match what:
+		"use": use()
+		"use_2":
 			if focus.has("alt"):
 				send("hold", focus.index, 0.0, focus.alt_hold)
-			elif can_top():
-				send("top", 1)
-		KEY_X: send("hold", 0, 0.0, "dump")
-		KEY_G: send("cart")
-		KEY_Q:
-			if can_top():
-				send("top", 0)
-			else:
-				send("drop")
-		KEY_V: send("ult")
-		KEY_C: _move_key(true)
-		KEY_1, KEY_2, KEY_3, KEY_4: send("select", event.physical_keycode - KEY_1)
-		KEY_R:
+		"dump": send("hold", 0, 0.0, "dump")
+		"cart": send("cart")
+		"drop": send("drop")
+		"ult": send("ult")
+		"slot_1", "slot_2", "slot_3", "slot_4": send("select", int(what) - 1)
+		"throw":
 			if winner >= 0:
 				send("restart")
 			elif replacing:
 				send("hold", 0, 0.0, "dump")
-		KEY_TAB: hud.show_map = not hud.show_map
-		KEY_L: send("lobby")
-		KEY_H: hud.show_help = not hud.show_help
-		KEY_M: _music.stream_paused = not _music.stream_paused
-		KEY_SPACE:
+		"map": hud.show_map = not hud.show_map
+		"lobby": send("lobby")
+		"help": hud.show_help = not hud.show_help
+		"music": _music.stream_paused = not _music.stream_paused
+		"jump":
 			if players[my_slot].state == Player.TIED:
 				send("struggle")
 
@@ -636,13 +665,6 @@ func primary(down: bool) -> void:
 		prep_time = 0.0
 	else:
 		send(station.act, station.index, 1.0)
-
-
-## Behind our own cart with a plate to finish and nothing in the way: Q and F put on the toppings.
-func can_top() -> bool:
-	var me := players[my_slot]
-	var stall := stalls[my_slot]
-	return me.can_act() and me.held == 0 and stall.usable() and not stall.tray.is_empty() and flat(me.position, stall.position) <= Rules.REACH
 
 
 ## Is the person in the crosshair queueing at our cart? Nobody means to punch those.
@@ -732,8 +754,7 @@ func act(slot: int, action: String, index := 0, value := 1.0, kind := "") -> voi
 	var near := flat(p.position, stall.position) <= Rules.REACH
 	match action:
 		"slot":
-			if near and not stall.carried:
-				p.held = 0  # whatever it was goes in a pocket
+			if near and p.carry == 0:
 				_use_slot(slot, index, value)
 		"top":
 			if near and stall.toggle_top(clampi(index, 0, 1)):
@@ -2391,7 +2412,7 @@ func _tick_truck(delta: float) -> void:
 			_truck_timer = Rules.TRUCK_EVERY
 			truck = {"on": true, "at": Town.on_lane(0, 0.0).origin, "yaw": 0.0, "hp": 130.0, "lane": 0, "s": 0.0, "stop": randf_range(75.0, 135.0), "wait": Rules.TRUCK_STOP, "driver": DELIVERY, "crates": Rules.TRUCK_CRATES, "left": Rules.TRUCK_SECONDS}
 			_note.rpc(Text.of("notes.truck_here"), -1)
-			fx("alert", truck.at)
+			fx("horn", truck.at)
 		return
 	var was: Vector3 = truck.at
 	if truck.driver == DELIVERY:
@@ -3026,10 +3047,13 @@ func _fx(what: String, at: Vector3, arg: float) -> void:
 		"swing":
 			players[n].show_swing(false)
 			sfx.play("swing", at, -4.0)
+			if randf() < 0.35:
+				sfx.play("grunt", at, -4.0)
 		"boing":
 			players[n].show_swing(true)
 			sfx.play(what, at)
 			sfx.play("swing", at)
+			sfx.play("grunt", at)
 		"select":
 			sfx.play("tick", at, -6.0)
 		"level":
@@ -3037,7 +3061,7 @@ func _fx(what: String, at: Vector3, arg: float) -> void:
 			sfx.burst(at, Color(1.0, 0.85, 0.3), 16, 3.0, 0.1, 0.7)
 			sfx.text(at + Vector3(0, 0.8, 0), Text.of("hud.level", {"level": n}), Color(1.0, 0.85, 0.3))
 		"horn":
-			sfx.play("horn", at, 4.0, 0.12)
+			sfx.play("horn", at, 4.0)
 		"leap":
 			sfx.play("strain", at, 2.0)
 			sfx.burst(at, Color(0.6, 0.55, 0.45), 12, 2.5, 0.35, 0.7, 1.0)
@@ -3075,7 +3099,7 @@ func _fx(what: String, at: Vector3, arg: float) -> void:
 				sfx.text(at + Vector3(0, 1.0, 0), Text.who(players[n].who, "ult"), Color(1.0, 0.85, 0.3))
 		"hit":
 			sfx.play("slap", at)
-			sfx.play("ouch", at, -5.0, 0.25)
+			sfx.play("ouch", at, -3.0)
 			sfx.burst(at, Color(0.8, 0.12, 0.08), 9, 3.0, 0.09, 0.5)
 			mess.fling(at, "blood", 3, Vector3.UP * 1.5, 2.2)
 			if n == my_slot:
@@ -3083,7 +3107,7 @@ func _fx(what: String, at: Vector3, arg: float) -> void:
 				players[n].shake = 1.0
 		"annoyed":
 			sfx.play("slap", at, -8.0)
-			sfx.play("ouch", at, -12.0, 0.25)
+			sfx.play("ouch", at, -10.0)
 		"die":
 			sfx.play("die", at)
 			sfx.burst(at, Color(0.75, 0.1, 0.08), 18, 4.0, 0.12, 0.8)
@@ -3093,7 +3117,7 @@ func _fx(what: String, at: Vector3, arg: float) -> void:
 			mess.fling(at, "puke", 10, Vector3.UP, 2.6)
 		"puke", "poop":
 			var out := Vector3(-sin(arg), 0, -cos(arg)) * (4.2 if what == "puke" else -2.2) + Vector3.UP * (1.4 if what == "puke" else 0.2)
-			sfx.play("vomit" if what == "puke" else "squelch", at, -2.0, 0.2)
+			sfx.play("vomit" if what == "puke" else "squelch", at, -2.0, 2.0)
 			mess.fling(at, what, 8, out, 1.1)
 			mess.soak(at, what)
 		"giblets":
@@ -3105,7 +3129,7 @@ func _fx(what: String, at: Vector3, arg: float) -> void:
 				hud.splatter(roundi(9 - near), Color(0.55, 0.03, 0.03))
 				players[my_slot].shake = maxf(players[my_slot].shake, 1.2)
 		"splat", "dig", "dump", "spill":
-			sfx.play({"dig": "pickup", "spill": "splat"}.get(what, what), at)
+			sfx.play("splat" if what == "spill" else what, at)
 			sfx.burst(at, {"dig": Color(0.45, 0.4, 0.3), "spill": Color(0.5, 0.25, 0.12), "splat": Color(0.65, 0.6, 0.2), "dump": Color(0.6, 0.45, 0.3)}[what], 14, 2.6, 0.11, 0.7)
 		"clang":
 			sfx.play("clang", at)
@@ -3140,7 +3164,7 @@ func _fx_gas(at: Vector3, life: float) -> void:
 		return
 	sfx.gas(at, life)
 	if randf() < 0.5:
-		sfx.play("splat", at, -8.0, 0.3)
+		sfx.play("splat", at, -8.0, 3.0)
 
 
 @rpc("authority", "reliable", "call_local")
@@ -3207,7 +3231,7 @@ func _fx_maul(index: int, limb: int, push: Vector3) -> void:
 	body.hit(push)
 	if limb > 0:
 		body.sever(limb, push)
-	sfx.play("squelch", body.middle(), 0.0, 0.2)
+	sfx.play("squelch", body.middle(), 0.0, 2.0)
 	sfx.burst(body.middle(), Color(0.7, 0.08, 0.06), 8, 2.5, 0.09, 0.5)
 
 
@@ -3322,6 +3346,8 @@ func _draw_cars(delta: float, host_side: bool) -> void:
 		var node := _car_nodes[i]
 		var on: bool = c.kind >= 0 and playing
 		var hull: CollisionShape3D = node.get_child(0).get_child(0)
+		if _car_hums[i].playing != on:
+			_car_hums[i].playing = on
 		if node.visible != on or on and node.get_meta("kind", -1) != c.kind:
 			node.visible = on
 			hull.disabled = not on
@@ -3335,9 +3361,14 @@ func _draw_cars(delta: float, host_side: bool) -> void:
 		if not on:
 			continue
 		var seen: float = node.get_meta("s")
+		var before := seen
 		seen = c.s if absf(c.s - seen) > 8.0 else lerpf(seen, c.s, 1.0 - exp(-delta * (30.0 if host_side else 9.0)))
 		node.set_meta("s", seen)
 		node.transform = Town.on_lane(c.lane, seen)
+		var pace := clampf(absf(seen - before) / maxf(delta, 0.001) / 8.0, 0.0, 1.0)  # engines rise and fall with the speed
+		var hum := _car_hums[i]
+		hum.volume_db = lerpf(hum.volume_db, lerpf(-12.0, -3.0, pace), 1.0 - exp(-delta * 4.0))
+		hum.pitch_scale = lerpf(hum.pitch_scale, Sfx.semitones(lerpf(-5.0, 1.0, pace) + i % 5 - 2.0), 1.0 - exp(-delta * 3.0))
 
 
 ## A quiet tick when something on the grill reaches its perfect window.
@@ -3399,8 +3430,8 @@ func _find_focus(me: Player) -> void:
 	var from := me.camera.position
 	var dir := me.aim()
 	var d_cart := flat(me.position, stall.position)
-	if d_cart < Rules.REACH and stall.usable() and me.weapon == 0:
-		var best := 2.0  # near enough is good enough: the closest one counts
+	if d_cart < Rules.REACH and stall.usable() and me.carry == 0:
+		var best := 1.0
 		var spots: Array = []
 		for i in Rules.SLOTS:
 			var c: Array = stall.cook[i]

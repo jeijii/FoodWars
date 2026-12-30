@@ -16,7 +16,8 @@ static func of(key: String, blanks := {}) -> String:
 			_missed[key] = true
 			push_warning("text.cfg has no line for %s" % key)
 		return key.get_slice(".", 1).replace("_", " ")
-	return _lines[key] if blanks.is_empty() else (_lines[key] as String).format(blanks)
+	var line := Settings.with_keys(_lines[key])
+	return line if blanks.is_empty() else line.format(blanks)
 
 
 ## Something about one of the four characters.
@@ -30,7 +31,7 @@ static func section(name: String) -> Array[String]:
 	var out: Array[String] = []
 	for key: String in _lines:
 		if key.begins_with(name + "."):
-			out.append(_lines[key])
+			out.append(Settings.with_keys(_lines[key]))
 	return out
 
 

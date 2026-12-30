@@ -12,7 +12,7 @@ func _ready() -> void:
 	seed(1)
 	game.start_solo(0, 3, 1)
 	game.clock = 600.0  # as busy as it gets
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	game.grab_mouse(false)
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = 0
 	var screen := get_viewport().get_viewport_rid()

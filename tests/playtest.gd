@@ -23,7 +23,7 @@ func _ready() -> void:
 	game._chaos_timer = 9999.0  # no tornado in the middle of this
 	me = game.players[0]
 	cart = game.stalls[0]
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	game.grab_mouse(false)
 	me.set_process_unhandled_input(false)
 	await _wait(1.5)
 	await _shot("start")

@@ -15,7 +15,7 @@ func _ready() -> void:
 	await _wait(0.6)
 	game.start_solo(0, 3, 1)
 	game._chaos_timer = 9999.0  # no tornado in the middle of this
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	game.grab_mouse(false)
 	game.bots.clear()
 	for i in [1, 2, 3]:
 		game.players[i].place(Vector3(-20 - 2 * i, 0, 8))

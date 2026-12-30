@@ -295,7 +295,7 @@ func _bag(me: Player) -> void:
 			words(r.end - Vector2(5, 20 if item[0] == Player.CRATE else 5), "%d" % item[2], 17, CREAM, HORIZONTAL_ALIGNMENT_RIGHT)
 		words(r.position + Vector2(5, 17), str(i + 1), 16, GOLD if i == me.held else Color(0.7, 0.66, 0.6))
 	if me.bag[me.held][0] != Player.EMPTY:
-		_key(Vector2(from.x + (box.x + 6) * Player.BAG + 62, size.y - 32), "Q", Text.of("hud.drop"))
+		_key(Vector2(from.x + (box.x + 6) * Player.BAG + 62, size.y - 32), Settings.label("drop"), Text.of("hud.drop"))
 
 
 static func _rate_color(rate: float) -> Color:
@@ -406,15 +406,15 @@ func _abilities(me: Player, info: Dictionary, at: Vector2) -> void:
 	# Three pictures: attack, movement or block, ultimate. They fill up from the bottom.
 	var shaking := me.charge >= 0.0
 	if me.has("attack"):
-		_tile(at, me, "attack", Text.of("keys.right_click"), Rules.fizz(me.charge) if shaking else 1.0 - me.cooldown / info.cooldown, me.cooldown, shaking)
+		_tile(at, me, "attack", Settings.label("attack"), Rules.fizz(me.charge) if shaking else 1.0 - me.cooldown / info.cooldown, me.cooldown, shaking)
 	if shaking:
 		words(at + Vector2(35, -10), Text.of("hud.fly_distance", {"metres": roundi(Rules.fly_distance(me.charge))}), 24, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 	var flies := me.who == Rules.RAJ
 	if me.has("move"):
-		_tile(at + Vector2(80, 0), me, "move", "C", me.fuel / 100.0 if flies else (me.block / Rules.SPIN_SECONDS if me.block > 0.0 else 1.0 - me.move_cooldown / info.move_cooldown), 0.0 if flies else me.move_cooldown, me.block > 0.0 or flies and me.fuel > 12.0)
+		_tile(at + Vector2(80, 0), me, "move", Settings.label("move"), me.fuel / 100.0 if flies else (me.block / Rules.SPIN_SECONDS if me.block > 0.0 else 1.0 - me.move_cooldown / info.move_cooldown), 0.0 if flies else me.move_cooldown, me.block > 0.0 or flies and me.fuel > 12.0)
 	var on := me.ult_time > 0.0
 	if me.has("ult"):
-		_tile(at + Vector2(160, 0), me, "ult", "V", me.ult_time / maxf(info.ult_seconds, 0.1) if on else me.ult / 100.0, 0.0, on)
+		_tile(at + Vector2(160, 0), me, "ult", Settings.label("ult"), me.ult_time / maxf(info.ult_seconds, 0.1) if on else me.ult / 100.0, 0.0, on)
 
 
 ## One ability. The dark part is what still has to come back, with the seconds left on top.
@@ -460,24 +460,24 @@ func _prompts(me: Player, stall: Stall) -> void:
 		words(Vector2(c.x, 210), Text.of("hud.banned", {"seconds": ceili(stall.ban)}), 30, Color(1.0, 0.4, 0.3), HORIZONTAL_ALIGNMENT_CENTER)
 	if me.driving:
 		words(Vector2(c.x, y - 44), Text.of("hud.driving", {"crates": game.truck.crates, "seconds": ceili(game.truck.left)}), 24, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
-		_key(Vector2(c.x, y), Text.of("keys.drive"), Text.of("prompts.drive"))
-		_key(Vector2(c.x, y + 44), "E", Text.of("prompts.get_out"))
+		_key(Vector2(c.x, y), Settings.label("walk"), Text.of("prompts.drive"))
+		_key(Vector2(c.x, y + 44), Settings.label("use"), Text.of("prompts.get_out"))
 		return
 	if stall.carried:
-		_key(Vector2(c.x, y), "G", Text.of("prompts.park"))
+		_key(Vector2(c.x, y), Settings.label("cart"), Text.of("prompts.park"))
 		return
 	if game.replacing and game.prep_slot < 0 and me.relieving() == 0:
-		_key(Vector2(c.x, y + 44), "R", game.replacing)
+		_key(Vector2(c.x, y + 44), Settings.label("throw"), game.replacing)
 	if game.prep_slot >= 0 or me.relieving() > 0:
 		return
 	if not game.station.is_empty():
-		_key(Vector2(c.x, y), Text.of("keys.left_click"), game.station.text, GOLD)
+		_key(Vector2(c.x, y), Settings.label("click"), game.station.text, GOLD)
 		y -= 44
 	if not game.focus.is_empty() and game.focus.get("act", "") != game.station.get("act", "-"):
 		if game.focus.has("alt"):
-			_key(Vector2(c.x, y), "F", game.focus.alt)
+			_key(Vector2(c.x, y), Settings.label("use_2"), game.focus.alt)
 			y -= 44
-		_key(Vector2(c.x, y), "E", game.focus.text)
+		_key(Vector2(c.x, y), Settings.label("use"), game.focus.text)
 		y -= 44
 	if game.station.is_empty() and game.focus.is_empty():
 		var near: bool = me.position.distance_to(stall.position) < Rules.REACH + 0.4
@@ -490,7 +490,7 @@ func _prompts(me: Player, stall: Stall) -> void:
 			if game.bins[i] == 0 and me.position.distance_to(Town.BINS[i].at) < 2.0:
 				words(Vector2(c.x, y - 34), Text.of("prompts.nothing_in_it"), 20, Color(0.8, 0.75, 0.66), HORIZONTAL_ALIGNMENT_CENTER)
 		if near and stall.usable():
-			_key(Vector2(c.x, y), "G", Text.of("prompts.push"))
+			_key(Vector2(c.x, y), Settings.label("cart"), Text.of("prompts.push"))
 			y -= 44
 		if goal:
 			words(Vector2(c.x, y), goal, 24, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
@@ -519,49 +519,27 @@ func _gauges(me: Player, stall: Stall) -> void:
 				var late: bool = t > info.to
 				words(p + Vector2(0, -12), Text.of(("hud.ruined" if t >= info.burnt else "hud.burning") if late else ("hud.flip" if flip else "hud.ready")), 21, Color(1.0, 0.4, 0.25) if late else Color(0.6, 1.0, 0.4), HORIZONTAL_ALIGNMENT_CENTER)
 	var customer: Npc = game.front_customer(game.my_slot)
-	# A ring around what a click would do.
-	if game.station.has("at") and game.prep_slot < 0 and not cam.is_position_behind(game.station.at):
-		var p := cam.unproject_position(game.station.at)
-		_on.draw_arc(p, 25, 0, TAU, 32, Color(0, 0, 0, 0.6), 6)
-		_on.draw_arc(p, 25, 0, TAU, 32, GOLD, 3)
-	var c := Vector2(size.x / 2, 156)
+	var c := Vector2(size.x / 2, 150)
 	if customer == null and stall.tray.is_empty():
 		return
-	_on.draw_rect(Rect2(c.x - 200, c.y - 46, 400, 92), INK)
-	_on.draw_line(c + Vector2(0, -38), c + Vector2(0, 38), Color(1, 1, 1, 0.2), 2)
-	words(c + Vector2(-100, -26), Text.of("hud.order"), 16, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
-	words(c + Vector2(100, -26), Text.of("hud.next_plate", {"count": stall.tray.size(), "max": Rules.TRAY_MAX}), 16, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+	_on.draw_rect(Rect2(c.x - 170, c.y - 42, 340, 74), INK)
+	_on.draw_line(c + Vector2(0, -34), c + Vector2(0, 24), Color(1, 1, 1, 0.2), 2)
+	words(c + Vector2(-85, -22), Text.of("hud.order"), 16, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+	words(c + Vector2(85, -22), Text.of("hud.next_plate", {"count": stall.tray.size(), "max": Rules.TRAY_MAX}), 16, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 	if customer:
-		_tops(c + Vector2(-100, 8), info, customer.order, 54)
+		_tops(c + Vector2(-85, 6), info, customer.order)
 	else:
-		words(c + Vector2(-100, 16), Text.of("hud.nobody_yet"), 18, Color(0.7, 0.66, 0.6), HORIZONTAL_ALIGNMENT_CENTER)
-	if stall.tray.is_empty():
-		words(c + Vector2(100, 16), Text.of("hud.cook_something"), 18, Color(0.7, 0.66, 0.6), HORIZONTAL_ALIGNMENT_CENTER)
-		return
-	var have := int(stall.tray[0][2])
-	_tops(c + Vector2(100, 8), info, have, 54)
-	if customer:
-		var good: bool = have == customer.order
-		words(c + Vector2(0, 20), "=" if good else "≠", 38, Color(0.5, 1.0, 0.4) if good else Color(1.0, 0.45, 0.3), HORIZONTAL_ALIGNMENT_CENTER)
-	if not game.can_top():
-		return
-	# The keys, with what is still to be done lit up.
-	for k in 2:
-		var todo: bool = customer != null and (have ^ customer.order) & (1 << k)
-		_step(c + Vector2(-130 + 130 * k, 72), ["Q", "F"][k], Text.who(stall.who, "topping_%d" % (k + 1)), todo)
-	_step(c + Vector2(130, 72), "E", Text.of("prompts.serve"), customer != null and have == customer.order)
+		words(c + Vector2(-85, 14), Text.of("hud.nobody_yet"), 18, Color(0.7, 0.66, 0.6), HORIZONTAL_ALIGNMENT_CENTER)
+	if stall.tray:
+		_tops(c + Vector2(85, 6), info, int(stall.tray[0][2]))
+		if customer:
+			var good: bool = int(stall.tray[0][2]) == customer.order
+			words(c + Vector2(0, 18), "=" if good else "≠", 34, Color(0.5, 1.0, 0.4) if good else Color(1.0, 0.45, 0.3), HORIZONTAL_ALIGNMENT_CENTER)
+	else:
+		words(c + Vector2(85, 14), Text.of("hud.cook_something"), 18, Color(0.7, 0.66, 0.6), HORIZONTAL_ALIGNMENT_CENTER)
 
 
-func _step(at: Vector2, key: String, text: String, lit: bool) -> void:
-	var w := font().get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
-	var x := at.x - (w + 34) / 2
-	_on.draw_rect(Rect2(x - 6, at.y - 18, w + 46, 28), INK)
-	_on.draw_rect(Rect2(x - 2, at.y - 14, 22, 20), Color(0.5, 1.0, 0.4) if lit else Color(0.6, 0.55, 0.48))
-	_on.draw_string(font(), Vector2(x + 4, at.y + 2), key, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.1, 0.08, 0.06))
-	_on.draw_string(font(), Vector2(x + 28, at.y + 3), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.75, 1.0, 0.65) if lit else Color(0.75, 0.71, 0.63))
-
-
-func _tops(at: Vector2, info: Dictionary, mask: int, wide := 42) -> void:
+func _tops(at: Vector2, info: Dictionary, mask: int) -> void:
 	var names: Array[String] = []
 	for k in 2:
 		if mask & (1 << k):
@@ -569,7 +547,7 @@ func _tops(at: Vector2, info: Dictionary, mask: int, wide := 42) -> void:
 	if names.is_empty():
 		words(at + Vector2(0, 8), Text.of("hud.plain"), 22, CREAM, HORIZONTAL_ALIGNMENT_CENTER)
 	for k in names.size():
-		icon(names[k], at + Vector2((k - (names.size() - 1) / 2.0) * (wide + 4), 2), wide)
+		icon(names[k], at + Vector2((k - (names.size() - 1) / 2.0) * 46, 2), 42)
 
 
 func _gauge(p: Vector2, amount: float, from: float, to: float, w: float) -> void:
@@ -707,7 +685,7 @@ func _help(me: Player) -> void:
 		var head: String = Text.who(me.who, part) if skill else Text.of("lobby." + part)
 		words(at + Vector2(80, 19), head, 20, GOLD)
 		if skill:
-			words(at + Vector2(80 + font().get_string_size(head, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 12, 19), [Text.of("keys.right_click"), "C", "V"][i], 16, Color(0.75, 0.7, 0.62))
+			words(at + Vector2(80 + font().get_string_size(head, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 12, 19), Settings.label(part), 16, Color(0.75, 0.7, 0.62))
 		var body := Text.who(me.who, part + ("_how" if skill else ""), {"seconds": Menu.ability_seconds(me.who, part)})
 		_on.draw_multiline_string(font(), at + Vector2(80, 41), body, HORIZONTAL_ALIGNMENT_LEFT, room, 17, 2, CREAM, TextServer.BREAK_WORD_BOUND | TextServer.BREAK_MANDATORY)
 	_on.draw_line(r.position + Vector2(24, top - 46), r.position + Vector2(wide - 24, top - 46), Color(GOLD, 0.4), 2)

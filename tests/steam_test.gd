@@ -26,7 +26,7 @@ func _ready() -> void:
 			await _wait(0.1)
 		_check("lobby shows our Steam name", game.lobby.open and game.lobby.seats[0][2] != "")
 		game.lobby.launch()
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		game.grab_mouse(false)
 		_check("hosting on a Steam peer", game.playing and game.multiplayer.multiplayer_peer.get_class() == "SteamMultiplayerPeer" and game.multiplayer.is_server())
 		if failed:
 			break
@@ -47,7 +47,7 @@ func _ready() -> void:
 		game.start_solo(0, 3, 1)
 		game._chaos_timer = 9999.0  # no tornado in the middle of this
 		await _wait(4.0)
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		game.grab_mouse(false)
 		_check("a late lobby does not disturb a solo game", game.playing and game.online.lobby == 0 and game.multiplayer.multiplayer_peer is OfflineMultiplayerPeer and game.clock > 3.0)
 	_check("a new code each time", codes.size() == 2 and codes[0] != codes[1])
 	get_tree().quit(1 if failed else 0)

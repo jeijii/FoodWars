@@ -13,7 +13,7 @@ func _ready() -> void:
 	await _wait(0.6)
 	game.start_solo(0, 3, 1)
 	game._chaos_timer = 9999.0  # no tornado in the middle of this
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	game.grab_mouse(false)
 	_check("every cart starts empty", game.stalls.all(func(s: Stall) -> bool: return s.total() == 0))
 	var me: Player = game.players[0]
 	var cart: Stall = game.stalls[0]

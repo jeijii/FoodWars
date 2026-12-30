@@ -22,7 +22,7 @@ func _ready() -> void:
 		get_viewport().get_texture().get_image().save_png("%s/l_solo_%d.png" % [out, who])
 	await _press("START")
 	_check("menu button starts a match", game.playing)
-	_check("mouse captured", Input.mouse_mode == Input.MOUSE_MODE_CAPTURED)
+	_check("mouse captured", game.mouse_grabbed)
 	var me: Player = game.players[0]
 	var cart: Stall = game.stalls[0]
 	var yaw := me.rotation.y
@@ -174,7 +174,7 @@ func _ready() -> void:
 	_check("Q drops it", me.carry == 0)
 	await _tap(KEY_ESCAPE)
 	await _wait(0.3)
-	_check("Esc opens the menu", game.menu.visible and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE)
+	_check("Esc opens the menu", game.menu.visible and not game.mouse_grabbed)
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(out + "/i_pause.png")
 	get_tree().quit(1 if failed else 0)

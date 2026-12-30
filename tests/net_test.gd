@@ -129,6 +129,7 @@ func _play() -> void:
 	me.place(game.truck.at + Vector3(-1.8, 0, 0).rotated(Vector3.UP, game.truck.yaw))
 	await get_tree().create_timer(0.2).timeout
 	game.send("hold", 0, 0.0, "jack")
+	game.grab_mouse(false)  # nobody at the keyboard: the test does the steering
 	await _wait_for("jacked it", func() -> bool: return me.driving and game.truck.driver == 2, 4.0)
 	await get_tree().create_timer(0.3).timeout
 	var from: Vector3 = game.truck.at

@@ -29,6 +29,7 @@ var _go: Button
 var _hint: Label
 var _code_row: Control
 var _shown := -1
+var settings: SettingsPage
 var _dropping_in := -1  # who we picked for a match that is already running
 
 
@@ -38,6 +39,10 @@ func _ready() -> void:
 	_raise_stage()
 	_build()
 	_build_room()
+	settings = SettingsPage.new()
+	settings.menu = self
+	add_child(settings)
+	settings.closed.connect(func() -> void: _fill_sheet(character))  # it names a few keys
 	game.lobby.changed.connect(_show_room)
 	pick(randi() % 4)
 	var lobby: int = game.online.first_lobby()
@@ -74,6 +79,16 @@ func _make_theme() -> Theme:
 		t.set_stylebox(state[0], "Button", s)
 		if state[0] in ["normal", "focus"]:
 			t.set_stylebox(state[0], "LineEdit", s)
+	for part: Array in [["slider", Color(0.2, 0.15, 0.11)], ["grabber_area", Color(0.75, 0.3, 0.14)], ["grabber_area_highlight", Color(0.9, 0.4, 0.18)]]:
+		var s := StyleBoxFlat.new()
+		s.bg_color = part[1]
+		s.content_margin_top = 5
+		s.content_margin_bottom = 5
+		t.set_stylebox(part[0], "HSlider", s)
+	var knob := Image.create(16, 30, false, Image.FORMAT_RGBA8)
+	knob.fill(Hud.GOLD)
+	for part: String in ["grabber", "grabber_highlight"]:
+		t.set_icon(part, "HSlider", ImageTexture.create_from_image(knob))
 	t.set_color("font_color", "Button", Hud.CREAM)
 	t.set_color("font_hover_color", "Button", Color.WHITE)
 	t.set_color("font_color", "LineEdit", Hud.CREAM)
@@ -136,6 +151,7 @@ func _build() -> void:
 		game.online.browse())
 	_games = VBoxContainer.new()
 	col.add_child(_games)
+	_button(col, Text.of("menu.settings"), open_settings)
 	_button(col, Text.of("menu.quit"), func() -> void: get_tree().quit())
 	_status = _label(col, message, 20, Color(1.0, 0.6, 0.4))
 	game.online.failed.connect(say)
@@ -169,6 +185,7 @@ func _build() -> void:
 	_invite = _button(box, Text.of("menu.invite_friends"), func() -> void: game.online.invite_friends())
 	_copy = _button(box, Text.of("menu.copy_code"), func() -> void: DisplayServer.clipboard_set(game.online.code))
 	_button(box, Text.of("menu.resume"), pause)
+	_button(box, Text.of("menu.settings"), open_settings)
 	_button(box, Text.of("menu.leave"), func() -> void: game.leave())
 	_button(box, Text.of("menu.quit"), func() -> void: get_tree().quit())
 
@@ -246,6 +263,7 @@ func _build_room() -> void:
 	left.add_child(gap)
 	_bots_button = _button(left, "", func() -> void: game.lobby.set_rules((game.lobby.bot_count + 1) % 4, game.lobby.level))
 	_level_button = _button(left, "", func() -> void: game.lobby.set_rules(game.lobby.bot_count, (game.lobby.level + 1) % 3))
+	_button(left, Text.of("menu.settings"), open_settings)
 	_button(left, Text.of("lobby.leave"), func() -> void: game.leave())
 
 	# The stage shows through the middle, with the four cards under it.
@@ -413,7 +431,7 @@ func _entry(who: int, part: String, c: Dictionary) -> void:
 	_label(head, Text.who(who, part) if ability else Text.of("lobby." + part), 20, Hud.GOLD).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if ability:
 		var wait: float = {"attack": c.cooldown, "move": c.move_cooldown}.get(part, 0.0)
-		_label(head, {"attack": Text.of("keys.right_click"), "move": "C", "ult": "V"}[part] + ("" if wait <= 0.0 else "  " + Text.of("lobby.every", {"seconds": str(wait).trim_suffix(".0")})), 17, Color(0.75, 0.7, 0.62))
+		_label(head, Settings.label(part) + ("" if wait <= 0.0 else "  " + Text.of("lobby.every", {"seconds": str(wait).trim_suffix(".0")})), 17, Color(0.75, 0.7, 0.62))
 	var body := _label(pair, Text.who(who, part + ("_how" if ability else ""), {"seconds": ability_seconds(who, part)}), 17)
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_theme_constant_override("line_spacing", -1)
@@ -478,7 +496,12 @@ func _process(delta: float) -> void:
 	_person.animate(delta)
 
 
+func open_settings() -> void:
+	settings.open()
+
+
 func close() -> void:
+	settings.close()
 	_stage.free()
 	_stage = null
 	_room.visible = false
@@ -493,13 +516,14 @@ func reopen() -> void:
 	_pause.visible = false
 	visible = true
 	pick(character)
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	game.grab_mouse(false)
 
 
 func pause() -> void:
+	settings.close()
 	visible = not visible
 	_pause.visible = visible
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if visible else Input.MOUSE_MODE_CAPTURED
+	game.grab_mouse(not visible)
 	var line: Label = _pause.find_child("Address", true, false)
 	line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var on_steam: bool = game.online.lobby != 0
