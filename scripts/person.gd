@@ -10,7 +10,7 @@ const CHARS: Array[Dictionary] = [
 	{"head": "frank", "skin": "pale", "torso": "frank", "pants": "khaki", "sleeve": Color(0.78, 0.18, 0.15), "short": true, "hat": "paper", "bulk": 1.32},
 	{"head": "noodle", "skin": "tan", "torso": "noodle", "pants": "black", "sleeve": Color(0.92, 0.9, 0.86), "short": true, "hat": "band", "bulk": 0.92},
 	{"head": "naan", "skin": "brown", "torso": "naan", "pants": "brown", "sleeve": Color(0.28, 0.37, 0.55), "short": false, "hat": "", "bulk": 1.12},
-	{"head": "fizz", "skin": "olive", "torso": "fizz", "pants": "denim", "sleeve": Color(0.81, 0.61, 0.43), "short": true, "hat": "cap", "bulk": 0.88},
+	{"head": "tito", "skin": "olive", "torso": "tito", "pants": "denim", "sleeve": Color(0.1, 0.42, 0.24), "short": true, "hat": "cap", "bulk": 1.02},
 ]
 const INSPECTOR := {"head": "inspector", "skin": "pale", "torso": "inspector", "pants": "black", "sleeve": Color(0.25, 0.26, 0.3), "short": false, "hat": "fedora", "bulk": 1.0}
 const BOMBER := {"head": "bomber", "skin": "pale", "torso": "bomber", "pants": "black", "sleeve": Color(0.21, 0.19, 0.18), "short": false, "hat": "top", "bulk": 1.15}
@@ -23,7 +23,8 @@ const BONES: Array[String] = ["hips", "chest", "head", "arm_l", "elbow_l", "arm_
 const PIECE_BONES: Array[int] = [1, 2, 3, 4, 5, 6, 7, 8, 10, 11]
 const ROT := Color(0.78, 1.0, 0.62)  # the risen dead
 
-enum { WALK, CARRY, PUSH, COOK, STUN, TIED, DEAD, VOMIT, ZOMBIE_WALK, SCARED, SQUAT, PEE, POO, DUCK }
+enum { WALK, CARRY, PUSH, COOK, STUN, TIED, DEAD, VOMIT, ZOMBIE_WALK, SCARED, SQUAT, PEE, POO, DUCK, RANT, SCOLD, SPIT, SHRUG,
+	TALK, LAUGH, WAVE, CHEER, DANCE, SIT, PHONE, FILM, PEER }
 
 var pose := WALK
 var speed := 0.0
@@ -39,9 +40,11 @@ var _phase := randf() * TAU
 var _swing := 0.0
 var _down := 0.0
 var _crouch := 0.0
+var _sat := 0.0
 var _time := randf() * 10.0
 var _blob: MeshInstance3D
 var _parts_now := {}
+var kick := 0.0  # how high the right foot is, for stamping and kicking
 var _undone := false
 var _near := true
 var _no_torso := false
@@ -325,8 +328,8 @@ static func _parts(look: Dictionary) -> Dictionary:
 			g.box("cloth", Vector3(0.035, 0.16, 0.01), Vector3(0.02, 0.14, 0.135), Color(0.78, 0.16, 0.14), 2.0, Vector3(-0.3, 0, 0.2))
 			g.box("cloth", Vector3(0.035, 0.13, 0.01), Vector3(-0.025, 0.15, 0.135), Color(0.7, 0.14, 0.12), 2.0, Vector3(-0.35, 0, -0.25))
 		"cap":
-			g.loft("cloth", [[0.2, 0.104, 0.122], [0.27, 0.092, 0.108], [0.31, 0.02, 0.02]], 10, Vector3.ZERO, Color(0.2, 0.4, 0.75))
-			g.box("cloth", Vector3(0.15, 0.015, 0.12), Vector3(0, 0.21, 0.16), Color(0.9, 0.35, 0.2), 2.0, Vector3(-0.15, 0, 0))
+			g.loft("cloth", [[0.2, 0.104, 0.122], [0.27, 0.092, 0.108], [0.31, 0.02, 0.02]], 10, Vector3.ZERO, Color(0.8, 0.14, 0.1))
+			g.box("cloth", Vector3(0.15, 0.015, 0.12), Vector3(0, 0.21, 0.16), Color(1.0, 0.94, 0.84), 2.0, Vector3(-0.15, 0, 0))
 		"fedora", "top":
 			var tall := 0.1 if look.hat == "fedora" else 0.22
 			g.cylinder("cloth", 0.19, 0.014, Vector3(0, 0.235, 0), Color(0.22, 0.2, 0.2), 10)
@@ -476,7 +479,7 @@ func drop_trousers(down: bool) -> void:
 
 
 func hips() -> Vector3:
-	return _hips.global_position
+	return _hips.global_position if _hips.is_inside_tree() else global_transform * _hips.position
 
 
 func swing() -> void:
@@ -525,6 +528,38 @@ func animate(delta: float) -> void:
 			arm_l = Vector3(0.75, 0, 0.12); arm_r = Vector3(0.75, 0, -0.12); elbow_l = 1.35; elbow_r = 1.35; lean = -0.5 - 0.14 * push; tremble = 0.012 + 0.045 * push
 		ZOMBIE_WALK:
 			arm_l = Vector3(1.45 + sin(_time * 2.0) * 0.1, 0, 0); arm_r = Vector3(1.3 + cos(_time * 2.3) * 0.1, 0, 0); elbow_l = 0.1; elbow_r = 0.25; twist = s * 0.3
+		RANT:  # a fist in the air
+			arm_l = Vector3(0.4, 0, -0.5); arm_r = Vector3(2.3 + sin(_time * 15.0) * 0.4, 0, 0.1); elbow_l = 1.3; elbow_r = 0.8 + cos(_time * 15.0) * 0.3; lean = -0.16; twist = sin(_time * 7.0) * 0.12
+		SCOLD:  # the food in one hand, pointing with the other
+			arm_l = Vector3(0.75, 0, 0.12); arm_r = Vector3(1.35 + sin(_time * 12.0) * 0.28, 0, -0.1); elbow_l = 0.85; elbow_r = 0.35; lean = -0.2; twist = sin(_time * 6.0) * 0.1
+		SPIT:
+			arm_l = Vector3(0.75, 0, 0.12); arm_r = Vector3(0.75, 0, -0.12); elbow_l = 0.85; elbow_r = 0.85; lean = -0.45
+		SHRUG:
+			arm_l = Vector3(0.45, 0, -0.55); arm_r = Vector3(0.45, 0, 0.55); elbow_l = 1.35; elbow_r = 1.35
+		TALK:  # with their hands
+			arm_l = Vector3(0.55 + sin(_time * 3.1) * 0.25, 0, -0.2); arm_r = Vector3(0.8 + sin(_time * 4.7) * 0.35, 0, 0.2); elbow_l = 1.1; elbow_r = 1.1 + cos(_time * 5.3) * 0.4; twist = sin(_time * 2.1) * 0.08
+		LAUGH:  # holding their belly
+			arm_l = Vector3(0.45, 0, 0.3); arm_r = Vector3(0.45, 0, -0.3); elbow_l = 1.5; elbow_r = 1.5; lean = 0.12 + sin(_time * 17.0) * 0.07
+		WAVE:
+			arm_r = Vector3(2.7, 0, 0.35 + sin(_time * 11.0) * 0.35); elbow_r = 0.25
+		CHEER:  # clapping
+			var clap := absf(sin(_time * 8.0)) * 0.32
+			arm_l = Vector3(1.05, 0, 0.3 - clap); arm_r = Vector3(1.05, 0, clap - 0.3); elbow_l = 0.95; elbow_r = 0.95
+		DANCE:  # one move after the other
+			var beat := _time * 7.0
+			match int(_time / 2.7) % 3:
+				0: arm_l = Vector3(2.5 + sin(beat) * 0.35, 0, -0.3); arm_r = Vector3(2.5 - sin(beat) * 0.35, 0, 0.3); elbow_l = 0.5; elbow_r = 0.5
+				1: arm_l = Vector3(0.5, 0, -0.9 + sin(beat) * 0.5); arm_r = Vector3(0.5, 0, 0.9 + sin(beat) * 0.5); elbow_l = 0.9; elbow_r = 0.9
+				2: arm_l = Vector3(0.3, 0, -0.5); arm_r = Vector3(1.5 + signf(sin(beat * 0.5)) * 1.0, 0, 0.25 * signf(sin(beat * 0.5))); elbow_l = 1.6; elbow_r = 0.2
+			twist = sin(beat * 0.5) * 0.4; lean = sin(beat) * 0.07
+		SIT:
+			arm_l = Vector3(0.65, 0, 0.05); arm_r = Vector3(0.65, 0, -0.05); elbow_l = 0.75; elbow_r = 0.75
+		PHONE:
+			arm_r = Vector3(0.95, 0, 0.25); elbow_r = 2.25; arm_l = Vector3(0.25 + sin(_time * 1.3) * 0.2, 0, -0.1); elbow_l = 0.7
+		FILM:
+			arm_l = Vector3(1.2, 0, 0.18); arm_r = Vector3(1.2, 0, -0.18); elbow_l = 0.45; elbow_r = 0.45
+		PEER:  # hands behind their back, nose to the glass
+			arm_l = Vector3(-0.35, 0, 0.25); arm_r = Vector3(-0.35, 0, -0.25); elbow_l = 0.6; elbow_r = 0.6; lean = -0.22 + sin(_time * 0.9) * 0.08
 		SCARED:
 			arm_l = Vector3(2.7 + sin(_time * 14.0) * 0.3, 0, -0.25); arm_r = Vector3(2.7 + cos(_time * 14.0) * 0.3, 0, 0.25); elbow_l = 0.4; elbow_r = 0.4
 	if _swing > 0.0 and pose != DEAD:
@@ -541,18 +576,34 @@ func animate(delta: float) -> void:
 		var side := s if i == 1 else -s
 		_legs[i].rotation.x = side * 0.62 * amount
 		_knees[i].rotation.x = -maxf(cos(_phase + (0.0 if i == 1 else PI)), 0.0) * 1.0 * amount - 0.04
+	if kick > 0.0:
+		_legs[1].rotation.x = lerpf(_legs[1].rotation.x, 1.1, kick)
+		_knees[1].rotation.x = lerpf(_knees[1].rotation.x, -1.0, kick)
 	_crouch = lerpf(_crouch, 1.0 if pose in [SQUAT, POO, DUCK] else 0.0, blend * 0.6)
 	if _crouch > 0.01:
 		for i in 2:
 			_legs[i].rotation.x = lerpf(_legs[i].rotation.x, 1.15, _crouch)
 			_knees[i].rotation.x = lerpf(_knees[i].rotation.x, -1.75, _crouch)
 			_legs[i].position.y = 0.92 - 0.34 * _crouch
+	_sat = lerpf(_sat, 1.0 if pose == SIT else 0.0, blend * 0.5)
+	if _sat > 0.01:
+		for i in 2:
+			_legs[i].rotation.x = lerpf(_legs[i].rotation.x, 1.5, _sat)
+			_knees[i].rotation.x = lerpf(_knees[i].rotation.x, -1.45, _sat)
+			_legs[i].position.y = 0.92 - 0.37 * _sat
+	var step := 0.0
+	if pose == DANCE:
+		step = sin(_time * 7.0)
+		_legs[0].rotation.x = maxf(step, 0.0) * 0.7
+		_legs[1].rotation.x = maxf(-step, 0.0) * 0.7
+		_knees[0].rotation.x = -maxf(step, 0.0) * 1.1
+		_knees[1].rotation.x = -maxf(-step, 0.0) * 1.1
 	_hips.rotation.x = lerpf(_hips.rotation.x, lean, blend)
 	_hips.rotation.y = twist
 	_hips.rotation.z = sin(_time * 22.0) * tremble
-	_hips.position.y = 0.94 + absf(s) * 0.035 * amount + sin(_time * 1.8) * 0.006 - 0.34 * _crouch
+	_hips.position.y = 0.94 + absf(s) * 0.035 * amount + sin(_time * 1.8) * 0.006 - 0.34 * _crouch - 0.37 * _sat + 0.04 * absf(step)
 	_head.rotation.x = clampf(look_pitch * 0.6, -0.7, 0.7) - _hips.rotation.x * 0.6
-	_head.rotation.y = sin(_time * 0.7) * 0.18 * (1.0 - amount)
+	_head.rotation.y = sin(_time * 0.7) * 0.18 * (1.0 - amount) if pose not in [RANT, SCOLD, SHRUG] else sin(_time * 9.0) * 0.3
 	# Falling over: tip the whole body backwards onto the ground.
 	_down = move_toward(_down, 1.0 if pose == DEAD else 0.0, delta * (2.6 if pose == DEAD else 6.0))
 	var fall := _down * _down

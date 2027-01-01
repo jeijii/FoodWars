@@ -259,6 +259,8 @@ save("horn", lambda: [mix((car("Horn_Exterior_Mono", s), 1)) for s in (0, -3, 2)
 save("engine_loop", lambda: [around(clip("Vehicle_Truck_Idle_Exterior_Front_Loop_Stereo_02", 0, 2, 9), 6)], -25)
 save("car_loop", lambda: [around(clip("Vehicle_Car_Drive_Exterior_Loop_Mono", 0, 0, 13), 10)], -25)
 save("wind_loop", lambda: [around(even(clip("Ambiance_Wind_Calm_Loop_Stereo", 5, 0, 20)), 9)], -22.5)
+voices("chat", -23, {"m1": "Reflexion_Mouth_Close:1,2,3,6 Nod:2,4", "m2": "Reflexion_Mouth_Close:1,3 Nod:1,4", "f1": "Reflexion_Mouth_Close:1,2,5,7,9 Nod:1,2", "f2": "Reflexion_Mouth_Close:1,3,5,7 Reflexion_Mouth_Open:1,2"})
+voices("laugh", -20, {"m1": "Laugh_Short:1,2,3,4", "m2": "Laugh_Short:1,2,3,4,6", "f1": "Laugh_Short:1,3,5,9,12", "f2": "Laugh_Short:1,2,3,4,5"})
 def babble(sec):
     """People talking, none of whom says anything, over traffic some streets away."""
     x = np.zeros(int(sec * R)); talk = [n for n in FILES if n.startswith("Voice_") and ("Reflexion" in n or "Nod" in n)]; laugh = [n for n in FILES if "Laugh_Short" in n]

@@ -4,12 +4,23 @@ extends Node3D
 ## The host walks them around; clients only draw what the snapshot says.
 
 enum { CUSTOMER, INSPECTOR, BOMBER, ZOMBIE }
-enum { OFF, WANDER, QUEUE, EAT, FLEE, SICK, DEAD, LEAVE, HUNT, STUN }
+enum { OFF, WANDER, QUEUE, EAT, FLEE, SICK, DEAD, LEAVE, HUNT, STUN, COMPLAIN }
+# What an unhappy customer does about it, and how long that takes.
+enum { SPIT, THROW, STOMP, KICK, RANT, FUME, SHRUG }
+const GRIPE_SECONDS: Array[float] = [2.6, 2.0, 2.7, 2.0, 3.0, 3.0, 1.7]
+const GRIPE_DROP: Array[float] = [0.9, 1.0, 2.1, 9.0, 0.0, 9.0, 0.0]  # when the food leaves their hands, in seconds before the end. 9: they never got any
+# What was wrong with it. The words for each are under [complaints] in text.cfg.
+const GRIEVANCES: Array[String] = ["raw", "burnt", "bad", "wrong", "slow", "meh"]
+enum { RAW, BURNT, BAD, WRONG, SLOW, MEH }
+const REMARKS := 3  # for each
+const DOES := {RAW: [SPIT, STOMP], BURNT: [SPIT, THROW], BAD: [STOMP, THROW], WRONG: [RANT, THROW, STOMP], SLOW: [KICK, FUME], MEH: [SHRUG]}
+# What they do besides walking about, see Life.
+enum { IDLE, TALK, LAUGH, WAVE, QUARREL, HIT, FLOORED, CHEER, DANCE, SIT, PHONE, FILM, PEER }
 const SICK_SECONDS := 7.5
 const SICK_PURGE := 6.0  # below this it comes out of both ends
 const SICK_SWELL := 1.3
-const EMOTES: Array[String] = ["", "happy", "meh", "angry", "sick", "scared", "skull"]
-enum { E_NONE, E_HAPPY, E_MEH, E_ANGRY, E_SICK, E_SCARED, E_SKULL }
+const EMOTES: Array[String] = ["", "happy", "meh", "angry", "sick", "scared", "skull", "talk", "music"]
+enum { E_NONE, E_HAPPY, E_MEH, E_ANGRY, E_SICK, E_SCARED, E_SKULL, E_TALK, E_MUSIC }
 
 var index := 0
 var kind := CUSTOMER
@@ -17,13 +28,21 @@ var state := OFF
 var look := 0
 var hp := 30.0
 var stall := -1
-var order := 0
+var order := 0  # what they want on it. Once they are eating: whose food it is
+var gripe := SPIT
+var grievance := -1  # what there is to complain about, once they have tasted it
+var aside := Vector3.INF  # where they go to eat, out of the way of the next one
 var patience := 0.0
 var emote := E_NONE
 var timer := 0.0
 var hunger := 0.0
 var pause := 0.0
+var buyer := true  # ever wants anything to eat. Host only
+var scene := 0  # which one of Life they are in. Host only
+var act := IDLE
 var filth := 0
+var spoiler := -1  # who ruined what they ate. Host only
+var caught := false  # it from somebody else, instead of eating it. Host only
 var poison := false  # ate something it should not have
 var owner_slot := -1  # who served it last, or who raised it
 var fuse := -1.0
@@ -48,12 +67,17 @@ var _path := PackedVector3Array()
 var _step := 0
 var _goal := Vector3.INF
 var _repath := 0.0
+var _layout := 0  # how the carts stood when the way was found
 var _person: Person
 var _built := ""
 var _icons: Array[Sprite3D] = []
 var _bar: MeshInstance3D
 var _bomb: MeshInstance3D
 var _heap: MeshInstance3D
+var _meal: MeshInstance3D
+var _phone: MeshInstance3D
+var _acted := IDLE
+var _meal_of := -1
 var _last := Vector3.ZERO
 
 
@@ -77,6 +101,8 @@ func setup(i: int) -> void:
 	_bar.set_surface_override_material(0, Art.unique("grain", 0.0, 0.8))
 	_bomb = Geo.put(_seen, Props.mesh("bomb"), Vector3(0, 1.15, -0.42))
 	_heap = Geo.put(_seen, Props.mesh("heap"))
+	_meal = Geo.put(_seen, null, Vector3(0, 1.1, -0.42))
+	_phone = Geo.put(_seen, Props.mesh("phone"))
 	visible = false
 
 
@@ -92,7 +118,11 @@ func spawn(new_kind: int, at: Vector3, new_look: int) -> void:
 	order = randi() % 4
 	emote = E_NONE
 	poison = false
+	spoiler = -1
+	caught = false
 	owner_slot = -1
+	grievance = -1
+	aside = Vector3.INF
 	fuse = -1.0
 	timer = 0.0
 	shove = Vector3.ZERO
@@ -100,6 +130,9 @@ func spawn(new_kind: int, at: Vector3, new_look: int) -> void:
 	shrugs = 0
 	grudge = 0.0
 	pause = 0.0
+	buyer = true
+	scene = 0
+	act = IDLE
 	hunger = randf_range(1.0, 10.0)
 	stairs = 0.0
 	way_out = randi() % 10
@@ -151,31 +184,44 @@ func walk(town: Town, goal: Vector3, speed: float, delta: float, push := Vector3
 	if slow > 0.0:
 		speed *= Rules.CURRY_SLOW
 	_repath -= delta
+	if _layout != town.layout:  # somebody parked a cart: does the way still lead anywhere?
+		_layout = town.layout
+		var from := position
+		for i in range(_step, _path.size()):
+			if not town.line_clear(from, _path[i], true):
+				_path.clear()
+				break
+			from = _path[i]
 	if goal.distance_to(_goal) > 0.7 and _repath <= 0.0 or _path.is_empty():
 		if town.searches <= 0:  # everybody goes home at the same moment; let them set off one after the other
 			return false
 		town.searches -= 1
 		_goal = goal
 		_repath = 0.6
-		_path = town.path(position, goal) if not town.stroll_clear(position, goal) else PackedVector3Array([goal])
+		_path = town.path(position, goal, true) if not town.stroll_clear(position, goal, town.crowd) else PackedVector3Array([goal])
 		_step = 0
 		if _path.is_empty():
 			return true
-	if _step >= _path.size():
-		return Vector2(goal.x - position.x, goal.z - position.z).length() < 0.5
+	if _step >= _path.size():  # as close as it gets
+		return true
 	var to := _path[_step] - position
 	to.y = 0
-	if to.length() < 0.18:
+	var last := _step == _path.size() - 1
+	if to.length() < (0.18 if last else 0.35):
 		_step += 1
-		return _step >= _path.size() and position.distance_to(goal) < 0.5
-	var move := to.normalized() * minf(speed * delta, to.length()) + push * delta
-	var next := position + move
-	if town.is_free(next) or not town.is_free(position):
+		return last
+	# Others may slow them down and send them round, but never stop them.
+	var way := to.normalized()
+	var held_back := -push.dot(way) - speed * 0.5
+	if held_back > 0.0:
+		push += way * held_back
+	var next := position + way * minf(speed * delta, to.length()) + push * delta
+	if town.is_free(next, true) or not town.is_free(position, true):
 		position = next
 	else:
-		position += to.normalized() * minf(speed * delta, to.length())
+		position += way * minf(speed * delta, to.length())
 	face(to, delta)
-	return false
+	return last and to.length() < 0.45
 
 
 func face(direction: Vector3, delta: float) -> void:
@@ -183,11 +229,35 @@ func face(direction: Vector3, delta: float) -> void:
 		rotation.y = lerp_angle(rotation.y, atan2(-direction.x, -direction.z), 1.0 - exp(-delta * 9.0))
 
 
+## Acting out what they think of the food.
+func _gesture() -> void:
+	var served := timer > GRIPE_DROP[gripe]
+	_person.pose = Person.CARRY if served else Person.WALK
+	_person.kick = 0.0
+	match gripe:
+		SPIT:
+			if timer < 1.9 and timer > 1.2:
+				_person.pose = Person.SPIT
+		THROW:
+			if timer < 1.15 and timer > 1.0:
+				_person.swing()
+		STOMP:
+			if timer < 1.9:
+				_person.pose = Person.RANT
+				_person.kick = absf(sin((1.9 - timer) * PI / 0.45))
+		KICK:
+			_person.pose = Person.RANT
+			_person.kick = clampf(1.0 - absf(timer - 0.9) * 4.0, 0.0, 1.0)
+		RANT: _person.pose = Person.SCOLD  # one hand still has the food
+		FUME: _person.pose = Person.RANT
+		SHRUG: _person.pose = Person.CARRY if timer > 1.2 else Person.SHRUG
+
+
 func pack_into(out: PackedFloat32Array) -> void:
 	if state == OFF:
 		return
 	# Small whole numbers are folded together to keep each update inside one network packet.
-	out.append_array(PackedFloat32Array([index + kind * 64 + state * 256, look + order * 64 + emote * 256 + int(fuse >= 0.0) * 4096 + int(state == DEAD and poison) * 8192, position.x, position.z, rotation.y, patience if state == QUEUE else (timer if state == SICK else stairs)]))
+	out.append_array(PackedFloat32Array([index + kind * 64 + state * 256, look + order * 64 + emote * 256 + int(fuse >= 0.0) * 4096 + int(state == DEAD and poison) * 8192, position.x, position.z, rotation.y, patience if state == QUEUE else (timer if state == SICK else (gripe * 10 + clampf(timer, 0.0, 9.0) if state == COMPLAIN else stairs + (act * 10 if state == WANDER else 0)))]))
 
 
 func unpack(d: PackedFloat32Array, k: int) -> void:
@@ -206,8 +276,10 @@ func unpack(d: PackedFloat32Array, k: int) -> void:
 	_pace = position.distance_to(net_position) * Player.CATCH_UP
 	net_yaw = d[k + 4]
 	patience = d[k + 5]
-	timer = d[k + 5]
-	stairs = d[k + 5] if state in [WANDER, LEAVE] else 0.0
+	timer = fmod(d[k + 5], 10.0) if state == COMPLAIN else d[k + 5]
+	gripe = int(d[k + 5]) / 10 if state == COMPLAIN else SPIT
+	stairs = fmod(d[k + 5], 10.0) if state in [WANDER, LEAVE] else 0.0
+	act = int(d[k + 5]) / 10 if state == WANDER else IDLE
 	poison = a / 256 == DEAD and b >= 8192
 
 
@@ -237,14 +309,31 @@ func refresh(delta: float, server: Stall, host_side := true) -> void:
 	_last = here.origin
 	_person.speed = lerpf(_person.speed, minf(moved / maxf(delta, 0.001), 9.0), 1.0 - exp(-delta * 12.0))
 	_person.pose = Person.WALK
+	var doing := act if state == WANDER and kind == CUSTOMER else IDLE
+	if doing != _acted:
+		_acted = doing
+		if doing == HIT:
+			_person.swing()
+	_phone.visible = doing in [PHONE, FILM]
+	if _phone.visible:
+		_phone.position = Vector3(0.17, 1.6, -0.06) if doing == PHONE else Vector3(0, 1.45, -0.56)
+		_phone.rotation = Vector3(0.2, PI / 2, 0) if doing == PHONE else Vector3(0, 0, PI / 2)
 	match state:
+		WANDER: _person.pose = [Person.WALK, Person.TALK, Person.LAUGH, Person.WAVE, Person.RANT, Person.WALK, Person.DEAD, Person.CHEER, Person.DANCE, Person.SIT, Person.PHONE, Person.FILM, Person.PEER][doing]
 		DEAD: _person.pose = Person.DEAD
 		SICK: _person.pose = Person.WALK if timer > SICK_PURGE else (Person.SQUAT if int(timer / 0.9) % 2 == 0 and timer > SICK_SWELL else Person.VOMIT)
 		FLEE: _person.pose = Person.SCARED
 		STUN: _person.pose = Person.STUN
 		EAT: _person.pose = Person.CARRY
+		COMPLAIN: _gesture()
 	if kind == ZOMBIE and state != DEAD:
 		_person.pose = Person.ZOMBIE_WALK
+	if state != COMPLAIN:
+		_person.kick = 0.0
+	_meal.visible = kind == CUSTOMER and (state == EAT or state == COMPLAIN and timer > GRIPE_DROP[gripe])
+	if _meal.visible and _meal_of != order:
+		_meal_of = order
+		_meal.mesh = Props.mesh("dish:%d" % order)
 	_unseen += delta
 	var eye := get_viewport().get_camera_3d()
 	if eye == null or not eye.is_position_behind(here.origin + Vector3.UP) or eye.global_position.distance_squared_to(here.origin) < 64.0:

@@ -50,6 +50,7 @@ func _ready() -> void:
 			wrong[i] = maxf(wrong[i], _wrong_way(row[i].corpse))
 			loose = maxf(loose, worst[i])
 			bent = maxf(bent, wrong[i])
+	_check("nothing is left hanging where a torso was (%d)" % _ghosts(row[5].corpse), _ghosts(row[5].corpse) == 0)
 	_check("what is not cut stays together (%.0f cm)" % (loose * 100), loose < 0.09)
 	_check("knees and elbows bend the right way (%.2f)" % bent, bent < 0.45)
 	await _wait(4.0)
@@ -69,6 +70,26 @@ func _ready() -> void:
 	game.gore.blast(row[3].position, 6.0)
 	await _wait(0.3)
 	await _shot("4_blast")
+
+	# A limb that came down on a cart does not stay up there when the cart goes.
+	var cart: Stall = game.stalls[1]
+	cart.position = SPOT + Vector3(6, 0, -6)
+	var bits: Ragdoll = row[5].corpse
+	bits.wake()
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	for i in range(1, Ragdoll.PIECES):
+		bits._bodies[i].global_position = cart.position + Vector3(-0.8 + 0.16 * i, 1.6, 0)
+		bits._bodies[i].linear_velocity = Vector3.ZERO
+		bits._bodies[i].angular_velocity = Vector3.ZERO
+	await _wait(3.0)
+	var up := range(1, Ragdoll.PIECES).filter(func(i: int) -> bool: return bits._now[i].origin.y > 0.7).size()
+	await _shot("8_on_cart")
+	cart.position += Vector3(0, 0, 9)
+	await _wait(4.0)
+	await _shot("9_cart_gone")
+	var hanging := range(1, Ragdoll.PIECES).filter(func(i: int) -> bool: return bits._now[i].origin.y > 0.5).size()
+	_check("nothing floats when the cart is gone (%d were on it, %d still up)" % [up, hanging], up > 0 and hanging == 0)
 
 	# Collected, or its time is up: it goes.
 	var body := row[1].corpse
@@ -159,6 +180,11 @@ func _apart(b: Ragdoll) -> float:
 			var up := Ragdoll.PARENT[i]
 			worst = maxf(worst, (b._now[up] * (b._rest[i].origin - b._rest[up].origin)).distance_to(b._now[i].origin))
 	return worst
+
+
+## Cut ends that belong to a torso that is no longer there.
+func _ghosts(b: Ragdoll) -> int:
+	return b._stumps.filter(func(s: Array) -> bool: return s[1] == Ragdoll.TORSO).size() if b.cuts & Ragdoll.GIB else 0
 
 
 func _wrong_way(b: Ragdoll) -> float:

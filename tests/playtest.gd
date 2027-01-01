@@ -33,7 +33,7 @@ func _ready() -> void:
 	for i in 3:
 		_aim(cart.to_global(Props.slot_pos(i)))
 		await _wait(0.25)
-		if Rules.CHARS[who].prep:
+		if Rules.CHARS[who].prep and who != Rules.TITO:
 			game.primary(true)
 			await _wait(Rules.CHARS[who].prep_seconds * 0.5)
 			if i == 1:
@@ -44,14 +44,19 @@ func _ready() -> void:
 			game.primary(true)
 		await _wait(0.4)
 	_aim(cart.to_global(Props.slot_pos(1)))
-	await _wait(Rules.CHARS[who].from - 0.9 if who != Rules.FIZZ else 0.3)
+	await _wait(Rules.CHARS[who].from - 0.9)
 	await _shot("cooking")
 	for turn in 2:
 		for i in 3:
-			if cart.cook[i][0] > 0.0 and cart.tray.size() < 4 and who != Rules.FIZZ:
+			if cart.cook[i][0] > 0.0 and cart.tray.size() < 4:
 				_aim(cart.to_global(Props.slot_pos(i)))
 				await _wait(0.12)
 				game.primary(true)
+				if who == Rules.TITO:
+					await _wait(Rules.CHARS[who].prep_seconds * 0.75)
+					if i == 1:
+						await _shot("prep")
+					game.primary(false)
 		await _wait(Rules.CHARS[who].from + 0.2 if Rules.CHARS[who].flip else 0.1)
 	for i in 100:
 		if game.front_customer(0):
@@ -98,7 +103,7 @@ func _ready() -> void:
 	_aim(foe.position + Vector3(0, 1.2, 0))
 	await _wait(0.15)
 	game.send("ability")
-	if who == Rules.FIZZ:
+	if who == Rules.TITO:
 		await _wait(1.2)
 		_aim(foe.position + Vector3(0, 1.2, 0))
 		game.send("ability_up")

@@ -16,7 +16,6 @@ func _ready() -> void:
 	await get_tree().create_timer(0.5).timeout
 	game.hud.process_mode = Node.PROCESS_MODE_DISABLED
 	game.hud.hide()
-	Rules.abilities = true
 	if role == "host":
 		game.host(1, 1, 0)
 		game._seat(1, Rules.RAJ, true)  # so that Frank gets a free seat
@@ -33,9 +32,15 @@ func _ready() -> void:
 		while left > 0.0 and game.peers.values().has(2):
 			await get_tree().create_timer(0.1).timeout
 			left -= 0.1
-			if me.driving:
-				me.xp = 700.0
-				me.ult = 100.0
+			if game.truck.on and game.truck.s < 40.0:
+				game.truck.s = 60.0
+				game.truck.stop = 64.0
+				game.truck.at = Town.on_lane(0, 60.0).origin
+			if game.truck.open and not ready_ult:
+				for id: String in ["smash", "plane"]:
+					game.grant(2, Augments.find(id))
+				game.tiers.assign([Augments.SILVER, Augments.SILVER, Augments.SILVER])
+				me.xp = Rules.LEVELS[1]
 				ready_ult = true
 			if leaping > 0.0 and me.leap <= 0.0 and me.state == Player.OK:
 				print("%s: the host saw it land" % ("PASS" if leaping > 1.5 else "FAIL"))
@@ -44,7 +49,7 @@ func _ready() -> void:
 						game._kill_npc(n, -1, false, Vector3(5, 5, 2), 1 << Ragdoll.HEAD)
 						break
 			leaping = me.leap
-			used_ult = used_ult or ready_ult and me.ult < 50.0
+			used_ult = used_ult or ready_ult and me.waits[2] > 1.0
 			if used_ult and not game.tornado.on and me.state == Player.OK and game._last_chaos.is_empty():
 				game.start_chaos("tornado")
 				game.tornado.at = me.position + Vector3(6, 0, 0)
@@ -62,6 +67,11 @@ func _wait_for(what: String, condition: Callable, seconds := 15.0) -> void:
 		await get_tree().create_timer(0.1).timeout
 		left -= 0.1
 	var ok: bool = condition.call()
+	failed = failed or not ok
+	print("%s: %s" % ["PASS" if ok else "FAIL", what])
+
+
+func _say(what: String, ok: bool) -> void:
 	failed = failed or not ok
 	print("%s: %s" % ["PASS" if ok else "FAIL", what])
 
@@ -122,23 +132,16 @@ func _play() -> void:
 	await get_tree().create_timer(0.4).timeout
 	game.send("cart")
 	await _wait_for("pushing the cart", func() -> bool: return stall.carried and me.pushing, 3.0)
-	# Steal the food truck and drive it, with the host watching.
+	# Get into the back of the food truck.
 	game.send("cart")
 	await _wait_for("parked the cart", func() -> bool: return not stall.carried, 3.0)
 	await _wait_for("the food truck is in town", func() -> bool: return game.truck.on, 20.0)
-	me.place(game.truck.at + Vector3(-1.8, 0, 0).rotated(Vector3.UP, game.truck.yaw))
+	await _wait_for("it stops", func() -> bool: return game.truck.still, 20.0)
+	me.place(game.truck_back())
+	game.grab_mouse(false)  # nobody at the keyboard
 	await get_tree().create_timer(0.2).timeout
-	game.send("hold", 0, 0.0, "jack")
-	game.grab_mouse(false)  # nobody at the keyboard: the test does the steering
-	await _wait_for("jacked it", func() -> bool: return me.driving and game.truck.driver == 2, 4.0)
-	await get_tree().create_timer(0.3).timeout
-	var from: Vector3 = game.truck.at
-	for i in 60:
-		me.drive_speed = 8.0
-		await get_tree().physics_frame
-	await _wait_for("the host sees it drive", func() -> bool: return from.distance_to(game.truck.at) > 4.0, 2.0)
-	game.send("exit")
-	await _wait_for("got out", func() -> bool: return not me.driving and game.truck.driver == game.NOBODY and game.truck_gap(me.position) < 2.5, 3.0)
+	game.send("hold", 0, 0.0, "open")
+	await _wait_for("opened it up", func() -> bool: return game.truck.open, 4.0)
 	await get_tree().create_timer(0.3).timeout
 	game.send("hold", 0, 0.0, "unload")
 	await _wait_for("unloaded fresh food", func() -> bool: return me.carry == Rules.T_FRESH and game.truck.crates == Rules.TRUCK_CRATES - 1, 3.0)
@@ -148,9 +151,20 @@ func _play() -> void:
 	await _wait_for("put it away", func() -> bool: return me.carry == 0 and me.bag[1] == [Player.CRATE, Rules.T_FRESH, Rules.CRATE_SERVINGS], 2.0)
 	game.send("select", 1)
 	await _wait_for("took it out again", func() -> bool: return me.carry == Rules.T_FRESH, 2.0)
-	game._move_key(true)
-	game._move_key(false)
-	await _wait_for("leaps", func() -> bool: return me.position.y > 1.5 and me.move_cooldown > 6.0, 2.0)
+	await _wait_for("has augments", func() -> bool: return me.got("smash") and me.keys[2] == Augments.find("plane"), 3.0)
+	await _wait_for("and three more to choose from", func() -> bool: return me.offer.size() == 3, 3.0)
+	var first: int = me.offer[1]
+	game.send("reroll", 1)
+	await _wait_for("swaps one", func() -> bool: return me.offer.size() == 3 and me.offer[1] != first and me.rerolled == 2, 3.0)
+	var second: int = me.offer[1]
+	game.send("reroll", 1)
+	await get_tree().create_timer(0.4).timeout
+	_say("but only once", me.offer[1] == second)
+	game.send("augment", 2)
+	await _wait_for("takes one", func() -> bool: return me.offer.is_empty() and me.augs.size() == 3, 3.0)
+	game._power_key(1, true)
+	game._power_key(1, false)
+	await _wait_for("leaps", func() -> bool: return me.position.y > 1.5 and me.waits[1] > 6.0, 2.0)
 	await _wait_for("lands", func() -> bool: return me.position.y < 0.3, 3.0)
 	var dead := func() -> Array: return game.npcs.filter(func(n: Npc) -> bool: return n.corpse != null and n.corpse.cuts == 1 << Ragdoll.HEAD)
 	await _wait_for("somebody loses their head here too", func() -> bool: return not dead.call().is_empty(), 3.0)
@@ -158,13 +172,16 @@ func _play() -> void:
 	var lying: int = game.pickups.size()
 	game.send("drop")
 	await _wait_for("dropped it", func() -> bool: return me.carry == 0 and me.crates() == 0 and game.pickups.size() == lying + 1, 2.0)
-	await _wait_for("ultimate ready", func() -> bool: return me.ult >= 100.0, 2.0)
-	game.send("ult")
-	await _wait_for("called the plane", func() -> bool: return me.ult < 50.0 and game.hud.plane[1] > 0.0, 2.0)
+	game.send("power", 2)
+	await _wait_for("called the plane", func() -> bool: return me.waits[2] > 50.0 and game.hud.plane[1] > 0.0, 2.0)
 	await _wait_for("the tornado takes us", func() -> bool: return game.tornado.on and me.state == Player.SWEPT, 12.0)
 	var taken := me.position
+	var last := [taken, 0.0]  # where they were a moment ago, and the furthest they went at once
 	await _wait_for("up in the air", func() -> bool: return me.position.y > 3.0, 3.0)
-	await _wait_for("down somewhere else", func() -> bool: return me.state == Player.OK and me.position.y < 0.3 and me.position.distance_to(taken) > 12.0, 8.0)
+	await _wait_for("down somewhere else", func() -> bool:
+		last[1] = maxf(last[1], game.flat(me.position, last[0]))
+		last[0] = me.position
+		return me.state == Player.OK and me.position.y < 0.3 and last[1] > 12.0, 8.0)
 	print("landed at %s, taken at %s, state %d" % [me.position, taken, me.state])
 	await get_tree().create_timer(0.5).timeout
 	_check_still(me)

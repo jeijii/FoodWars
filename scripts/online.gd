@@ -11,7 +11,7 @@ signal found(games: Array)  # [{lobby, code, players}]
 const APP_ID := 480  # Valve's public test app. Swap in our own once we have one.
 ## App 480 is shared with everyone else who is testing, so our lobbies carry this key and searches ask for it.
 const GAME_KEY := "foodwars-b61e7d94-2f0c-4a7b-9c53-e8a1d7f0364a"
-const VERSION := "11"  # raise it when the network messages change, so mismatched builds cannot meet
+const VERSION := "16"  # raise it when the network messages change, so mismatched builds cannot meet
 const CODE_LETTERS := "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # no I, O, 0 or 1
 const LOBBY_PUBLIC := 2
 const EQUAL := 0

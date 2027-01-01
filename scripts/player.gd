@@ -12,12 +12,12 @@ const LOOK := 0.0023  # radians per dot of mouse, times the sensitivity
 const EYE := 1.62
 const DUCK_EYE := 0.95
 const DUCK_SPEED := 2.6
-const DRIVE_SPEED := 11.5
 
 signal landed  # after a leap
 
 enum { OK, DEAD, STUN, TIED, SWEPT }
 enum { EMPTY, CRATE, WEAPON }
+enum { NOTHING, BOMB, REMOTE }  # out of the pockets of whoever has the bomb
 const CATCH_UP := 15.0  # how fast others close in on where the last update put them: a little slower than updates come
 const BAG := 4  # number keys; the first is always bare hands and the tool of the trade
 
@@ -47,17 +47,32 @@ var weapon: int:
 var ammo: int:
 	get: return bag[held][2]
 	set(value): bag[held][2] = value
-var ult := 0.0  # 0..100
-var ult_time := 0.0  # while it lasts
+var spew := 0.0  # seconds left of throwing up or worse
 var fuel := 100.0
-var charge := -1.0  # seconds the ability has been held, -1 when it is not
-var cooldown := 0.0  # of the attack
-var move_cooldown := 0.0
+var charge := -1.0  # seconds one of the three keys has been held for something that wants that, -1 when it is not
+var charging := 0  # which key that is
+var augs: Array[int] = []  # what they chose, by number in Augments.ALL. Change it with set_augs
+var owns := {}  # the same by name. The cart looks at this too, so it stays the same dictionary
+var keys: Array[int] = [-1, -1, -1]  # which of them the three keys set off
+var waits: Array[float] = [0.0, 0.0, 0.0]  # and how long until they do so again
+var offer: Array[int] = []  # what there is to choose from right now
+var rerolled := 0  # which of those have been swapped already, one bit each
+var shown: Array[int] = []  # everything they were offered at this level. Host only
+var seen: Array[int] = []  # and at the one before. Host only
+var chosen := 0  # how many levels they have chosen something for. Host only
+var guise := 0  # dressed up as a customer: one more than which
+var rat := false
+var armed := false  # their bomb is lying somewhere
+var gadget := NOTHING  # in hand, instead of what `held` says
+var trap := -1  # the bin they did something to last
+var roach := 0.0  # until they can get up again
+var kit := 0.0  # until the next delivery
+var sold := 0  # tacos, for Tuesdays
 var block := 0.0  # seconds left of spinning noodles
 var slow := 0.0  # seconds left of being stuck in curry
 var jet := false  # flying on gas
 var leap := 0.0  # Frank is in the air, and will come down hard
-var dash := 0.0  # while Fizz hurts whoever he touches
+var dash := 0.0  # while Tito hurts whoever he touches
 var dashed := {}  # who he dashed into -> how much longer it counts
 var beat := 0.0  # time to the next bit of vomit or gas
 var parried := 0.0  # so that a hail of hits makes one sound
@@ -79,21 +94,6 @@ var sprint := false
 var jump := false
 var pitch := 0.0
 var pushing := false
-var drive_yaw := 0.0  # which way the truck points; the mouse only looks around
-var drive_speed := 0.0
-## At the wheel of the food truck, with a body of that size.
-var driving := false:
-	set(value):
-		if value == driving:
-			return
-		driving = value
-		drive_yaw = rotation.y
-		drive_speed = 0.0
-		var shape: CapsuleShape3D = _collider.shape
-		shape.radius = 1.05 if value else 0.34
-		shape.height = 5.2 if value else 1.8
-		_collider.position.y = 1.05 if value else 0.9
-		_collider.rotation = Vector3(PI / 2 if value else 0.0, 0, 0)
 var cooking := false
 var net_position := Vector3.ZERO
 var net_yaw := 0.0
@@ -112,11 +112,14 @@ var _hop := 0.0  # upwards when it ends
 var _swoop := 0.0  # up first and down later, to clear benches and the like
 var _course_for := 1.0
 var _leaping := -1.0
+var _tail: MeshInstance3D  # and the rest of the rat
+var _worn := -1  # what `_person` is dressed as
 var _collider: CollisionShape3D
 var _person: Person
 var _held: MeshInstance3D
 var _crate: MeshInstance3D
 var _tag: Label3D
+var _bull: Sprite3D  # for whoever has the most money
 var _built := -1
 var _last := Vector3.ZERO
 var _previous := Vector3.ZERO
@@ -155,6 +158,8 @@ func setup(index: int) -> void:
 	for i in 6:
 		g.loft("food", [[0, 0.3, 0.24], [0.05, 0.3, 0.24]], 9, Vector3(0, 0.75 + 0.12 * i, 0), Color(1.0, 0.85, 0.5), Vector2(4, 1), Vector3(0.1 * sin(i * 2.0), 0, 0.12 * cos(i * 3.0)), false)
 	_ropes = g.attach(_seen)
+	_tail = Geo.put(_seen, Props.mesh("rat"))
+	_tail.visible = false
 	_tag = Label3D.new()
 	_tag.font = Hud.font()
 	_tag.font_size = 40
@@ -164,6 +169,12 @@ func setup(index: int) -> void:
 	_tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_tag.modulate = Rules.COLORS[index].lightened(0.3)
 	_seen.add_child(_tag)
+	_bull = Sprite3D.new()
+	_bull.texture = Art.tex("icon_target")
+	_bull.pixel_size = 0.0045
+	_bull.position.y = 0.42
+	_bull.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_tag.add_child(_bull)
 	camera = Camera3D.new()
 	camera.fov = Settings.value("fov")
 	camera.near = 0.04
@@ -189,8 +200,6 @@ func setup(index: int) -> void:
 func set_active(value: bool) -> void:
 	active = value
 	visible = value
-	if not value:
-		driving = false
 	_collider.disabled = not value
 
 
@@ -202,12 +211,12 @@ func make_local() -> void:
 func fall(gore: Gore, push: Vector3, cuts: int) -> void:
 	if _built != who:
 		return
+	_dress(0)
 	corpse = gore.drop(_person, Person.CHARS[who], push, cuts)
 
 
 func respawn(at: Vector3) -> void:
 	ducking = false
-	driving = false
 	settle()
 	hp = Rules.HP
 	state = OK
@@ -217,7 +226,6 @@ func respawn(at: Vector3) -> void:
 	fuel = 100.0
 	hold_kind = ""
 	empty_bag()
-	ult_time = 0.0
 	hurt_ago = 99.0
 	place(at)
 
@@ -240,18 +248,20 @@ func settle() -> void:
 	leap = 0.0
 	dash = 0.0
 	dashed.clear()
-	ult_time = 0.0
-	cooldown = 0.0
-	move_cooldown = 0.0
+	spew = 0.0
+	guise = 0
+	rat = false
+	gadget = NOTHING
+	charge = -1.0
 
 
 ## Throwing up or worse, in a straight line.
 func spewing() -> bool:
-	return ult_time > 0.0 and who in [Rules.RAJ, Rules.FIZZ] and state == OK and not pushing and not driving
+	return spew > 0.0 and state == OK and not pushing
 
 
 func thrusting() -> bool:
-	return who == Rules.RAJ and (jet_held if is_local else jet) and fuel > 0.5 and state == OK and not pushing
+	return got("jet") and (jet_held if is_local else jet) and fuel > 0.5 and state == OK and not pushing
 
 
 ## A leap ends on the ground. A dash or a noodle goes in a straight line for so many seconds.
@@ -328,25 +338,79 @@ func seen_at() -> Vector3:
 	return _previous.lerp(position, Engine.get_physics_interpolation_fraction()) if is_local else position
 
 
-func heading() -> float:
-	return drive_yaw if is_local and driving else rotation.y
-
-
 func eye() -> Vector3:
-	return position + Vector3(0, DUCK_EYE if ducking else EYE, 0)
+	return position + Vector3(0, Rules.RAT_EYE if rat else (DUCK_EYE if ducking else EYE), 0)
 
 
 ## How far up a bullet still hits.
 func tall() -> float:
-	return 1.2 if ducking else 1.9
+	return 0.5 if rat else (1.2 if ducking else 1.9)
 
 
 func level() -> int:
 	return Rules.level_of(xp)
 
 
-func has(part: String) -> bool:
-	return Rules.has(xp, part)
+func got(augment: String) -> bool:
+	return owns.has(augment)
+
+
+func set_augs(list: Array[int]) -> void:
+	augs = list
+	owns.clear()
+	for i in list:
+		owns[Augments.ALL[i].id] = true
+	keys = Augments.on_keys(list)
+
+
+## Which key sets this one off, or -1.
+func key_of(augment: String) -> int:
+	for k in 3:
+		if keys[k] >= 0 and Augments.ALL[keys[k]].id == augment:
+			return k
+	return -1
+
+
+## Can they use it this second, as far as waiting goes?
+func ready_for(augment: String) -> bool:
+	var k := key_of(augment)
+	return k >= 0 and waits[k] <= 0.0
+
+
+## Nothing left of any of it, for a new match or a new cook.
+func forget() -> void:
+	set_augs([])
+	waits.fill(0.0)
+	offer.clear()
+	shown.clear()
+	seen.clear()
+	rerolled = 0
+	chosen = 0
+	armed = false
+	trap = -1
+	roach = 0.0
+	kit = 0.0
+	sold = 0
+	guise = 0
+	rat = false
+	gadget = NOTHING
+
+
+## Holding the salsa bottle, rather than something that ticks.
+func shaking() -> bool:
+	return charge >= 0.0 and keys[charging] >= 0 and Augments.ALL[keys[charging]].id == "shaker"
+
+
+## What the right hand holds, as Hands sees it.
+func grip_now() -> int:
+	return Hands.SAUCE if shaking() else ([weapon, Hands.BOMB, Hands.REMOTE][gadget])
+
+
+func held_mesh() -> Mesh:
+	var grip := grip_now()
+	if grip >= Hands.SAUCE:
+		return Props.mesh(["sauce", "bomb", "remote"][grip - Hands.SAUCE])
+	return Props.weapon(weapon) if weapon > 0 else Props.hand_tool(who)
 
 
 ## Busy ruining somebody's food: 1 or 2, like the filth it leaves.
@@ -369,11 +433,11 @@ func _unhandled_input(event: InputEvent) -> void:
 func _read_input() -> void:
 	var x := 0.0
 	var z := 0.0
-	if get_parent().mouse_grabbed:
+	if get_parent().mouse_grabbed or get_parent().picker.visible:  # choosing something is no reason to stand still
 		x = float(Settings.held("right")) - float(Settings.held("left"))
 		z = float(Settings.held("back")) - float(Settings.held("forward"))
 		jump = Settings.held("jump")
-		ducking = Settings.held("duck", "move" if has("move") else "")
+		ducking = Settings.held("duck", "move" if keys[1] >= 0 else "")
 		sprint = Settings.held("sprint") and not ducking
 	wish = (Basis(Vector3.UP, rotation.y) * Vector3(x, 0, z)).normalized()
 
@@ -382,9 +446,6 @@ func _physics_process(delta: float) -> void:
 	if not active or not (is_local or is_bot):
 		return
 	_previous = position
-	if driving:
-		_drive(delta)
-		return
 	if state == SWEPT:
 		_whirl(delta)
 		return
@@ -403,10 +464,10 @@ func _physics_process(delta: float) -> void:
 		return
 	var top := SPRINT if sprint and hold_kind.is_empty() else SPEED
 	if pushing:
-		top = PUSH_SPEED
+		top = PUSH_SPEED * (Rules.WHEELS if got("wheels") else 1.0)
 	elif carry > 0:
 		top = CARRY_SPEED
-	top *= 1.0 - 0.06 * maxi(crates() - 1, 0)
+	top *= (1.0 - 0.06 * maxi(crates() - 1, 0)) * (Rules.SHOES if got("shoes") else 1.0) * (Rules.RAT_SPEED if rat else 1.0)
 	if ducking:
 		top = minf(top, DUCK_SPEED)
 	if slow > 0.0:
@@ -472,26 +533,6 @@ func _whirl(delta: float) -> void:
 	velocity = Vector3.ZERO
 
 
-func _drive(delta: float) -> void:
-	var gas := 0.0
-	var steer := 0.0
-	if is_local and state == OK and get_parent().mouse_grabbed:
-		gas = float(Settings.held("forward")) - 0.5 * float(Settings.held("back"))
-		steer = float(Settings.held("left")) - float(Settings.held("right"))
-	drive_speed = move_toward(drive_speed, gas * DRIVE_SPEED, delta * (18.0 if gas * drive_speed < 0.0 else 8.0))
-	var turn := steer * clampf(drive_speed / 5.0, -1.0, 1.0) * 1.6 * delta
-	drive_yaw += turn
-	rotation.y += turn
-	_collider.rotation.y = drive_yaw - rotation.y
-	var ahead := Vector3(-sin(drive_yaw), 0, -cos(drive_yaw))
-	velocity = ahead * drive_speed + Vector3(0, velocity.y - GRAVITY * delta, 0)
-	move_and_slide()
-	if is_on_wall():
-		var went := get_real_velocity().dot(ahead)
-		if absf(went) < absf(drive_speed):
-			drive_speed = lerpf(drive_speed, went, 0.3)
-
-
 func follow(delta: float) -> void:
 	if position.distance_to(net_position) > 7.0:
 		position = net_position
@@ -504,9 +545,9 @@ func refresh(delta: float, sfx: Sfx) -> void:
 		return
 	if _built != who:
 		_built = who
-		_person.build(Person.CHARS[who])
-		_held = Geo.put(_person.hand, null)
+		_worn = -1
 		view.build(who)
+	_dress(guise)
 	var here := _glide.between(position, rotation.y) if is_local or is_bot else transform
 	_seen.transform = transform.affine_inverse() * here if is_bot else Transform3D.IDENTITY
 	var moved := Vector2(here.origin.x - _last.x, here.origin.z - _last.z).length()
@@ -515,18 +556,26 @@ func refresh(delta: float, sfx: Sfx) -> void:
 	_steps += moved
 	if _steps > 1.9:
 		_steps = 0.0
-		if position.y < 0.2 and not driving and not ducking:
+		if position.y < 0.2 and not ducking:
 			sfx.play("step", position, -10.0, 1.5)
 	var business := relieving()
 	var cart: Stall = get_parent().stalls[hold_index] if business else null
 	if corpse and (not is_instance_valid(corpse) or state != DEAD and corpse.age > 0.7):
 		corpse = null  # it stays, but it is not us any more
 		_drama = 0.0
-	_person.visible = (not is_local or business > 0) and not driving and not corpse
-	_tag.visible = not is_local and state != DEAD and not ducking
+	_person.visible = (not is_local or business > 0) and not corpse and not rat
+	_tail.visible = rat and not is_local and state != DEAD
+	if _tail.visible:  # scurrying
+		var hurry := minf(speed / 5.0, 1.0)
+		_tail.position.y = absf(sin(Time.get_ticks_msec() * 0.025)) * 0.05 * hurry
+		_tail.rotation.y = sin(Time.get_ticks_msec() * 0.018) * 0.16 * hurry
+	(_collider.shape as CapsuleShape3D).height = 0.7 if rat else 1.8
+	_collider.position.y = 0.35 if rat else 0.9
+	_tag.visible = not is_local and state != DEAD and not ducking and not rat and guise == 0
 	_tag.text = nick
-	_tag.position.y = 3.6 if driving else 2.15
-	_crate.visible = carry > 0 and not is_local
+	_bull.visible = get_parent().target == slot
+	_tag.position.y = 2.15
+	_crate.visible = carry > 0 and not is_local and not rat
 	if carry > 0:
 		_crate.mesh = Props.mesh("crate:%d" % carry)
 	_ropes.visible = state == TIED and not is_local
@@ -548,9 +597,10 @@ func refresh(delta: float, sfx: Sfx) -> void:
 			_person.look_pitch = -0.5 if business == 1 else 0.15
 		_person.animate(delta)
 		if _held:
-			_held.visible = carry == 0 and not pushing and business == 0
-			_held.mesh = Props.mesh("longsausage") if _slap > 0.0 else (Props.weapon(weapon) if weapon > 0 else Props.hand_tool(who))
-			_held.transform = Transform3D(Hands.hung(), Vector3(-0.012, 0, 0)) * (Transform3D.IDENTITY if _slap > 0.0 else Hands.hold(who, weapon))
+			_held.visible = carry == 0 and not pushing and business == 0 and (guise == 0 or weapon > 0 or gadget > 0)
+			var grip := grip_now()
+			_held.mesh = Props.mesh("longsausage") if _slap > 0.0 else held_mesh()
+			_held.transform = Transform3D(Hands.hung(), Vector3(-0.012, 0, 0)) * (Transform3D.IDENTITY if _slap > 0.0 else Hands.hold(grip))
 	_slap = maxf(_slap - delta, 0.0)
 	_person.drop_trousers(business == 2)
 	_perform(delta, sfx)
@@ -566,7 +616,7 @@ func refresh(delta: float, sfx: Sfx) -> void:
 	var amount := clampf(speed / 6.0, 0.0, 1.0) if is_on_floor() else 0.0
 	var at := seen_at()
 	_down = move_toward(_down, 1.0 if ducking else 0.0, delta * 7.0)
-	var height := lerpf(EYE, DUCK_EYE, smoothstep(0.0, 1.0, _down)) if state != DEAD else 0.35
+	var height := (Rules.RAT_EYE if rat else lerpf(EYE, DUCK_EYE, smoothstep(0.0, 1.0, _down))) if state != DEAD else 0.35
 	camera.position = at + Vector3(0, height + sin(_bob * 2.0) * 0.035 * amount, 0)
 	var jolt := shake * 0.05 * Settings.value("shake")
 	camera.rotation = Vector3(pitch + randf_range(-1, 1) * jolt, rotation.y + randf_range(-1, 1) * jolt,
@@ -574,7 +624,7 @@ func refresh(delta: float, sfx: Sfx) -> void:
 	camera.fov = lerpf(camera.fov, Settings.value("fov") + (8.0 if sprint and speed > 6.0 else 0.0), 1.0 - exp(-delta * 8.0))
 	view.refresh(delta, self, _bob, amount)
 	# Step outside to watch the performance. Moving the mouse circles round it.
-	_drama = move_toward(_drama, 1.0 if business or driving or corpse else 0.0, delta * 3.5)
+	_drama = move_toward(_drama, 1.0 if business or corpse else 0.0, delta * 3.5)
 	if business:
 		var middle: Vector3 = _person.global_position.lerp(cart.to_global(Props.target(cart.who)), 0.45)
 		middle.y = _person.global_position.y + 0.8 if business == 2 else 1.15
@@ -595,22 +645,22 @@ func refresh(delta: float, sfx: Sfx) -> void:
 		if wall:
 			behind = body.lerp(wall.position, 0.88)
 		_drama_from = Transform3D(Basis.looking_at(body - behind), behind)
-	elif driving:
-		var cab := at + Vector3(0, 2.3, 0)
-		var behind := cab + Vector3(0, 0, 1).rotated(Vector3.UP, rotation.y) * 7.5 + Vector3(0, clampf(1.6 - pitch * 6.0, -1.5, 7.0), 0)
-		var query := PhysicsRayQueryParameters3D.create(cab, behind)
-		query.exclude = [get_rid()]
-		var wall := get_world_3d().direct_space_state.intersect_ray(query)
-		if wall:
-			behind = cab.lerp(wall.position, 0.9)
-		_drama_from = Transform3D(Basis.looking_at(cab - behind), behind)
 	if _drama > 0.0:
 		var k := smoothstep(0.0, 1.0, _drama)
 		camera.global_transform = Transform3D(Basis(camera.global_basis.get_rotation_quaternion().slerp(_drama_from.basis.get_rotation_quaternion(), k)), camera.global_position.lerp(_drama_from.origin, k))
 		view.visible = false
 
 
-## Spinning noodles, gas, and what comes out of people during an ultimate.
+## Puts on somebody else's face and clothes, or their own again for 0.
+func _dress(as_customer: int) -> void:
+	if _worn == as_customer:
+		return
+	_worn = as_customer
+	_person.build(Person.customer(as_customer - 1) if as_customer > 0 else Person.CHARS[who])
+	_held = Geo.put(_person.hand, null)
+
+
+## Spinning noodles, gas, and what comes out of people.
 func _perform(delta: float, sfx: Sfx) -> void:
 	_fan.visible = block > 0.0 and not is_local and state == OK
 	if _fan.visible:
@@ -643,8 +693,10 @@ func show_swing(ability: bool) -> void:
 
 
 func pack() -> PackedFloat32Array:
-	return PackedFloat32Array([active, who, position.x, position.y, position.z, rotation.y, pitch, hp, state, state_time, held, ult, ult_time, fuel, charge, cooldown,
-		pushing, cooking, hold_time / hold_need if not hold_kind.is_empty() else -1.0, relieving() + hold_index * 4, driving] + bag[1] + bag[2] + bag[3] + [move_cooldown, block, slow, jet, xp, ducking])
+	var three := func(list: Array[int]) -> Array:
+		return [list[0] if list.size() > 0 else -1, list[1] if list.size() > 1 else -1, list[2] if list.size() > 2 else -1]
+	return PackedFloat32Array([active, who, position.x, position.y, position.z, rotation.y, pitch, hp, state, state_time, held, spew, charging, fuel, charge, rerolled,
+		pushing, cooking, hold_time / hold_need if not hold_kind.is_empty() else -1.0, relieving() + hold_index * 4, ducking] + bag[1] + bag[2] + bag[3] + [block, slow, jet, xp, guise, int(rat) + 2 * int(armed) + 4 * gadget, trap] + waits + three.call(augs) + three.call(offer))
 
 
 func unpack(d: PackedFloat32Array) -> void:
@@ -660,22 +712,37 @@ func unpack(d: PackedFloat32Array) -> void:
 	state = int(d[8])
 	state_time = d[9]
 	held = int(d[10])
-	ult = d[11]
-	ult_time = d[12]
+	spew = d[11]
+	charging = int(d[12])
 	for i in range(1, BAG):
 		bag[i] = [int(d[18 + i * 3]), int(d[19 + i * 3]), int(d[20 + i * 3])]
-	move_cooldown = d[30]
-	block = d[31]
-	slow = d[32]
-	jet = d[33] > 0.5
-	xp = d[34]
+	block = d[30]
+	slow = d[31]
+	jet = d[32] > 0.5
+	xp = d[33]
+	guise = int(d[34])
+	rat = int(d[35]) % 2 == 1
+	armed = int(d[35]) / 2 % 2 == 1
+	gadget = int(d[35]) / 4
+	trap = int(d[36])
+	var three := func(from: int) -> Array[int]:
+		var list: Array[int] = []
+		for i in 3:
+			if d[from + i] >= 0.0:
+				list.append(int(d[from + i]))
+		return list
+	for i in 3:
+		waits[i] = d[37 + i]
+	var mine: Array[int] = three.call(40)
+	if mine != augs:
+		set_augs(mine)
+	offer = three.call(43)
 	if not is_local:
-		ducking = d[35] > 0.5
+		ducking = d[20] > 0.5
 	fuel = d[13]
 	charge = d[14]
-	cooldown = d[15]
+	rerolled = int(d[15])
 	pushing = d[16] > 0.5
-	driving = d[20] > 0.5
 	cooking = d[17] > 0.5
 	hold_kind = ["busy", "pee", "poo"][int(d[19]) % 4] if d[18] >= 0.0 else ""
 	hold_index = int(d[19]) / 4 if int(d[19]) % 4 else 0

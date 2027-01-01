@@ -166,7 +166,7 @@ static func tornado(parent: Node3D) -> Node3D:
 
 
 static func put_junk(node: Node3D, i: int) -> MeshInstance3D:
-	return Geo.put(node, Props.mesh(["crate:1", "sausage", "mine", "giblet:5", "bowl:0", "clipboard", "can"][i % 7]))
+	return Geo.put(node, Props.mesh(["crate:1", "sausage", "mine", "giblet:5", "bowl:0", "clipboard", "sauce"][i % 7]))
 
 
 static func spin(node: Node3D) -> void:
@@ -380,6 +380,21 @@ func shell(from: Vector3, velocity: Vector3) -> void:
 	_shells.append({"node": node, "v": velocity, "t": 0.0})
 
 
+## A plain hot dog, end over end.
+func toss(from: Vector3, velocity: Vector3) -> void:
+	var node := Geo.put(self, Props.mesh("dish:0"), from)
+	node.scale = Vector3.ONE * 1.4
+	_shells.append({"node": node, "v": velocity, "t": 0.0, "spin": 14.0, "end": 4.0})
+
+
+## It hit something.
+func land(at: Vector3) -> void:
+	for s in _shells:
+		if s.has("spin") and s.node.position.distance_to(at) < 5.0:
+			s.end = 0.0
+			return
+
+
 ## A hot dog with wings on its way down.
 func plane(target: Vector3, seconds: float) -> void:
 	play_flat("plane", 2.0, maxf(stream("plane").get_length() - seconds, 0.0))  # it gets louder up to the end
@@ -405,6 +420,7 @@ func _process(delta: float) -> void:
 		var s := _shells[i]
 		s.t += delta
 		s.node.position += s.v * delta
+		s.node.rotation.x += s.get("spin", 0.0) * delta
 		s.v.y -= s.get("fall", 0.0) * delta
 		if s.t > s.get("end", 4.0):
 			s.node.queue_free()

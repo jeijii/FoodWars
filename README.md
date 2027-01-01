@@ -12,7 +12,7 @@ Open the folder in Godot 4.8 and press F5. On Windows, `play.cmd` does it for yo
 Your cart starts empty, so look for trash worth digging in first: only some of it is, and it runs out. The pot at the bottom right, and the food on the cart itself, show what is left.
 Ruined food looks normal: if your customers start exploding, look at your food, hold R and restock.
 
-The more you serve, the higher your level. Levels will unlock abilities later; for now they only count.
+The more you serve and sabotage, the higher your level. Every level up is a choice of three augments.
 
 Each part of the street gets tired of your food and pays less, so push the cart (G) somewhere hungrier. Tab shows the map and what each place pays.
 Trash is always in the same 21 spots, but which of them have food changes. Dumpsters in the alleys hold the most.
@@ -26,8 +26,8 @@ It starts quiet and gets busier for ten minutes. Later on there are guns too, hi
 
 ## What is switched off
 
-Abilities, disasters, the inspector, the bomber and power-ups are off while the basics are being worked out. They still work: set
-`abilities`, `disasters`, `inspector`, `bomber` or `powerups` to `true` at the top of `scripts/rules.gd`. Everyone who plays together needs the same settings.
+Disasters, the inspector, the bomber and power-ups are off while the basics are being worked out. They still work: set
+`disasters`, `inspector`, `bomber` or `powerups` to `true` at the top of `scripts/rules.gd`. Everyone who plays together needs the same settings.
 
 ## Making a finished game to share
 
@@ -44,26 +44,43 @@ The game is not signed with a paid certificate, so both systems warn about it th
 * Mac: try to open it, then System Settings > Privacy & Security > Open Anyway
 * Windows: More info > Run anyway
 
-## Abilities (switched off for now)
+## The street
 
-Everyone has three, unlocked at levels 2, 3 and 5. The lobby explains them, and so does H during a match. The ultimate fills up by itself in two and a half minutes,
-and faster by serving and hitting people. They work on customers too, and hurting them costs you nothing.
-You lose money when rivals get at your cart: 1.5¢ when they hit, throw, splash or blow it up (at most once every 10 seconds), and 2¢ to 4¢
-for every customer who explodes from food they ruined.
+Only half the people in the street ever want food. The rest are out to chat, dance, argue, sit in the sun or film whatever went wrong.
+
+Look both ways. Drivers honk once, wait four seconds and then drive on over whoever is in the road. Some do not brake at all.
+
+## Levels and augments
+
+Serving customers earns levels, and so does sabotage: ruining somebody's food is worth as much as a perfect plate, and so is nearly every customer it blows up. You can level up three times a match. Each time you choose one of three augments:
+press B, then click a card or press 1, 2 or 3. Every card can be rerolled once. The match goes on meanwhile, and you can keep walking.
+
+Augments are bronze, silver or gold. Which one is up to chance, with better odds at every level, but it is the same for everyone. Some work by
+themselves, others go on the right mouse button, C or V. Nearly every
+choice has something for sabotage in it. Everybody can get the common ones, and each character has a few of their own; the lobby
+shows those. `AUGMENTS.md` lists them all. You keep them when you die, and a new match starts without.
+
+Augments work on customers too, and hurting them costs you nothing.
+
+## Sabotage
+
+What your rivals lose to sabotage is yours:
+
+* 1.5¢ when you hit, throw, splash, steal or blow up their cart (at most once every 10 seconds)
+* 2¢ for every customer who explodes from food you peed in, 4¢ if it was poo. Only you are told that it was your work
+
+Whoever has the most money, from 10¢ on, has a target on them: over their head, on their cart and on the map. Sabotage on the target pays double,
+but costs them no more than usual. When somebody reaches 80¢, everybody hears that they are about to win.
+
 Customers put up with two plain punches in a row, so a stray click while serving does no harm. The third one hurts.
 
-| | Attack (right click) | Movement or block (C) | Ultimate (V) |
-| --- | --- | --- | --- |
-| **Frank**, hot dogs | Glizzy slap: a big swing that sends people and carts flying | Hulk smash: jump to where you look and land hard | Glizzy Airlines: a giant flying hot dog lands where you look. Hurts Frank too |
-| **Lee**, noodles | Noodle hook: reels people in (tied up, if from behind), or pulls Lee to a wall, roof or the ground | Noodle spin: blocks everything and sends it back | Boil over: steam that leaves rivals a thin gap to look through. Lee sees everything |
-| **Raj**, naan | Curry spray: a puddle that slows and burns | Bean based diet: hold to fly on gas, which knocks out whoever stays in it | Projectile vomit: a straight line through everyone |
-| **Fizz**, drinks | Shaken can: shake as long as you like. Longer is further, with less and less to gain | Water dash: hurts who you go through. Free again if one of them dies | Relieve: a jet that hurts and washes people away |
+Fresh food sells for nearly double, and there is only one way to get it: out of the back of the food truck. It drives up the street
+and stops for 20 seconds on each side. Stand behind it, hold E to open the doors, then hold E for every crate. There are four in it, for
+whoever is quickest. When it drives off, the doors shut.
 
-Always on: Frank is pushed only half as far, Lee cooks bodies, Raj raises customers who exploded, and Fizz cannot burn anything.
-
-Fresh food sells for nearly double, and there is only one way to get it: jack the food truck. Walk up to it and hold E to throw
-the driver out, drive it (WASD) to your cart, get out (E) and unload it crate by crate (hold E). Anyone can take it from you,
-and it gets towed away after 100 seconds.
+Customers let you know when something is wrong. Raw, burnt, badly made, not what they ordered, or too slow: they say which, and spit it out,
+throw it at your cart, stamp on it, kick the cart, or shout at you. So-so food gets a shrug. None of it costs you money, but they are not back
+for a while. Food that a rival has ruined tastes fine at first, so this never gives that away.
 
 ## Ragdolls and gore
 
@@ -84,7 +101,7 @@ How much of it there is, and for how long, is at the "The dead" part of `scripts
 
 ## Changing the words
 
-Every word the game shows is in `text.cfg`: names, ability descriptions, buttons, messages, the help page. Open it in any text editor,
+Every word the game shows is in `text.cfg`: names, augments, buttons, messages, the help page. Open it in any text editor,
 change what comes after an `=`, save, and start the game again. Parts in `{braces}` are filled in by the game.
 A missing or broken line does not stop anything; the game shows the name of the line instead and says so in the log.
 Messages about a match are written by the host, so everyone reads the host's wording there.
@@ -151,15 +168,15 @@ and the sound. It is kept on your own computer, in `user://settings.cfg`.
 
 | Key | Does |
 | --- | --- |
-| WASD, Shift, Space | Move, sprint, jump, or drive the truck. Mash Space when tied up |
+| WASD, Shift, Space | Move, sprint, jump. Mash Space when tied up |
 | Left click | Use whatever part of your cart you aim at; anywhere else, hit or shoot |
 | Ctrl, or C | Duck |
 | Right click | Your attack (off for now) |
 | C, or a side button on the mouse | Your movement or block (off for now). Raj: hold it |
-| V | Your ultimate, when the bar is full (off for now) |
+| Right click, C, V | Your augments, if they need a key |
+| B | Choose an augment after a level |
 | 1 2 3 4, mouse wheel | Your tool, and three pockets for crates and weapons |
-| E | Serve, load, pick up. Hold to dig in bins, throw the truck driver out, or unload the truck. While driving: get out |
-| F (hold) | At a parked truck: drive it |
+| E | Serve, load, pick up. Hold to dig in bins, or to open the food truck and take what is in it |
 | E or F (hold) | At a rival's cart: pee or poo in the food. F takes longer, but costs them double |
 | G | Push the cart, or park it |
 | R (hold) | Looking at your food: throw the batch away, or swap it for the crate you are holding |
@@ -191,10 +208,14 @@ The customers are downloaded models. They are CC0 (public domain). `tools/make_p
     godot --path . res://tests/stock_test.tscn -- <folder>           empty start and stock levels, with pictures
     godot --path . res://tests/sabotage_test.tscn -- <folder>        both ways to ruin food, with pictures
     godot --path . res://tests/skins_test.tscn -- <folder>           the skin editor (keeps its files in that folder)
-    godot --path . res://tests/truck_test.tscn -- <folder>           jacking, driving and unloading the food truck
+    godot --path . res://tests/truck_test.tscn -- <folder>           the food truck: opening the back and taking crates
+    tests/quiet/run.sh res://tests/life_test.tscn -- <folder>        what people do in the street, and what traffic does to them
+    tests/quiet/run.sh res://tests/complain_test.tscn -- <folder>    what customers do when they do not like the food
+    godot --headless --path . res://tests/crowd_test.tscn -- 330     whether anybody on foot gets stuck
     godot --path . res://tests/street_test.tscn -- <folder>          levels, trash, hidden guns, traffic, ducking, cooking keys
     godot --path . res://tests/chaos_test.tscn -- <folder>           pockets, opening hours and disasters
-    godot --path . res://tests/abilities_test.tscn -- <folder>       every ability and `text.cfg` (add 0 to 3 for one character)
+    godot --path . res://tests/abilities_test.tscn -- <folder>       every attack among the augments, and `text.cfg` (add 0 to 3 for one character)
+    godot --path . res://tests/augment_test.tscn -- <folder>         choosing augments, and all the other ones
     godot --path . res://tests/gore_test.tscn -- <folder>            ragdolls, lost limbs and how long bodies stay
     python3 tests/models_test.py                                     the model maker
     godot --path . res://tests/speed.tscn                            frame times

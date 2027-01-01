@@ -12,10 +12,10 @@ const ROOM := {"trash_bin": AABB(Vector3(-0.88, 0, -0.56), Vector3(1.76, 1.6, 1.
 const ASSETS := {"trash_bin": "the big street bin you dig in", "bench": "street bench", "planter": "stone planter with leaves", "lamp_post": "street lamp", "tree": "palm tree",
 	"truck": "the food truck, front to -Z", "car": "parked cars", "plane": "the giant flying hot dog, front to -Z",
 	"crate": "crate of ingredients (or crate_1 scraps, crate_2 mystery meat, crate_3 fresh)", "storage": "bigger storage power-up", "fast": "chilli power-up", "price": "price power-up coin",
-	"sausage": "raw sausage on the grill and in the tub", "noodles": "noodles in the pot", "dough": "naan dough", "ball": "ball of raw food in the tub",
-	"dish_frank": "finished hot dog", "dish_lee": "finished noodle bowl", "dish_raj": "finished naan", "dish_fizz": "finished drink",
-	"bottle_0": "ketchup bottle", "bottle_1": "mustard bottle", "bowl_0": "bowl of scallions", "bowl_1": "bowl of eggs", "bowl_2": "bowl of curry", "bowl_3": "bowl of chutney", "bowl_4": "bowl of ice", "bowl_5": "bowl of lemon",
-	"tongs": "Frank's tool, points to -Z", "ladle": "Lee's tool, points to -Z", "peel": "Raj's tool, points to -Z", "can": "Fizz's tool",
+	"sausage": "raw sausage on the grill and in the tub", "noodles": "noodles in the pot", "dough": "naan dough", "tortilla": "tortilla on the griddle and in the tub", "ball": "ball of raw food in the tub",
+	"dish_frank": "finished hot dog", "dish_lee": "finished noodle bowl", "dish_raj": "finished naan", "dish_tito": "finished taco",
+	"bottle_0": "ketchup bottle", "bottle_1": "mustard bottle", "bowl_0": "bowl of scallions", "bowl_1": "bowl of eggs", "bowl_2": "bowl of curry", "bowl_3": "bowl of chutney", "bowl_4": "bowl of salsa", "bowl_5": "bowl of limes",
+	"tongs": "Frank's tool, points to -Z", "ladle": "Lee's tool, points to -Z", "peel": "Raj's tool, points to -Z", "knife": "Tito's tool, points to -Z", "sauce": "the bottle Tito shakes",
 	"pistol": "gun, points to -Z", "rocket": "rocket launcher, points to -Z", "shell": "flying rocket, points to -Z", "mine": "land mine", "bomb": "the bomber's bomb", "clipboard": "the inspector's clipboard"}
 
 var _job := {}

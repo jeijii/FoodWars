@@ -1,6 +1,6 @@
 class_name Spew
 extends Node3D
-## A thick stream from a player to whatever is in the way: Raj's vomit, or Fizz's jet. Only for show.
+## A thick stream from a player to whatever is in the way: Raj's vomit, or Tito's jet. Only for show.
 
 const BEADS := 170
 const LUMPS := 90

@@ -71,9 +71,13 @@ func _process(delta: float) -> void:
 		return
 	_tidy = 0.25
 	_forget()
+	var falling := bodies.filter(func(b: Ragdoll) -> bool: return b.moving).size()
 	for body in bodies:
 		body.left -= 0.25
 		if body.left <= 0.0:
 			body.vanish()
 		elif not body.gone():
 			body.person.check_detail()
+			if not body.moving and falling < Rules.RAGDOLLS_MAX and body.hangs():
+				body.wake()
+				falling += 1

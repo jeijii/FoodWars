@@ -48,18 +48,16 @@ func _ready() -> void:
 	_check("some turns up somewhere else", game.bins.size() - game.bins.count(0) == full and game.bins[spot] == 0)
 
 	# Levels.
-	_check("starts at level 1, without abilities", me.level() == 1 and not me.has("attack"))
-	me.ult = 0.0
-	game.act(0, "ability")
-	game.act(0, "move")
-	_check("nothing happens on the ability keys", me.cooldown <= 0.0 and me.move_cooldown <= 0.0)
+	_check("starts at level 1, without augments", me.level() == 1 and me.augs.is_empty() and me.offer.is_empty())
+	for k in 3:
+		game.act(0, "power", k)
+	_check("nothing happens on the three keys", me.waits.max() <= 0.0)
 	me.xp = Rules.LEVELS[1] - 1.0
 	game._learn(0, 2.0)
 	_check("serving levels up", me.level() == 2)
 	_check("the bar starts again", Rules.level_progress(me.xp) < 0.05 and Rules.level_progress(99999.0) == 1.0)
-	Rules.abilities = true
-	_check("abilities follow the levels once they are on", me.has("attack") and not me.has("move") and not me.has("ult"))
-	Rules.abilities = false
+	await _wait(0.1)
+	_check("and there is something to choose", me.offer.size() == 3)
 
 	# Cooking works as it always did: the toppings are clicked, and Q only drops things.
 	me.place(cart.station())

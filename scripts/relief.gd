@@ -144,6 +144,6 @@ func _poo(done: float, person: Person, target: Vector3, away: Vector3, cart: Sta
 			if one.global_position.y < target.y:
 				_landed = i + 1
 				one.visible = false
-				var wet := cart.who in [Rules.LEE, Rules.FIZZ]
+				var wet := cart.who == Rules.LEE
 				sfx.play("plop" if wet else "splat", target, 4.0, 2.0)
 				sfx.burst(target, Color(0.4, 0.24, 0.12), 12, 2.4, 0.07, 0.5)

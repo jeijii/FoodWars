@@ -16,6 +16,7 @@ var _wrists := {}
 var _swing := 0.0
 var _ability := 0.0
 var _poke := 0.0
+var carving := false
 var _sway := Vector2.ZERO
 var _bend := Vector2.ZERO
 
@@ -69,9 +70,10 @@ func _grip(arm: MeshInstance3D, pose: int) -> void:
 				g.cylinder("grain", 0.014, 0.0135, at + Vector3(0.0285 * fat, 0.0125, 0.045), Color(1.1, 1.1, 1.0), 8, -1.0, Vector3(0, 0, -PI / 2 + 0.3))
 			Rules.LEE:
 				_band(g, "cloth", at, 0.02, 0.05, fat, Color(0.78, 0.16, 0.14))
-			Rules.FIZZ:
-				_band(g, "cloth", at, 0.028, 0.012, fat, Color(0.95, 0.4, 0.7))
-				_band(g, "cloth", at, 0.046, 0.012, fat, Color(0.35, 0.8, 0.4))
+			Rules.TITO:
+				_band(g, "cloth", at, 0.022, 0.014, fat, Color(0.86, 0.16, 0.12))
+				_band(g, "cloth", at, 0.036, 0.014, fat, Color(1.0, 0.95, 0.85))
+				_band(g, "cloth", at, 0.05, 0.014, fat, Color(0.1, 0.5, 0.28))
 		_arms[key] = g.build()
 	arm.mesh = _arms[key]
 
@@ -97,7 +99,7 @@ func poke() -> void:
 
 
 func refresh(delta: float, p: Player, bob: float, amount: float) -> void:
-	visible = p.state != Player.DEAD
+	visible = p.state != Player.DEAD and not (p.rat and p.weapon == 0 and p.gadget == 0)
 	_swing = maxf(_swing - delta * 3.4, 0.0)
 	_ability = maxf(_ability - delta * 2.2, 0.0)
 	_poke = maxf(_poke - delta * 5.0, 0.0)
@@ -110,7 +112,8 @@ func refresh(delta: float, p: Player, bob: float, amount: float) -> void:
 	var left := Vector3(-0.34, -0.56, -0.4)
 	var left_turn := Vector3(0.25, -0.25, 0)
 	var carrying := p.carry > 0
-	var pose := Hands.grip(_who, p.weapon)
+	var held := p.grip_now()
+	var pose := Hands.grip(held)
 	var pose_left := Hands.FIST
 	_crate.visible = carrying
 	if carrying:
@@ -145,12 +148,12 @@ func refresh(delta: float, p: Player, bob: float, amount: float) -> void:
 		_fan.rotation.z -= delta * 26.0
 		right = Vector3(0.1, -0.2, -0.6)
 	_tool.visible = not _fan.visible and not carrying and not p.pushing and not sausage and not whip and p.state == Player.OK
-	_tool.mesh = Props.weapon(p.weapon) if p.weapon > 0 else Props.hand_tool(_who)
+	_tool.mesh = p.held_mesh()
 	if sausage or whip:
 		pose = Hands.FIST
 	_grip(_right, pose)
 	_grip(_left, pose_left)
-	_tool.transform = _wrists[pose] * Hands.hold(_who, p.weapon)
+	_tool.transform = _wrists[pose] * Hands.hold(held)
 	if p.weapon == Rules.W_MINE and pose == Hands.OPEN and not carrying:  # on the flat of the hand
 		right_turn.z = -1.45
 	if _swing > 0.0:
@@ -167,9 +170,12 @@ func refresh(delta: float, p: Player, bob: float, amount: float) -> void:
 		right_turn = Vector3(0.1, lerpf(-1.1, 1.2, smoothstep(0.1, 0.75, u)), 0)
 	elif whip:
 		right += Vector3(-0.12, 0.12, -0.2) * sin(_ability * PI)
-	if p.charge >= 0.0:
-		if _who == Rules.FIZZ:
-			right += Vector3(-0.1, 0.1 + sin(Time.get_ticks_msec() * 0.05) * 0.06 * (0.4 + 1.6 * Rules.fizz(p.charge)), 0)
+	if p.shaking():
+		right += Vector3(-0.1, 0.1 + sin(Time.get_ticks_msec() * 0.05) * 0.06 * (0.4 + 1.6 * Rules.shaken(p.charge)), 0)
+	if carving:  # sawing away
+		var t := Time.get_ticks_msec() * 0.022
+		right += Vector3(-0.15, 0.03, -0.1 + 0.06 * sin(t))
+		right_turn += Vector3(-0.1, 0.5, 0.35)
 	if _poke > 0.0:
 		right += Vector3(-0.1, -0.03, -0.17) * sin(_poke * PI)
 		right_turn.x -= 0.4 * sin(_poke * PI)

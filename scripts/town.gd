@@ -58,6 +58,9 @@ const SIGN_THEATER := 5
 static var _lane: Curve3D
 
 var grid := AStarGrid2D.new()
+var crowd := AStarGrid2D.new()  # the same, less whatever is parked on it: this is what people on foot go by
+var layout := 0  # goes up when something is parked or taken away
+var _parked := {}  # what is parked -> the squares it takes up
 var footprints: Array[Rect2] = []  # for the map
 var sun: DirectionalLight3D
 var env: Environment
@@ -75,13 +78,14 @@ var _shown: Array[int] = []
 
 func _ready() -> void:
 	_random.seed = 7
-	grid.region = Rect2i(0, 0, int(HALF_X * 2 / CELL), int(HALF_Z * 2 / CELL))
-	grid.cell_size = Vector2(CELL, CELL)
-	grid.offset = Vector2(-HALF_X + CELL / 2, -HALF_Z + CELL / 2)
-	grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
-	grid.default_compute_heuristic = AStarGrid2D.HEURISTIC_OCTILE
-	grid.default_estimate_heuristic = AStarGrid2D.HEURISTIC_OCTILE
-	grid.update()
+	for map: AStarGrid2D in [grid, crowd]:
+		map.region = Rect2i(0, 0, int(HALF_X * 2 / CELL), int(HALF_Z * 2 / CELL))
+		map.cell_size = Vector2(CELL, CELL)
+		map.offset = Vector2(-HALF_X + CELL / 2, -HALF_Z + CELL / 2)
+		map.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+		map.default_compute_heuristic = AStarGrid2D.HEURISTIC_OCTILE
+		map.default_estimate_heuristic = AStarGrid2D.HEURISTIC_OCTILE
+		map.update()
 	_sky()
 	_ground()
 	_houses()
@@ -93,6 +97,10 @@ func _ready() -> void:
 	for bin in BINS:
 		_bin(bin)
 	_close_off()
+	for y in grid.region.size.y:
+		for x in grid.region.size.x:
+			crowd.set_point_solid(Vector2i(x, y), grid.is_point_solid(Vector2i(x, y)))
+			crowd.set_point_weight_scale(Vector2i(x, y), grid.get_point_weight_scale(Vector2i(x, y)))
 	for square: Vector3i in _streetscape:
 		var node := (_streetscape[square] as Geo).attach(self)
 		if square.y == 0:
@@ -180,8 +188,41 @@ func _center(cell: Vector2i) -> Vector3:
 	return Vector3(p.x, 0, p.y)
 
 
-func is_free(at: Vector3) -> bool:
-	return absf(at.x) < HALF_X - 0.6 and absf(at.z) < HALF_Z - 0.6 and not grid.is_point_solid(_cell(at))
+## With `on_foot`, parked carts and the truck are in the way as well.
+func is_free(at: Vector3, on_foot := false) -> bool:
+	return absf(at.x) < HALF_X - 0.6 and absf(at.z) < HALF_Z - 0.6 and not (crowd if on_foot else grid).is_point_solid(_cell(at))
+
+
+## Something this big is parked here now, so people walk round it.
+func park(what: Object, at: Vector3, yaw: float, half: Vector2) -> void:
+	var taken: Array[Vector2i] = []
+	var middle := _cell(at)
+	var far := ceili(half.length() / CELL) + 1
+	for x in range(-far, far + 1):
+		for y in range(-far, far + 1):
+			var c := middle + Vector2i(x, y)
+			if not grid.is_in_boundsv(c):  # half round the corner, off the edge of the map
+				continue
+			var d := (_center(c) - at).rotated(Vector3.UP, -yaw)
+			if absf(d.x) < half.x and absf(d.z) < half.y:
+				taken.append(c)
+	if _parked.get(what) == taken:
+		return
+	unpark(what)
+	_parked[what] = taken
+	layout += 1
+	for c in taken:
+		crowd.set_point_solid(c, true)
+
+
+func unpark(what: Object) -> void:
+	if not _parked.has(what):
+		return
+	var left: Array = _parked[what]
+	_parked.erase(what)
+	layout += 1
+	for c: Vector2i in left:
+		crowd.set_point_solid(c, grid.is_point_solid(c) or _parked.values().any(func(t: Array) -> bool: return c in t))
 
 
 ## The same place, but not beyond the edge of the map.
@@ -198,9 +239,10 @@ static func on_road(at: Vector3) -> bool:
 	return absf(at.z) < KERB and absf(at.x) < CORNER + 3.0 or absf(at.x) > CORNER + 3.0
 
 
-func nearest_free(at: Vector3) -> Vector3:
+func nearest_free(at: Vector3, on_foot := false) -> Vector3:
+	var map := crowd if on_foot else grid
 	var c := _cell(at)
-	if not grid.is_point_solid(c):
+	if not map.is_point_solid(c):
 		return inside(at)
 	for r in range(1, 24):
 		var best := Vector3.INF
@@ -209,28 +251,29 @@ func nearest_free(at: Vector3) -> Vector3:
 				if maxi(absi(x), absi(y)) != r:
 					continue
 				var p := c + Vector2i(x, y)
-				if grid.is_in_boundsv(p) and not grid.is_point_solid(p) and _center(p).distance_squared_to(at) < best.distance_squared_to(at):
+				if map.is_in_boundsv(p) and not map.is_point_solid(p) and _center(p).distance_squared_to(at) < best.distance_squared_to(at):
 					best = _center(p)
 		if best != Vector3.INF:
 			return best
 	return Vector3.ZERO
 
 
-func line_clear(a: Vector3, b: Vector3) -> bool:
+func line_clear(a: Vector3, b: Vector3, on_foot := false) -> bool:
+	var map := crowd if on_foot else grid
 	var steps := int(a.distance_to(b) / 0.25) + 1
 	for i in steps + 1:
-		if grid.is_point_solid(_cell(a.lerp(b, float(i) / steps))):
+		if map.is_point_solid(_cell(a.lerp(b, float(i) / steps))):
 			return false
 	return true
 
 
 ## Nothing in between, and it does not lead across the road where there is no crossing, unless you are on the road already.
-func stroll_clear(a: Vector3, b: Vector3) -> bool:
+func stroll_clear(a: Vector3, b: Vector3, map := grid) -> bool:
 	var steps := int(a.distance_to(b) / 0.25) + 1
 	var jaywalking := grid.get_point_weight_scale(_cell(a)) > 1.0
 	for i in steps + 1:
 		var cell := _cell(a.lerp(b, float(i) / steps))
-		if grid.is_point_solid(cell) or not jaywalking and grid.get_point_weight_scale(cell) > 1.0:
+		if map.is_point_solid(cell) or not jaywalking and grid.get_point_weight_scale(cell) > 1.0:
 			return false
 	return true
 
@@ -238,10 +281,13 @@ func stroll_clear(a: Vector3, b: Vector3) -> bool:
 var searches := 0  # how many more customers may look for a way in this tick
 
 
-func path(from: Vector3, to: Vector3) -> PackedVector3Array:
-	var start := nearest_free(from)
-	var goal := nearest_free(to)
-	var cells := grid.get_id_path(_cell(start), _cell(goal), true)
+func path(from: Vector3, to: Vector3, on_foot := false) -> PackedVector3Array:
+	var map := crowd if on_foot else grid
+	var start := nearest_free(from, on_foot)
+	var goal := nearest_free(to, on_foot)
+	var cells := map.get_id_path(_cell(start), _cell(goal), true)
+	if on_foot and (cells.is_empty() or cells[-1] != _cell(goal)):  # walled in by carts: squeeze past
+		return path(from, to)
 	var out := PackedVector3Array()
 	if cells.is_empty():
 		return out
@@ -257,7 +303,7 @@ func path(from: Vector3, to: Vector3) -> PackedVector3Array:
 		var far := i
 		var step := 16
 		while step > 0:
-			while far + step < points.size() and stroll_clear(here, points[far + step]):
+			while far + step < points.size() and stroll_clear(here, points[far + step], map):
 				far += step
 			step /= 2
 		here = points[far]

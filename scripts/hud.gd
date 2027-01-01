@@ -21,6 +21,7 @@ var _steamed := 0.0  # 0..1
 var win_shown := 0.0
 var _messages: Array[Dictionary] = []
 var _started := false
+var _looted := [0, 0.0]  # how much, and for how long to show it
 var _marked: Array[Rect2] = []  # where markers have been drawn this frame
 var _dug := false  # has found something in the rubbish before
 var _pot_level := 0.0
@@ -55,12 +56,14 @@ func begin() -> void:
 	message(Text.of("notes.start_1", {"money": Rules.cash(Rules.WIN_MONEY)}), -1)
 	message(Text.of("notes.start_2"), -1)
 	message(Text.of("notes.start_3"), -1)
+	message(Text.of("notes.start_4"), -1)
 
 
 func end() -> void:
 	_started = false
 	_messages.clear()
 	_banner = ["", "", 0.0]
+	_looted = [0, 0.0]
 	_splats.clear()
 	show_help = false
 	show_map = false
@@ -69,6 +72,11 @@ func end() -> void:
 func splatter(count: int, color: Color) -> void:
 	for i in count:
 		_splats.append({"at": Vector2(randf(), randf()), "size": randf_range(0.12, 0.42), "turn": randf() * TAU, "kind": randi() % 3, "color": color.lightened(randf() * 0.15), "t": 0.0})
+
+
+## Money out of somebody else's pocket.
+func loot(amount: int) -> void:
+	_looted = [(_looted[0] if _looted[1] > 1.0 else 0) + amount, 2.2]
 
 
 func message(words: String, slot: int) -> void:
@@ -81,6 +89,7 @@ func _process(delta: float) -> void:
 	hit = maxf(hit - delta * 5.0, 0.0)
 	win_shown += delta
 	_banner[2] -= delta
+	_looted[1] -= delta
 	plane[1] -= delta
 	_steamed = move_toward(_steamed, 1.0 if game.playing and game.steamed(game.players[game.my_slot]) else 0.0, delta * 2.5)
 	for m in _messages:
@@ -179,8 +188,10 @@ func _draw_panels() -> void:
 	_score()
 	_clock()
 	_draw_banner()
+	if _looted[1] > 0.0:
+		words(Vector2(size.x / 2, size.y * 0.63 - 26 * (2.2 - _looted[1])), "+" + Rules.cash(_looted[0]), 44, Color(0.5, 1.0, 0.4, clampf(_looted[1], 0.0, 1.0)), HORIZONTAL_ALIGNMENT_CENTER)
 	_status(me, stall)
-	if me.state != Player.DEAD and not me.driving:
+	if me.state != Player.DEAD:
 		_bag(me)
 	_prompts(me, stall)
 	_feed()
@@ -225,11 +236,15 @@ func _score() -> void:
 		var level: int = game.players[i].level()
 		_on.draw_rect(Rect2(18, y, 268, h), INK)
 		_on.draw_rect(Rect2(18, y, 268 * clampf(float(s.money) / Rules.WIN_MONEY, 0.0, 1.0), h), Rules.COLORS[i].darkened(0.15))
+		if s.money >= Rules.WIN_MONEY * Rules.ALMOST:  # nearly there
+			_on.draw_rect(Rect2(18, y, 268, h), Color(GOLD, 0.12 + 0.22 * absf(sin(Time.get_ticks_msec() * 0.005))))
 		_on.draw_rect(Rect2(18, y, 5, h), Rules.COLORS[i])
 		words(Vector2(32, y + h - 7), Text.of("hud.you", {"name": game.title(i)}) if mine else game.title(i), 22 if mine else 17)
 		words(Vector2(278, y + h - 7), Rules.cash(s.money, true), 24 if mine else 18, GOLD if mine else CREAM, HORIZONTAL_ALIGNMENT_RIGHT)
 		_on.draw_circle(Vector2(302, y + h / 2), h * 0.42, INK)
 		words(Vector2(302, y + h / 2 + 6), str(level), 16, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+		if i == game.target:
+			icon("target", Vector2(334, y + h / 2), h + 6)
 		y += h + 5
 
 
@@ -256,6 +271,8 @@ func _clock() -> void:
 	var here := Town.district(game.stalls[game.my_slot].position)
 	var rate: float = game.going_rate(here)
 	words(c + Vector2(0, 95), Text.of("hud.pays", {"place": Town.place_name(here), "percent": roundi(rate * 100)}) + ("   " + Text.of("hud.payday", {"seconds": ceili(game.double_left)}) if game.double_left > 0.0 else ""), 20, _rate_color(rate), HORIZONTAL_ALIGNMENT_CENTER)
+	if game.target == game.my_slot:
+		words(c + Vector2(0, 122), Text.of("hud.target_you"), 20, Color(1.0, 0.42, 0.32), HORIZONTAL_ALIGNMENT_CENTER)
 
 
 func announce(big: String, small: String) -> void:
@@ -336,6 +353,8 @@ func _map(me: Player) -> void:
 		var at: Vector2 = on.call(bin.at)
 		_on.draw_rect(Rect2(at - Vector2(5, 5), Vector2(10, 10)), Color(0.05, 0.05, 0.05))
 		_on.draw_rect(Rect2(at - Vector2(3.5, 3.5), Vector2(7, 7)), Color(1.0, 0.85, 0.2))
+	if me.trap >= 0:
+		_on.draw_circle(on.call(Town.BINS[me.trap].at), 7, Color(1.0, 0.25, 0.15))
 	if game.truck.on:
 		var at: Vector2 = on.call(game.truck.at)
 		_on.draw_rect(Rect2(at - Vector2(9, 9), Vector2(18, 18)), Color.BLACK)
@@ -348,6 +367,8 @@ func _map(me: Player) -> void:
 			var at: Vector2 = on.call(s.position)
 			_on.draw_rect(Rect2(at - Vector2(10, 7), Vector2(20, 14)), Color.BLACK)
 			_on.draw_rect(Rect2(at - Vector2(8, 5), Vector2(16, 10)), Rules.COLORS[s.slot])
+			if s.slot == game.target:
+				icon("target", at + Vector2(0, -24), 28)
 	var here: Vector2 = on.call(me.position)
 	var ahead := Vector2(-sin(me.rotation.y), -cos(me.rotation.y))
 	var across := Vector2(-ahead.y, ahead.x)
@@ -360,10 +381,7 @@ func _status(me: Player, stall: Stall) -> void:
 	var base := Vector2(20, size.y - 24)
 	bar(Rect2(base.x, base.y - 18, 230, 18), me.hp / Rules.HP, Color(0.85, 0.22, 0.18) if me.hp < 35 else Color(0.35, 0.75, 0.3))
 	words(base + Vector2(8, -2), "%d" % maxi(int(me.hp), 0), 17)
-	var info := Rules.CHARS[me.who]
 	_level(me, Vector2(base.x, base.y - 36))
-	if Rules.abilities:
-		_abilities(me, info, Vector2(base.x, base.y - 160))
 
 	# Stock and power-ups on the right.
 	var x := size.x - 24
@@ -383,54 +401,60 @@ func _status(me: Player, stall: Stall) -> void:
 		y -= 44
 
 
-## The level, how far it is to the next one, and a lock for each thing that comes with one.
+## The level, how far it is to the next one, and what was chosen at each.
 func _level(me: Player, at: Vector2) -> void:
 	var level := me.level()
 	var last := level >= Rules.LEVELS.size()
 	words(at + Vector2(0, -2), Text.of("hud.level", {"level": level}), 22, GOLD)
 	words(at + Vector2(230, -2), Text.of("hud.level_top") if last else "%d / %d" % [int(me.xp), Rules.LEVELS[level]], 15, CREAM, HORIZONTAL_ALIGNMENT_RIGHT)
 	bar(Rect2(at.x, at.y + 5, 230, 7), Rules.level_progress(me.xp), GOLD)
-	for need in range(2, Rules.LEVELS.size() + 1):
-		var r := Rect2(at + Vector2(59 * (need - 2), -76), Vector2(53, 46))
-		var open := level >= need
+	for i in Rules.LEVELS.size() - 1:
+		var r := Rect2(at + Vector2(80 * i, -104), Vector2(70, 70))
+		if i < me.augs.size():
+			_tile(r, me, me.augs[i])
+			continue
 		_on.draw_rect(r, INK)
-		_on.draw_rect(r, GOLD if open else Color(0.45, 0.4, 0.34), false, 2)
-		var c := r.position + Vector2(26, 19)
-		var color := GOLD if open else Color(0.62, 0.57, 0.5)
-		_on.draw_arc(c + Vector2(7.0 if open else 0.0, -4), 6, PI, TAU, 10, color, 3)  # a padlock, open or shut
-		_on.draw_rect(Rect2(c + Vector2(-9, -4), Vector2(18, 13)), color)
-		words(r.position + Vector2(26, 42), Text.of("hud.soon") if open else Text.of("hud.level_short", {"level": need}), 13, color, HORIZONTAL_ALIGNMENT_CENTER)
+		_on.draw_rect(r, Color(0.45, 0.4, 0.34), false, 2)
+		words(r.get_center() + Vector2(0, 7), Text.of("hud.level_short", {"level": i + 2}), 17, Color(0.62, 0.57, 0.5), HORIZONTAL_ALIGNMENT_CENTER)
+	if not me.offer.is_empty() and not game.picker.visible:
+		var color := Augments.COLORS[Augments.ALL[me.offer[0]].tier]
+		var beat := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.008)
+		_key(at + Vector2(115, -128 - 5 * beat), Settings.label("augment"), Text.of("hud.choose"), color.lerp(Color.WHITE, beat * 0.5))
 
 
-func _abilities(me: Player, info: Dictionary, at: Vector2) -> void:
-	# Three pictures: attack, movement or block, ultimate. They fill up from the bottom.
-	var shaking := me.charge >= 0.0
-	if me.has("attack"):
-		_tile(at, me, "attack", Settings.label("attack"), Rules.fizz(me.charge) if shaking else 1.0 - me.cooldown / info.cooldown, me.cooldown, shaking)
-	if shaking:
-		words(at + Vector2(35, -10), Text.of("hud.fly_distance", {"metres": roundi(Rules.fly_distance(me.charge))}), 24, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
-	var flies := me.who == Rules.RAJ
-	if me.has("move"):
-		_tile(at + Vector2(80, 0), me, "move", Settings.label("move"), me.fuel / 100.0 if flies else (me.block / Rules.SPIN_SECONDS if me.block > 0.0 else 1.0 - me.move_cooldown / info.move_cooldown), 0.0 if flies else me.move_cooldown, me.block > 0.0 or flies and me.fuel > 12.0)
-	var on := me.ult_time > 0.0
-	if me.has("ult"):
-		_tile(at + Vector2(160, 0), me, "ult", Settings.label("ult"), me.ult_time / maxf(info.ult_seconds, 0.1) if on else me.ult / 100.0, 0.0, on)
-
-
-## One ability. The dark part is what still has to come back, with the seconds left on top.
-func _tile(at: Vector2, me: Player, part: String, key: String, amount: float, wait: float, busy: bool) -> void:
-	var r := Rect2(at, Vector2(70, 70))
+## One augment. If it needs a key, that is in the corner, and the dark part is what still has to come back, with the seconds left on top.
+func _tile(r: Rect2, me: Player, augment: int) -> void:
+	var what := Augments.ALL[augment]
+	var k := me.keys.find(augment)
+	var wait := me.waits[k] if k >= 0 else 0.0
+	var amount: float = 1.0 - wait / maxf(what.get("wait", 0.0), 0.1)
+	var busy := false
+	match what.id:
+		"jet":
+			amount = me.fuel / 100.0
+			busy = me.fuel > 12.0
+		"shaker":
+			busy = me.shaking()
+			if busy:
+				amount = Rules.shaken(me.charge)
+				words(r.position + Vector2(35, -10), Text.of("hud.fly_distance", {"metres": roundi(Rules.fly_distance(me.charge))}), 24, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+		"bomb": busy = me.armed or me.gadget > 0
+		"spin": busy = me.block > 0.0
+		"vomit", "relieve": busy = me.spew > 0.0
+		"disguise": busy = me.guise > 0
+		"rat": busy = me.rat
 	var ready := amount >= 1.0 or busy
-	icon("%s_%s" % [Rules.CHARS[me.who].id, part], r.get_center(), 70, Color.WHITE if ready else Color(0.62, 0.6, 0.58))
+	icon(Augments.picture(augment), r.get_center(), r.size.x, Color.WHITE if ready else Color(0.62, 0.6, 0.58))
 	if amount < 1.0:
 		_on.draw_rect(Rect2(r.position + Vector2(3, 3), Vector2(64, 64 * (1.0 - clampf(amount, 0.0, 1.0)))), Color(0.03, 0.02, 0.02, 0.5 if busy else 0.72))
-	if wait > 0.0:
+	if wait > 0.0 and not busy:
 		words(r.get_center() + Vector2(0, 11), str(ceili(wait)), 32, CREAM, HORIZONTAL_ALIGNMENT_CENTER)
-	elif part == "ult" and not ready:
-		words(r.get_center() + Vector2(0, 9), "%d%%" % int(amount * 100), 22, Color(0.85, 0.78, 0.95), HORIZONTAL_ALIGNMENT_CENTER)
-	elif part == "ult":
+	elif busy and what.id != "jet":
 		var beat := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.01)
 		_on.draw_rect(r.grow(2.0 + 2.0 * beat), GOLD.lerp(Color(1.0, 0.4, 0.2), beat), false, 4)
+	if k < 0:
+		return
+	var key := Settings.label(Augments.KEYS[k])
 	var wide := font().get_string_size(key, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 10
 	_on.draw_rect(Rect2(r.end - Vector2(wide, 19), Vector2(wide, 19)), GOLD if ready else Color(0.5, 0.46, 0.4))
 	_on.draw_string(font(), r.end - Vector2(wide - 5, 4), key, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.1, 0.08, 0.06))
@@ -454,21 +478,27 @@ func _prompts(me: Player, stall: Stall) -> void:
 	if me.state == Player.STUN:
 		words(c + Vector2(0, 90), Text.of("hud.stunned"), 44, Color(0.75, 0.9, 0.3), HORIZONTAL_ALIGNMENT_CENTER)
 		return
+	if game.picker.visible:
+		return
 	if me.slow > 0.0:
 		words(c + Vector2(0, 120), Text.of("hud.in_curry"), 30, Color(1.0, 0.65, 0.2), HORIZONTAL_ALIGNMENT_CENTER)
 	if stall.ban > 0.0:
 		words(Vector2(c.x, 210), Text.of("hud.banned", {"seconds": ceili(stall.ban)}), 30, Color(1.0, 0.4, 0.3), HORIZONTAL_ALIGNMENT_CENTER)
-	if me.driving:
-		words(Vector2(c.x, y - 44), Text.of("hud.driving", {"crates": game.truck.crates, "seconds": ceili(game.truck.left)}), 24, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
-		_key(Vector2(c.x, y), Settings.label("walk"), Text.of("prompts.drive"))
-		_key(Vector2(c.x, y + 44), Settings.label("use"), Text.of("prompts.get_out"))
-		return
-	if stall.carried:
+	if me.pushing:
 		_key(Vector2(c.x, y), Settings.label("cart"), Text.of("prompts.park"))
 		return
 	if game.replacing and game.prep_slot < 0 and me.relieving() == 0:
 		_key(Vector2(c.x, y + 44), Settings.label("throw"), game.replacing)
 	if game.prep_slot >= 0 or me.relieving() > 0:
+		return
+	if me.gadget > 0:
+		var own := Settings.label(Augments.KEYS[maxi(me.key_of("bomb"), 0)])
+		var ways: Array = [[own, Text.of("prompts.bomb_away"), CREAM], [Settings.label("throw"), Text.of("prompts.bomb_throw"), GOLD], [Settings.label("click"), Text.of("prompts.bomb_place"), GOLD]]
+		if me.gadget == Player.REMOTE:
+			ways = [[own, Text.of("prompts.remote_away"), CREAM], [Settings.label("click"), Text.of("prompts.bomb_go"), Color(1.0, 0.4, 0.3)]]
+		for way: Array in ways:
+			_key(Vector2(c.x, y), way[0], way[1], way[2])
+			y -= 44
 		return
 	if not game.station.is_empty():
 		_key(Vector2(c.x, y), Settings.label("click"), game.station.text, GOLD)
@@ -478,6 +508,9 @@ func _prompts(me: Player, stall: Stall) -> void:
 			_key(Vector2(c.x, y), Settings.label("use_2"), game.focus.alt)
 			y -= 44
 		_key(Vector2(c.x, y), Settings.label("use"), game.focus.text)
+		y -= 44
+	if game.stealable(me) >= 0:
+		_key(Vector2(c.x, y), Settings.label("cart"), Text.of("prompts.steal"))
 		y -= 44
 	if game.station.is_empty() and game.focus.is_empty():
 		var near: bool = me.position.distance_to(stall.position) < Rules.REACH + 0.4
@@ -501,7 +534,7 @@ func _gauges(me: Player, stall: Stall) -> void:
 	if me.position.distance_to(stall.position) > 3.2 or stall.carried:
 		return
 	var cam := me.camera
-	var info := Rules.CHARS[stall.who]
+	var info := stall.info()
 	for i in Rules.SLOTS:
 		var at := stall.to_global(Props.slot_pos(i) + Vector3(0, 0.2, 0))
 		if cam.is_position_behind(at):
@@ -510,6 +543,8 @@ func _gauges(me: Player, stall: Stall) -> void:
 		if game.prep_slot == i:
 			_gauge(p, minf(game.prep_amount(), 1.0), info.prep_from, info.prep_to, 110)
 			words(p + Vector2(0, -14), Text.of("hud.let_go"), 17, CREAM, HORIZONTAL_ALIGNMENT_CENTER)
+			if stall.cook[i][0] >= 0.0:  # and it is still on the heat
+				_gauge(p + Vector2(0, 24), stall.cook[i][0] / info.burnt, info.from / info.burnt, info.to / info.burnt, 84)
 			continue
 		var t: float = stall.cook[i][0]
 		if t >= 0.0:
@@ -554,7 +589,7 @@ func _gauge(p: Vector2, amount: float, from: float, to: float, w: float) -> void
 	var r := Rect2(p.x - w / 2, p.y, w, 11)
 	_on.draw_rect(r.grow(3), INK)
 	_on.draw_rect(r, Color(0.85, 0.72, 0.35))
-	_on.draw_rect(Rect2(r.position.x + w * to, r.position.y, w * maxf(1.0 - to, 0.0), r.size.y), Color(0.7, 0.18, 0.12))
+	_on.draw_rect(Rect2(r.position.x + w * minf(to, 1.0), r.position.y, w * maxf(1.0 - to, 0.0), r.size.y), Color(0.7, 0.18, 0.12))
 	_on.draw_rect(Rect2(r.position.x + w * from, r.position.y, w * (minf(to, 1.0) - from), r.size.y), Color(0.35, 0.8, 0.3))
 	var x := r.position.x + w * clampf(amount, 0.0, 1.0)
 	_on.draw_rect(Rect2(x - 3, r.position.y - 5, 6, r.size.y + 10), Color.BLACK)
@@ -601,14 +636,16 @@ func _markers(me: Player, stall: Stall) -> void:
 	for k in 2:
 		_marker(me, game.hotspots[k] + Vector3(0, 4.5, 0), Text.of("hud.place_marker", {"place": Town.place_name(game.hotspot_ids[k]), "percent": roundi(game.going_rate(game.hotspot_ids[k]) * 100)}), Color(1.0, 0.72, 0.3), 12.0)
 	if me.position.distance_to(stall.position) > 6.0:
-		_marker(me, stall.position + Vector3(0, 2.8, 0), Text.of("hud.your_cart"), Rules.COLORS[game.my_slot].lightened(0.3), 5.0)
+		_marker(me, stall.position + Vector3(0, 2.8, 0), Text.of("hud.cart_stolen" if stall.carried and stall.pusher != game.my_slot else "hud.your_cart"), Rules.COLORS[game.my_slot].lightened(0.3), 5.0)
+	if game.target >= 0 and game.target != game.my_slot:
+		_marker(me, game.stalls[game.target].position + Vector3(0, 3.0, 0), Text.of("hud.target", {"name": game.title(game.target), "times": Rules.TARGET_PAYS}), Color(1.0, 0.36, 0.28), 5.0)
 	if game.tornado.on:
 		_marker(me, game.tornado.at + Vector3(0, 6.0, 0), Text.of("hud.tornado"), Color(1.0, 0.4, 0.25), 3.0)
 	if plane[1] > 0.0:
 		_marker(me, plane[0] + Vector3(0, 3.0, 0), Text.of("hud.plane"), Color(1.0, 0.25, 0.15), 1.0)
-	if game.truck.on and not me.driving:
-		var driver: int = game.truck.driver
-		_marker(me, game.truck.at + Vector3(0, 3.6, 0), Text.of("hud.truck") if driver == game.DELIVERY else (Text.of("hud.truck_fresh", {"count": game.truck.crates}) if driver < 0 else Text.of("hud.truck_taken", {"name": game.title(driver)})), Color(0.5, 0.95, 0.6), 4.0)
+	if game.truck.on:
+		var fresh: bool = game.truck.still and game.truck.crates > 0
+		_marker(me, game.truck.at + Vector3(0, 3.6, 0), Text.of("hud.truck_fresh", {"count": game.truck.crates, "seconds": ceili(game.truck.wait)}) if fresh else Text.of("hud.truck"), Color(0.5, 0.95, 0.6), 4.0)
 	for p: Dictionary in game.pickups:
 		if p.kind == "crate" and p.arg >= 2 and me.carry == 0 and me.position.distance_to(p.at) < (60.0 if p.arg == Rules.T_FRESH else 28.0):
 			_marker(me, p.at + Vector3(0, 1.0, 0), Rules.tier_name(p.arg), Rules.TIER_COLORS[p.arg].lightened(0.2), 2.5, false)
@@ -665,29 +702,20 @@ func _help(me: Player) -> void:
 	var wide := 940.0
 	var lines := Text.section("help")
 	var half := ceili(lines.size() / 2.0)
-	var top := 268.0 if Rules.abilities else 160.0
+	var top := 256.0 if me.augs else 160.0
 	var tall := top + half * 29.0
 	var r := Rect2(size / 2 - Vector2(wide, tall) / 2, Vector2(wide, tall))
 	_on.draw_rect(r, Color(0.08, 0.06, 0.05, 0.95))
 	_on.draw_rect(r, GOLD, false, 3)
-	# Your character in pictures: cooking, and whatever abilities are in the game.
-	var parts: Array[String] = ["cook"]
-	if Rules.abilities:
-		parts = ["attack", "move", "ult", "cook", "passive"]
+	# Your character in pictures: cooking, and whatever was chosen so far.
+	var parts := [["all_cook", Text.of("lobby.cook"), Text.who(me.who, "cook"), GOLD]]
+	for i in me.augs:
+		parts.append([Augments.picture(i), Augments.title(i), Augments.about(i), Augments.COLORS[Augments.ALL[i].tier]])
 	for i in parts.size():
-		var part := parts[i]
-		var skill := part in ["attack", "move", "ult"]
-		var at := r.position + Vector2(24 + (i % 3) * 304, 24 + 96 * (i / 3))
-		if i > 2:
-			at.x = r.position.x + 24 + (i - 3) * 456
-		var room := 220.0 if skill else (372.0 if Rules.abilities else 800.0)
-		icon("all_cook" if part == "cook" else "%s_%s" % [Rules.CHARS[me.who].id, part], at + Vector2(35, 35), 70)
-		var head: String = Text.who(me.who, part) if skill else Text.of("lobby." + part)
-		words(at + Vector2(80, 19), head, 20, GOLD)
-		if skill:
-			words(at + Vector2(80 + font().get_string_size(head, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 12, 19), Settings.label(part), 16, Color(0.75, 0.7, 0.62))
-		var body := Text.who(me.who, part + ("_how" if skill else ""), {"seconds": Menu.ability_seconds(me.who, part)})
-		_on.draw_multiline_string(font(), at + Vector2(80, 41), body, HORIZONTAL_ALIGNMENT_LEFT, room, 17, 2, CREAM, TextServer.BREAK_WORD_BOUND | TextServer.BREAK_MANDATORY)
+		var at := r.position + Vector2(24 + (i % 2) * 456, 24 + 96 * (i / 2))
+		icon(parts[i][0], at + Vector2(35, 35), 70)
+		words(at + Vector2(80, 19), parts[i][1], 20, parts[i][3])
+		_on.draw_multiline_string(font(), at + Vector2(80, 41), parts[i][2], HORIZONTAL_ALIGNMENT_LEFT, 800.0 if parts.size() == 1 else 364.0, 17, 2, CREAM, TextServer.BREAK_WORD_BOUND | TextServer.BREAK_MANDATORY)
 	_on.draw_line(r.position + Vector2(24, top - 46), r.position + Vector2(wide - 24, top - 46), Color(GOLD, 0.4), 2)
 	# Everything else.
 	for i in lines.size():

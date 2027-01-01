@@ -4,7 +4,7 @@ extends RefCounted
 ## A key is a positive number (where it is on the keyboard, whatever is printed on it), a mouse button a negative one.
 
 const FILE := "user://settings.cfg"
-const DUCK_AND_MOVE: Array[String] = ["duck", "move"]  # these two may share a key: ducking gives way once the other is unlocked
+const DUCK_AND_MOVE: Array[String] = ["duck", "move"]  # these two may share a key: ducking gives way once there is something on the other
 ## In the order of the settings page. The first key is the one shown on screen.
 const KEYS := {
 	"forward": [KEY_W, 0], "back": [KEY_S, 0], "left": [KEY_A, 0], "right": [KEY_D, 0],
@@ -13,7 +13,7 @@ const KEYS := {
 	"cart": [KEY_G, 0], "drop": [KEY_Q, 0],
 	"slot_1": [KEY_1, 0], "slot_2": [KEY_2, 0], "slot_3": [KEY_3, 0], "slot_4": [KEY_4, 0],
 	"attack": [-MOUSE_BUTTON_RIGHT, 0], "move": [KEY_C, -MOUSE_BUTTON_XBUTTON1], "ult": [KEY_V, 0],
-	"map": [KEY_TAB, 0], "help": [KEY_H, 0], "music": [KEY_M, 0], "lobby": [KEY_L, 0],
+	"augment": [KEY_B, 0], "map": [KEY_TAB, 0], "help": [KEY_H, 0], "music": [KEY_M, 0], "lobby": [KEY_L, 0],
 }
 ## [what it starts as, the lowest, the highest, the step] for a slider, [what it starts as, how many choices] for a button.
 const VALUES := {

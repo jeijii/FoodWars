@@ -19,7 +19,6 @@ var _targets: Array[float] = [0.0, 0.0, 0.0]
 var _noticed := false
 var _errand := 6.0
 var _quiet := 0.0
-var _hold_for := 0.0
 var _parked := 0.0
 var _shake_for := 1.0  # how long to shake the can this time
 var _fly_for := 0.0
@@ -32,9 +31,12 @@ func _init(main: Node, seat: int, difficulty: int) -> void:
 	_errand = randf_range(5, 14)
 
 
-## Nobody looks for trouble in the first minutes. After that it is up to how they are.
+## Nobody looks for trouble in the first minutes. After that it is up to how they are, and to how well somebody else is doing.
 func _nerve() -> float:
-	return level.aggression * Rules.rush(game.clock)
+	var nerve: float = level.aggression * Rules.rush(game.clock)
+	if game.target >= 0 and game.target != slot:
+		nerve += level.aggression * (0.6 if game.stalls[game.target].money >= Rules.WIN_MONEY * Rules.ALMOST else 0.25)
+	return minf(nerve, 0.9)
 
 
 func tick(delta: float) -> void:
@@ -47,10 +49,8 @@ func tick(delta: float) -> void:
 	_errand -= delta
 	_until -= delta
 	_parked += delta
-	if me.driving:  # they only want what is in the back
-		game.act(slot, "exit")
-		return
 	_quiet = 0.0 if not game.queue(slot).is_empty() else _quiet + delta
+	_augments(me, stall, delta)
 	if me.state != Player.OK:
 		_job = ""
 		if me.state == Player.TIED and randf() < delta * (3.0 + 5.0 * level.speed):
@@ -59,11 +59,9 @@ func tick(delta: float) -> void:
 	if me.jet:
 		_fly_for -= delta
 		if _fly_for <= 0.0:
-			game.act(slot, "move_up")
+			game.act(slot, "power_up", me.key_of("jet"))
 	if me.charge >= 0.0 and _job != "fight":  # the fight is over, but the can is not
-		game.act(slot, "ability_up")
-	if me.ult >= 100.0 and randf() < delta * level.aggression * 2.0:
-		_use_ult(me)
+		game.act(slot, "power_up", me.charging)
 	if not stall.poisoned:
 		_noticed = false
 	if _job.is_empty() or _until <= 0.0:
@@ -71,9 +69,35 @@ func tick(delta: float) -> void:
 	call("_do_" + _job, me, stall, delta)
 
 
+## Picks something when there is something to pick, and uses what does not need a fight.
+func _augments(me: Player, stall: Stall, delta: float) -> void:
+	if not me.offer.is_empty() and randf() < delta * 0.5:
+		game.act(slot, "augment", randi() % me.offer.size())
+	if me.state != Player.OK or me.pushing:
+		return
+	if me.ready_for("mariachi") and stall.usable() and stall.total() > 3 and game.queue(slot).size() < 2 and _near(me, stall) and randf() < delta:
+		_use(me, "mariachi")
+	for id: String in ["snitch", "review"]:
+		if me.ready_for(id) and game.clock > 60.0 and randf() < delta * _nerve() * 0.3:
+			_use(me, id)
+	if randf() < delta * level.aggression * 0.6 * _nerve():
+		for id: String in ["plane", "steam", "vomit", "relieve"]:
+			if me.ready_for(id):
+				_use_big(me, id)
+				return
+
+
+func _near(me: Player, stall: Stall) -> bool:
+	return me.position.distance_to(stall.position) < 6.0
+
+
+func _use(me: Player, id: String) -> void:
+	game.act(slot, "power", me.key_of(id))
+
+
 ## The plane goes to the richest cart in view. Everything else needs somebody close by.
-func _use_ult(me: Player) -> void:
-	if me.who == Rules.FRANK:
+func _use_big(me: Player, id: String) -> void:
+	if id == "plane":
 		var rich: int = game.leader(slot)
 		if rich < 0:
 			return
@@ -81,15 +105,25 @@ func _use_ult(me: Player) -> void:
 		var d := Vector2(at.x - me.position.x, at.z - me.position.z).length()
 		if d > Rules.PLANE_RADIUS + 3.0 and d < Rules.PLANE_REACH and game.town.line_clear(me.position, at):
 			_aim(me, at + Vector3(0, 0.6, 0))
-			game.act(slot, "ult")
+			_use(me, id)
 		return
 	for p: Player in game.players:
-		if p.active and p.slot != slot and p.state != Player.DEAD and p.position.distance_to(me.position) < 8.0 and game.town.line_clear(me.position, p.position):
-			if me.who != Rules.LEE:
+		if _knows(p) and p.position.distance_to(me.position) < 8.0 and game.town.line_clear(me.position, p.position):
+			if id != "steam":
 				_aim(me, p.position + Vector3.UP)
 			_start("fight", 9.0, p.slot)
-			game.act(slot, "ult")
+			_use(me, id)
 			return
+
+
+## Somebody to pick a fight with? A customer or a rat is none of our business.
+func _knows(p: Player) -> bool:
+	return p.active and p.slot != slot and p.state != Player.DEAD and p.guise == 0 and not p.rat
+
+
+## There goes our cart.
+func robbed(by: int) -> void:
+	_start("fight", 12.0, by)
 
 
 ## Looks straight at something, at once.
@@ -120,6 +154,9 @@ func _choose(me: Player, stall: Stall) -> void:
 	var cooking := stall.cook.any(func(c: Array) -> bool: return c[0] >= 0.0)
 	if me.carry == 0 and me.find(Player.CRATE):
 		me.held = me.find(Player.CRATE)
+	if stall.carried and stall.pusher != slot:  # somebody has it
+		_start("fight", 6.0, stall.pusher)
+		return
 	if stall.carried:
 		_start("park", 25.0, -1, _spot if _job == "park" and _spot != Vector3.INF else _pitch(stall))
 		return
@@ -204,11 +241,11 @@ func _source(me: Player) -> void:
 		_start("cook", 1.0)
 
 
-## Worth a long walk, if there is something in it and nobody is at the wheel.
+## Worth a long walk while it stands still and there is something in it.
 func _truck_worth(me: Player) -> float:
-	if not game.truck.on or game.truck.driver >= 0 or game.truck.crates == 0:
+	if not game.truck.on or not game.truck.still or game.truck.crates == 0:
 		return -INF
-	return 22.0 + 20.0 * float(level.aggression) - me.position.distance_to(game.truck.at)
+	return 22.0 + 20.0 * float(level.aggression) - me.position.distance_to(game.truck_back())
 
 
 func _nearest_pickup(me: Player, reach: float) -> int:
@@ -224,7 +261,7 @@ func _nearest_pickup(me: Player, reach: float) -> int:
 	return best
 
 
-## Pick on whoever is winning, or whoever is close.
+## Pick on whoever has the target on them, whoever is winning, or whoever is close. There has to be something to get.
 func _start_mischief(me: Player) -> void:
 	var best := -1
 	var best_score := -INF
@@ -232,14 +269,16 @@ func _start_mischief(me: Player) -> void:
 		var s: Stall = game.stalls[i]
 		if i == slot or not s.in_use:
 			continue
-		var score := s.money * 0.05 - s.position.distance_to(me.position) + randf() * 25.0
+		var score := s.money * 0.05 - s.position.distance_to(me.position) + randf() * 25.0 + (18.0 if i == game.target else 0.0)
 		if score > best_score:
 			best_score = score
 			best = i
 	if best < 0:
 		_start("cook", 1.0)
-	elif not game.stalls[best].poisoned and randf() < 0.6:
+	elif not game.stalls[best].poisoned and randf() < 0.75:
 		_start("sabotage", 24.0, best)
+	elif game.stalls[best].money > 0 and game.clock > game.stalls[best].spared and randf() < 0.6:
+		_start("wreck", 20.0, best)
 	else:
 		_start("fight", 15.0, best)
 
@@ -272,7 +311,7 @@ func _go(me: Player, goal: Vector3, delta: float, close := 0.5) -> bool:
 		return true
 	if goal.distance_to(_goal) > 1.0 or _path.is_empty():
 		_goal = goal
-		_path = game.town.path(me.position, goal)
+		_path = game.town.path(me.position, goal, true)
 		_step = 0
 	if _step >= _path.size():
 		_path.clear()
@@ -284,14 +323,6 @@ func _go(me: Player, goal: Vector3, delta: float, close := 0.5) -> bool:
 	if to.length() < 0.35:
 		_step += 1
 	var dir := to.normalized()
-	# Walk around carts, which are not on the grid.
-	for s: Stall in game.stalls:
-		if s.in_use and not s.carried and s.position.distance_to(goal) > 1.8:
-			var away := me.position - s.position
-			away.y = 0
-			if away.length() < 2.2 and away.dot(dir) < 0.0:
-				var side := Vector3(-away.z, 0, away.x).normalized()
-				dir = (dir * 0.4 + side * signf(side.dot(dir) + 0.01)).normalized()
 	if _side > 0.0:
 		_side -= delta
 		dir = Vector3(-dir.z, 0, dir.x) * (1.0 if slot % 2 else -1.0) + dir * 0.3
@@ -332,11 +363,9 @@ func _do_cook(me: Player, stall: Stall, delta: float) -> void:
 	if not stall.usable() or not _at_cart(me, stall, delta):
 		return
 	_look(me, -stall.basis.z, delta, -0.45)
-	if stall.who == Rules.FIZZ:
-		_hold_for -= delta
 	if not _ready_to_think():
 		return
-	var info := Rules.CHARS[stall.who]
+	var info := stall.info()
 	var line: int = game.queue(slot).size()
 	var on := 0
 	for i in Rules.SLOTS:
@@ -345,7 +374,7 @@ func _do_cook(me: Player, stall: Stall, delta: float) -> void:
 			on += 1
 			if t >= _targets[i]:
 				_targets[i] = _aim_time(info)
-				game.act(slot, "slot", i, 1.0)
+				game.act(slot, "slot", i, _prep_amount(info) if stall.wants_prep(i) else 1.0)
 				return
 	var customer: Npc = game.front_customer(slot)
 	if customer != null and not stall.tray.is_empty():
@@ -358,13 +387,13 @@ func _do_cook(me: Player, stall: Stall, delta: float) -> void:
 	if stall.total() > 0 and stall.tray.size() + on < mini(line + 1, Rules.TRAY_MAX):
 		for i in Rules.SLOTS:
 			if stall.cook[i][0] < 0.0:
-				if stall.who == Rules.FIZZ and _hold_for > 0.0:
-					return
-				_hold_for = info.get("prep_seconds", 0.0) / (1.0 + Rules.FAST_BONUS * stall.ups[0])
 				_targets[i] = _aim_time(info)
-				var middle: float = (info.prep_from + info.prep_to) / 2.0 if info.prep else 1.0
-				game.act(slot, "slot", i, clampf(middle + randf_range(-0.16, 0.16) * level.slop, 0.1, 1.1) if info.prep else 1.0)
+				game.act(slot, "slot", i, _prep_amount(info) if stall.wants_prep(i) else 1.0)
 				return
+
+
+func _prep_amount(info: Dictionary) -> float:
+	return clampf((info.prep_from + info.prep_to) / 2.0 + randf_range(-0.16, 0.16) * level.slop, 0.1, 1.1)
 
 
 func _aim_time(info: Dictionary) -> float:
@@ -402,12 +431,12 @@ func _do_grab(me: Player, _stall: Stall, delta: float) -> void:
 func _do_truck(me: Player, _stall: Stall, delta: float) -> void:
 	if me.carry > 0 or _truck_worth(me) == -INF:
 		_job = ""
-	elif game.truck_gap(me.position) < 1.5:
+	elif game.flat(me.position, game.truck_back()) < 1.3:
 		_look(me, game.truck.at - me.position, delta)
 		if me.hold_kind.is_empty():
-			game.act(slot, "hold", 0, 0.0, "jack" if game.truck.driver == game.DELIVERY else "unload")
+			game.act(slot, "hold", 0, 0.0, "unload" if game.truck.open else "open")
 	else:
-		_go(me, game.truck.at, delta)
+		_go(me, game.truck_back(), delta)
 
 
 func _do_loot(me: Player, _stall: Stall, delta: float) -> void:
@@ -425,6 +454,9 @@ func _do_loot(me: Player, _stall: Stall, delta: float) -> void:
 
 
 func _do_park(me: Player, stall: Stall, delta: float) -> void:
+	if stall.carried and stall.pusher != slot:
+		_job = ""
+		return
 	if not stall.carried:
 		if _parked < 2.0:
 			_job = ""
@@ -452,15 +484,28 @@ func _do_sabotage(me: Player, _stall: Stall, delta: float) -> void:
 	if guard.can_act() and guard.position.distance_to(victim.position) < 3.0 and me.position.distance_to(victim.position) < 5.0:
 		_start("fight", 8.0, _index)
 		return
-	if me.position.distance_to(victim.position) < 1.9 or _go(me, victim.position + victim.basis.x * 1.7, delta, 0.8):
+	var far: bool = me.got("stream") and me.position.distance_to(victim.position) < Rules.STREAM - 1.0 and game.town.line_clear(me.position, victim.position)
+	if far or me.position.distance_to(victim.position) < 1.9 or _go(me, victim.position + victim.basis.x * 1.7, delta, 0.8):
 		_look(me, victim.position - me.position, delta)
 		if me.hold_kind.is_empty():
-			game.act(slot, "hold", _index, 0.0, "pee" if randf() < 0.55 else "poo")
+			game.act(slot, "hold", _index, 0.0, "pee" if far or randf() < 0.55 else "poo")
+
+
+## One good punch at the cart, and off with the money.
+func _do_wreck(me: Player, _stall: Stall, delta: float) -> void:
+	var victim: Stall = game.stalls[_index]
+	if not victim.in_use or victim.carried or victim.flying or game.clock < victim.spared:
+		_job = ""
+	elif me.position.distance_to(victim.position) < 1.9 or _go(me, victim.position + victim.basis.x * 1.7, delta, 0.8):
+		_look(me, victim.position - me.position, delta, -0.3)
+		me.held = 0
+		if _ready_to_think():
+			game.act(slot, "attack")
 
 
 func _do_fight(me: Player, _stall: Stall, delta: float) -> void:
 	var foe: Player = game.players[_index]
-	if not foe.active or foe.state == Player.DEAD:
+	if not _knows(foe):
 		_job = ""
 		return
 	var spewing := me.spewing()
@@ -481,32 +526,32 @@ func _do_fight(me: Player, _stall: Stall, delta: float) -> void:
 			me.wish = to.normalized().cross(Vector3.UP) * (0.7 if fmod(_until, 2.0) > 1.0 else -0.7)
 	if spewing:
 		return
-	if me.charge > _shake_for:
+	if me.shaking() and me.charge > _shake_for:
 		_aim(me, foe.position + Vector3.UP)
-		game.act(slot, "ability_up")
-	if me.who == Rules.LEE and me.move_cooldown <= 0.0 and d < 6.0 and (me.hurt_ago < 0.3 or foe.charge > 0.5) and randf() < delta * 6.0 * level.speed:
-		game.act(slot, "move")
+		game.act(slot, "power_up", me.charging)
+	if me.ready_for("spin") and d < 6.0 and (me.hurt_ago < 0.3 or foe.charge > 0.5) and randf() < delta * 6.0 * level.speed:
+		_use(me, "spin")
 	if not _ready_to_think():
 		return
-	if clear and me.move_cooldown <= 0.0 and randf() < level.aim * 0.5:
-		match me.who:
-			Rules.FRANK:
-				if d > 3.5 and d < Rules.SMASH_FAR:
-					_aim(me, foe.position)
-					game.act(slot, "move")
-			Rules.RAJ:  # a cloud in the face, and away
-				if d < 4.0 and me.hp < 55.0 and me.fuel > 50.0:
-					_fly_for = 0.8
-					game.act(slot, "move")
-			Rules.FIZZ:
-				if d > 2.0 and d < 8.0 and me.charge < 0.0:
-					_aim(me, foe.position + Vector3.UP)
-					game.act(slot, "move")
-	if clear and d < [3.0, 14.0, 9.0, 5.5][me.who] and (me.who != Rules.LEE or d > 3.0) and me.cooldown <= 0.0 and me.charge < 0.0 and randf() < level.aim * 0.6:
-		_aim(me, foe.position + Vector3.UP * (1.0 if me.who != Rules.RAJ else 0.6))
+	if clear and randf() < level.aim * 0.5:
+		if me.ready_for("smash") and d > 3.5 and d < Rules.SMASH_FAR:
+			_aim(me, foe.position)
+			_use(me, "smash")
+		elif me.ready_for("jet") and d < 4.0 and me.hp < 55.0 and me.fuel > 50.0:  # a cloud in the face, and away
+			_fly_for = 0.8
+			_use(me, "jet")
+		elif me.ready_for("slide") and d > 2.0 and d < 8.0 and me.charge < 0.0:
+			_aim(me, foe.position + Vector3.UP)
+			_use(me, "slide")
+	var throw := ""
+	for one: Array in [["slap", 0.0, 3.0], ["hook", 3.0, 14.0], ["curry", 0.0, 9.0], ["shaker", 0.0, 5.5], ["shot", 1.5, 12.0]]:
+		if me.ready_for(one[0]) and d >= one[1] and d < one[2]:
+			throw = one[0]
+	if clear and throw and me.charge < 0.0 and randf() < level.aim * 0.6:
+		_aim(me, foe.position + Vector3.UP * (0.6 if throw == "curry" else 1.0))
 		me.rotation.y += randf_range(-0.12, 0.12) * (1.0 - level.aim)
 		_shake_for = randf_range(0.6, 2.4)
-		game.act(slot, "ability")
+		_use(me, throw)
 	elif d < reach + 0.4 and clear and randf() < 0.3 + 0.7 * level.aim:
 		me.rotation.y += randf_range(-0.2, 0.2) * (1.0 - level.aim)
 		game.act(slot, "attack")

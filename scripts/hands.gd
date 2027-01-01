@@ -2,8 +2,11 @@ class_name Hands
 ## Low-poly hands with real fingers. A right hand is modelled around whatever it holds, which stands upright at the
 ## origin: the forearm comes in along +Z, the palm faces left (-X) and the thumb is on top. Flip x for a left hand.
 
-enum { FIST, TOOL, CAN, PISTOL, OPEN }  # TOOL is a fist with the wrist bent down, so that what it holds points forwards
+enum { FIST, TOOL, CAN, PISTOL, OPEN }  # CAN is for bottles. TOOL is a fist with the wrist bent down, so that what it holds points forwards
 
+const SAUCE := 4
+const BOMB := 5
+const REMOTE := 6
 const BEND := 0.5
 const LENGTHS: Array[float] = [0.044, 0.029, 0.021]
 const ROWS: Array[float] = [0.031, 0.0105, -0.01, -0.029]  # index finger to little finger
@@ -72,15 +75,21 @@ static func _nail(g: Geo, at: Vector3, way: Vector3, out: Vector3, size: float, 
 	g.quad("skin", from + side, from - side, to - side * 0.8, to + side * 0.8, skin.lerp(Color(1.0, 0.86, 0.8), 0.6), Vector2(0.1, 0.1), [out, out, out, out])
 
 
-## Which grip a thing needs, and how it lies in it. Weapon 0 is the tool of the trade.
-static func grip(who: int, weapon: int) -> int:
-	return [CAN if who == Rules.FIZZ else TOOL, PISTOL, PISTOL, OPEN][weapon]
+## Which grip a thing needs, and how it lies in it. Weapon 0 is the tool of the trade, SAUCE the bottle Tito shakes, then the bomb and what sets it off.
+static func grip(weapon: int) -> int:
+	return [TOOL, PISTOL, PISTOL, OPEN, CAN, CAN, CAN][weapon]
 
 
-static func hold(who: int, weapon: int) -> Transform3D:
+static func hold(weapon: int) -> Transform3D:
 	match weapon:
 		0:
-			return Transform3D(Basis(Vector3.RIGHT, -0.12 if who == Rules.FIZZ else 1.22), Vector3.ZERO)
+			return Transform3D(Basis(Vector3.RIGHT, 1.22), Vector3.ZERO)
+		BOMB:
+			return Transform3D(Basis(Vector3.UP, PI) * Basis.from_scale(Vector3.ONE * 0.62), Vector3(-0.02, 0.02, -0.02))
+		REMOTE:
+			return Transform3D(Basis(Vector3.RIGHT, -0.35), Vector3(0, 0.03, -0.01))
+		SAUCE:
+			return Transform3D(Basis(Vector3.RIGHT, -0.12), Vector3.ZERO)
 		3:
 			return Transform3D(Basis(Vector3.BACK, PI / 2), Vector3(-0.0, 0, -0.06))
 	return Transform3D.IDENTITY

@@ -401,46 +401,51 @@ func _fill_sheet(who: int) -> void:
 	var c: Dictionary = Rules.CHARS[who]
 	_label(_sheet, Text.who(who, "name"), 40, Hud.GOLD)
 	_label(_sheet, Text.of("lobby.price", {"trade": Text.who(who, "trade"), "price": Rules.cash(c.price)}), 20)
-	for part: String in (["attack", "move", "ult", "cook", "passive"] if Rules.abilities else ["cook"]):
-		_entry(who, part, c)
-	if not Rules.abilities:
-		var how := _label(_sheet, Text.of("lobby.levels"), 17)
-		how.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_entry(who)
+	_label(_sheet, Text.of("lobby.levels", {"name": Text.who(who, "name").capitalize()}), 17).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var grid := GridContainer.new()  # what nobody else can get
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 4)
+	_sheet.add_child(grid)
+	for i in Augments.ALL.size():
+		if Augments.ALL[i].get("who", Augments.ANYONE) != who:
+			continue
+		var row := HBoxContainer.new()
+		row.tooltip_text = Augments.about(i)
+		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_theme_constant_override("separation", 8)
+		grid.add_child(row)
+		_picture(row, "icon_" + Augments.picture(i), 40.0)
+		_label(row, Augments.title(i), 17, Augments.COLORS[Augments.ALL[i].tier])
 	for part: Array in [["good", Color(0.6, 1.0, 0.45)], ["bad", Color(1.0, 0.5, 0.4)]]:
 		_label(_sheet, Text.of("lobby." + part[0], {"text": Text.who(who, part[0])}), 17, part[1]).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 
-## A picture, what it is called, which button, and a few words.
-func _entry(who: int, part: String, c: Dictionary) -> void:
-	var ability := part in ["attack", "move", "ult"]
+## How the cooking goes: a picture and a few words.
+func _entry(who: int) -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
 	_sheet.add_child(row)
-	var picture := TextureRect.new()
-	picture.texture = Art.tex("icon_all_cook" if part == "cook" else "icon_%s_%s" % [c.id, part])
-	picture.custom_minimum_size = Vector2(58, 58)
-	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	picture.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	row.add_child(picture)
+	_picture(row, "icon_all_cook", 58.0)
 	var pair := VBoxContainer.new()
 	pair.add_theme_constant_override("separation", -3)
 	pair.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(pair)
-	var head := HBoxContainer.new()
-	pair.add_child(head)
-	_label(head, Text.who(who, part) if ability else Text.of("lobby." + part), 20, Hud.GOLD).size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	if ability:
-		var wait: float = {"attack": c.cooldown, "move": c.move_cooldown}.get(part, 0.0)
-		_label(head, Settings.label(part) + ("" if wait <= 0.0 else "  " + Text.of("lobby.every", {"seconds": str(wait).trim_suffix(".0")})), 17, Color(0.75, 0.7, 0.62))
-	var body := _label(pair, Text.who(who, part + ("_how" if ability else ""), {"seconds": ability_seconds(who, part)}), 17)
+	_label(pair, Text.of("lobby.cook"), 20, Hud.GOLD)
+	var body := _label(pair, Text.who(who, "cook"), 17)
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_theme_constant_override("line_spacing", -1)
 
 
-## How long an ability lasts, for the texts that say so.
-static func ability_seconds(who: int, part: String) -> String:
-	var seconds: float = Rules.CHARS[who].ult_seconds if part == "ult" else {Rules.LEE: Rules.SPIN_SECONDS, Rules.RAJ: Rules.CURRY_SECONDS}.get(who, 0.0)
-	return str(seconds).trim_suffix(".0")
+func _picture(parent: Control, texture: String, px: float) -> void:
+	var picture := TextureRect.new()
+	picture.texture = Art.tex(texture)
+	picture.custom_minimum_size = Vector2(px, px)
+	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	picture.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(picture)
 
 
 func _join() -> void:
@@ -476,11 +481,11 @@ func pick(who: int) -> void:
 	_person = Person.new()
 	holder.add_child(_person)
 	_person.build(Person.CHARS[who])
-	Geo.put(_person.hand, Props.hand_tool(who)).transform = Transform3D(Hands.hung(), Vector3(-0.012, 0, 0)) * Hands.hold(who, 0)
+	Geo.put(_person.hand, Props.hand_tool(who)).transform = Transform3D(Hands.hung(), Vector3(-0.012, 0, 0)) * Hands.hold(0)
 	for i in 2:
 		Geo.put(_stage, Props.mesh("dish:%d" % who), Vector3(-0.3 + 0.4 * i, 1.15, -0.4))
 	_title.text = Text.of("menu.who", {"name": Text.who(who, "name"), "trade": Text.who(who, "trade")})
-	_about.text = "%s  /  %s  /  %s" % [Text.who(who, "attack"), Text.who(who, "move"), Text.who(who, "ult")] if Rules.abilities else Text.who(who, "good")
+	_about.text = Text.who(who, "good")
 
 
 func _process(delta: float) -> void:

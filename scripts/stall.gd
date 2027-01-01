@@ -7,7 +7,10 @@ const GRAVITY := 16.0
 var slot := 0
 var who := 0
 var in_use := false
-var carried := false
+var pusher := -1  # who has hold of it. Usually, but not always, the owner
+var carried: bool:
+	get: return pusher >= 0
+	set(value): pusher = slot if value else -1
 var money := 0
 var spared := 0.0  # until this time on the clock, more hits cost the owner nothing. Host only
 var supply: Array[int] = [0, 0, 0, 0]  # servings by ingredient tier
@@ -15,11 +18,17 @@ var filth := 0  # 1 = somebody peed in it, 2 = worse. Nothing may show this: exp
 var poisoned: bool:
 	get: return filth > 0
 	set(value): filth = int(value)
+var spoiler := -1  # and who that was. Host only
+var shunned := 0.0  # until this time on the clock, nobody wants to eat here. Host only
 var ban := 0.0
+var owns := {}  # the augments of whoever cooks here
+var _recipe := {}
+var _recipe_for := []
+var _spare := false  # every other bowl is free. Host only
 var ups: Array[int] = [0, 0, 0]  # faster cooking, bigger storage, better price
 # What is cooking: seconds on this side (-1 = empty), seconds on the other side (-1 = not flipped), prep quality, tier.
 var cook: Array = []
-var tray: Array = []  # finished food: [quality, tier, toppings bitmask, filth]
+var tray: Array = []  # finished food: [quality, tier, toppings bitmask, filth, what went wrong on the heat, who ruined it]
 var velocity := Vector3.ZERO
 var flying := false
 var swept := 0.0  # seconds left in the tornado; below zero it is left alone for a while
@@ -36,7 +45,7 @@ var _item_mats: Array[ShaderMaterial] = []
 var _smokes: Array[CPUParticles3D] = []
 var _dishes: Array[Node3D] = []
 var _pile: MultiMeshInstance3D  # raw food in the tub (Frank, Raj)
-var _liquids: Array[MeshInstance3D] = []  # what is left in the pots (Lee, Fizz)
+var _liquids: Array[MeshInstance3D] = []  # what is left in the pots (Lee)
 var _liquid: ShaderMaterial
 var _fills: Array[MeshInstance3D] = []  # the same, in the sight glasses
 var _fill: ShaderMaterial
@@ -114,15 +123,27 @@ func reset(character: int) -> void:
 	velocity = Vector3.ZERO
 	money = 0
 	spared = 0.0
+	shunned = 0.0
 	poisoned = false
+	spoiler = -1
 	ban = 0.0
 	idle = 0.0
 	supply.assign([0, 0, 0, 0])
 	ups.assign([0, 0, 0])
 	tray.clear()
+	_spare = false
 	cook.clear()
 	for i in Rules.SLOTS:
 		cook.append([-1.0, -1.0, 1.0, 1])
+
+
+## How the food is cooked here: one of Rules.CHARS, changed by augments.
+func info() -> Dictionary:
+	var now := [who, owns.has("green"), owns.has("slowfood"), owns.has("oneflip"), owns.has("elastic")]
+	if now != _recipe_for:
+		_recipe_for = now
+		_recipe = Rules.cooking(who, owns)
+	return _recipe
 
 
 func total() -> int:
@@ -135,7 +156,7 @@ func level() -> float:
 
 
 func capacity() -> int:
-	return Rules.SUPPLY_MAX + ups[1] * Rules.STORAGE_BONUS * 2
+	return Rules.SUPPLY_MAX + ups[1] * Rules.STORAGE_BONUS * 2 + (Rules.BULK * 2 if owns.has("bulk") else 0)
 
 
 func best_tier() -> int:
@@ -159,10 +180,10 @@ func is_dirty() -> bool:
 func tick(delta: float, town: Town) -> void:
 	ban = maxf(ban - delta, 0.0)
 	var rate := 1.0 + Rules.FAST_BONUS * ups[0]
-	var burnt: float = Rules.CHARS[who].burnt
+	var most: float = info().to if owns.has("lamp") else info().burnt
 	for c: Array in cook:
 		if c[0] >= 0.0:
-			c[0] = minf(c[0] + delta * rate, burnt)
+			c[0] = maxf(c[0], minf(c[0] + delta * rate, most))
 	if flying and swept <= 0.0:
 		velocity.y -= GRAVITY * delta
 		var next := position + velocity * delta
@@ -202,37 +223,44 @@ func use_slot(i: int, prep: float) -> String:
 	if i < 0 or i >= Rules.SLOTS or not usable():
 		return ""
 	var c: Array = cook[i]
-	var info := Rules.CHARS[who]
+	var how := info()
 	if c[0] < 0.0:
 		var tier := best_tier()
 		if tier == 0:
 			return "empty"
-		if who == Rules.FIZZ:
-			if tray.size() >= Rules.TRAY_MAX:
-				return "full"
+		_spare = owns.has("broth") and not _spare
+		if not _spare:
 			supply[tier] -= 1
-			if prep > 1.0:
-				return "spill"
-			tray.append([Rules.prep_quality(who, prep), tier, 0, filth])
-			return "done"
-		supply[tier] -= 1
 		c[0] = 0.0
 		c[1] = -1.0
-		c[2] = Rules.prep_quality(who, prep)
+		c[2] = 1.0 if how.has("prep_last") else Rules.prep_quality(how, prep)
 		c[3] = tier
 		return "place"
-	if info.flip and c[1] < 0.0 and c[0] < info.burnt:
+	if how.flip and c[1] < 0.0 and c[0] < how.burnt:
 		c[1] = c[0]
 		c[0] = 0.0
 		return "flip"
-	if c[0] >= info.burnt:
+	if c[0] >= how.burnt:
 		c[0] = -1.0
 		return "burnt"
 	if tray.size() >= Rules.TRAY_MAX:
 		return "full"
-	tray.append([Rules.cook_quality(who, c[0], c[1], c[2]), c[3], 0, filth])
+	if how.has("prep_last"):
+		c[2] = Rules.prep_quality(how, prep)
+	for i_ in 2 if owns.has("footlong") else 1:
+		if tray.size() < Rules.TRAY_MAX:
+			tray.append([Rules.cook_quality(how, c[0], c[1], c[2]), c[3], 0, filth, Rules.cook_fault(how, c[0], c[1]), spoiler])
 	c[0] = -1.0
 	return "done"
+
+
+## Does this spot want the button held down now: to stretch dough before it cooks, or to carve onto a warm tortilla?
+func wants_prep(i: int) -> bool:
+	var how := info()
+	var t: float = cook[i][0]
+	if how.has("prep_last"):
+		return t >= 0.0 and t < how.burnt and tray.size() < Rules.TRAY_MAX
+	return how.prep and t < 0.0 and total() > 0
 
 
 func toggle_top(i: int) -> bool:
@@ -246,6 +274,7 @@ func dump() -> void:
 	supply.assign([0, 0, 0, 0])
 	tray.clear()
 	poisoned = false
+	spoiler = -1
 	for c: Array in cook:
 		c[0] = -1.0
 
@@ -253,19 +282,19 @@ func dump() -> void:
 # --- Sync ----------------------------------------------------------------
 
 func pack() -> PackedFloat32Array:
-	var out := PackedFloat32Array([in_use, who, carried, flying, position.x, position.y, position.z, rotation.y, money, filth, ban,
+	var out := PackedFloat32Array([in_use, who, pusher, flying, position.x, position.y, position.z, rotation.y, money, filth, ban,
 		supply[1], supply[2], supply[3], ups[0], ups[1], ups[2]])
 	for c: Array in cook:
 		out.append_array(PackedFloat32Array(c))
 	for d: Array in tray:
-		out.append_array(PackedFloat32Array(d))
+		out.append_array(PackedFloat32Array(d.slice(0, 4)))  # what is wrong with it is for the host to know
 	return out
 
 
 func unpack(d: PackedFloat32Array) -> void:
 	in_use = d[0] > 0.5
 	who = int(d[1])
-	carried = d[2] > 0.5
+	pusher = int(d[2])
 	flying = d[3] > 0.5
 	net_position = Vector3(d[4], d[5], d[6])
 	_pace = position.distance_to(net_position) * Player.CATCH_UP
@@ -295,10 +324,9 @@ func follow(delta: float) -> void:
 
 # --- Looks ---------------------------------------------------------------
 
-static func cooked_color(who_: int, t: float) -> Color:
-	var c := Rules.CHARS[who_]
-	var raw: Color = [Color(1.0, 0.62, 0.55), Color(1.0, 0.95, 0.8), Color(1.0, 0.94, 0.82), Color.WHITE][who_]
-	var done: Color = [Color(0.78, 0.36, 0.16), Color(1.0, 0.84, 0.42), Color(0.95, 0.68, 0.34), Color.WHITE][who_]
+static func cooked_color(c: Dictionary, who_: int, t: float) -> Color:
+	var raw: Color = [Color(1.0, 0.62, 0.55), Color(1.0, 0.95, 0.8), Color(1.0, 0.94, 0.82), Color(1.0, 0.92, 0.66)][who_]
+	var done: Color = [Color(0.78, 0.36, 0.16), Color(1.0, 0.84, 0.42), Color(0.95, 0.68, 0.34), Color(0.96, 0.72, 0.34)][who_]
 	if t < c.from:
 		return raw.lerp(done, t / c.from * 0.8)
 	if t <= c.to:
@@ -327,35 +355,30 @@ func refresh(delta: float) -> void:
 		_cart.mesh = Props.cart(who, Rules.COLORS[slot])
 		for i in Rules.SLOTS:
 			_items[i].mesh = Props.slot_mesh(who)
-			if who != Rules.FIZZ:
-				_items[i].set_surface_override_material(0, _item_mats[i])
-				_item_mats[i].set_shader_parameter("tex", Art.tex(Props.slot_picture(who)))
+			_items[i].set_surface_override_material(0, _item_mats[i])
+			_item_mats[i].set_shader_parameter("tex", Art.tex(Props.slot_picture(who)))
 		_fill_tub()
 		for k in 2:
 			var old := _model.get_node_or_null("Top%d" % k)
 			if old:
 				old.free()
 			Geo.put(_model, Props.top_mesh(who, k), Props.top_pos(k)).name = "Top%d" % k
-		_sound.stream = _sound.stream if who in [Rules.FRANK, Rules.RAJ] else (get_parent().sfx as Sfx).stream("bubble_loop")
+		_sound.stream = (get_parent().sfx as Sfx).stream("bubble_loop" if who == Rules.LEE else "sizzle_loop")
 	_draw_stock(delta)
 	var busy := 0
+	var how := info()
 	for i in Rules.SLOTS:
 		var c: Array = cook[i]
 		var on: bool = c[0] >= 0.0
-		var drink := who == Rules.FIZZ
-		_items[i].visible = on or drink
-		if drink:
-			_items[i].position = Props.slot_pos(i) + Vector3(0, -0.11, 0.2)
-			continue
+		_items[i].visible = on
 		if on:
 			busy += 1
 			var t: float = c[0]
-			_items[i].position = Props.slot_pos(i) + [Vector3(0, 0.03, 0), Vector3(0, lerpf(-0.045, 0.085, _level), 0), Vector3(0, -0.035, 0), Vector3.ZERO][who]
+			_items[i].position = Props.slot_pos(i) + [Vector3(0, 0.03, 0), Vector3(0, lerpf(-0.045, 0.085, _level), 0), Vector3(0, -0.035, 0), Vector3(0, -0.035, 0)][who]
 			_items[i].rotation.z = 0.0 if c[1] < 0.0 else PI
-			var tint := cooked_color(who, maxf(t * 0.75, c[1])) if c[1] >= 0.0 else cooked_color(who, t)
+			var tint := cooked_color(how, who, maxf(t * 0.75, c[1])) if c[1] >= 0.0 else cooked_color(how, who, t)
 			_item_mats[i].set_shader_parameter("tint", tint)
-			var info := Rules.CHARS[who]
-			var late: float = clampf((t - info.to) / (info.burnt - info.to), 0.0, 1.0)
+			var late: float = clampf((t - how.to) / (how.burnt - how.to), 0.0, 1.0)
 			_smokes[i].color = Color(0.92, 0.92, 0.92, 0.4).lerp(Color(0.12, 0.1, 0.1, 0.9), late)
 		_smokes[i].emitting = on or who == Rules.LEE
 		if who == Rules.LEE and not on:
@@ -384,7 +407,7 @@ func _fill_tub() -> void:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
-	mm.mesh = Props.mesh("sausage" if who == Rules.FRANK else "ball")
+	mm.mesh = Props.mesh(["sausage", "ball", "ball", "tortilla"][who])
 	mm.instance_count = PILE
 	for i in PILE:
 		mm.set_instance_transform(i, Props.pile_at(who, i))
@@ -392,7 +415,7 @@ func _fill_tub() -> void:
 
 
 static func stock_color(who_: int, tier: int) -> Color:
-	var best: Color = [Color(0.93, 0.5, 0.42), Color(0.92, 0.66, 0.34), Color(1.0, 0.93, 0.8), Color(0.62, 0.27, 0.12)][who_]
+	var best: Color = [Color(0.93, 0.5, 0.42), Color(0.92, 0.66, 0.34), Color(1.0, 0.93, 0.8), Color(1.0, 0.86, 0.5)][who_]
 	# Scraps look like scraps, fresh food practically glows, and nobody asks about the red one.
 	return [best, best.lerp(Color(0.42, 0.38, 0.24), 0.6), best.lightened(0.12), Color(0.62, 0.16, 0.12)][tier]
 
@@ -400,7 +423,7 @@ static func stock_color(who_: int, tier: int) -> Color:
 ## The tub empties piece by piece, best food on top. The pots sink towards the red line.
 func _draw_stock(delta: float) -> void:
 	_level = lerpf(_level, level(), 1.0 - exp(-delta * 5.0))
-	var piled := who in [Rules.FRANK, Rules.RAJ]
+	var piled := who != Rules.LEE
 	_pile.visible = piled
 	if piled:
 		var shown := ceili(level() * PILE)
@@ -420,14 +443,14 @@ func _draw_stock(delta: float) -> void:
 		for m: ShaderMaterial in [_liquid, _fill]:
 			m.set_shader_parameter("tint", mixed)
 	for i in Rules.SLOTS:
-		_liquids[i].visible = _level > 0.01 and (who == Rules.LEE or (who == Rules.FIZZ and i == 0))
+		_liquids[i].visible = _level > 0.01 and who == Rules.LEE
 		_fills[i].visible = _liquids[i].visible
 		if _liquids[i].visible:
-			var span := Props.liquid(who, i)
+			var span := Props.liquid(i)
 			var r: Vector2 = span[2].lerp(span[3], _level)
 			_liquids[i].position = span[0].lerp(span[1], _level)
 			_liquids[i].scale = Vector3(r.x, 1, r.y)
-			var glass := Props.sight_glass(who, i)
+			var glass := Props.sight_glass(i)
 			_fills[i].position = glass[0] + Vector3(0, 0, 0.003)
 			_fills[i].scale = Vector3(glass[1] - 0.008, glass[2] * _level, 0.012)
 			_liquids[i].rotation.x = sin(Time.get_ticks_msec() * 0.006) * (0.05 if carried else 0.0)

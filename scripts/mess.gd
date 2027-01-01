@@ -4,7 +4,9 @@ extends Node3D
 ## Each peer makes its own mess, so nobody's puddles match exactly, and nothing here affects the rules.
 
 const COLORS := {"blood": Color(0.62, 0.03, 0.03), "puke": Color(0.72, 0.78, 0.18), "poop": Color(0.36, 0.2, 0.08), "pee": Color(0.93, 0.8, 0.2),
-	"ketchup": Color(0.8, 0.07, 0.04), "mustard": Color(1.0, 0.78, 0.08)}
+	"ketchup": Color(0.8, 0.07, 0.04), "mustard": Color(1.0, 0.78, 0.08),
+	"broth": Color(0.62, 0.42, 0.2), "curry": Color(0.9, 0.48, 0.1), "salsa": Color(0.7, 0.16, 0.06)}
+const LEFTOVERS: Array[String] = ["ketchup", "broth", "curry", "salsa"]  # what each trade's food leaves behind
 const SPLATS_EACH := 1500  # per picture; the oldest are painted over
 const DROPS_MAX := 220  # of blood and such in the air at once
 const GIBLETS_EACH := 24  # lying around, of each of the six kinds; the oldest are used again

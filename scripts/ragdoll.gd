@@ -54,11 +54,11 @@ func drop(from: Person, look: Dictionary, velocity: Vector3, cut: int) -> void:
 		_now.append(place)
 	_was = _now.duplicate()
 	push(velocity)
+	cuts = cut & GIB  # first, or the torso would leave its cut ends hanging in the air
 	for i in range(1, PIECES):
 		if cut & (1 << i):
 			sever(i, velocity)
 	if cut & GIB:
-		cuts |= GIB
 		_bodies[TORSO].freeze = true
 		person.lose_torso()
 	_draw()
@@ -185,6 +185,23 @@ func wake() -> void:
 		_bodies[i].freeze = i == TORSO and cuts & GIB
 	set_physics_process(true)
 	set_process(true)
+
+
+## Is any of it up in the air? Carts and trucks drive off from under things.
+func hangs() -> bool:
+	var held := {}  # the piece everything else in a lump hangs on -> does something lie under it?
+	var space := get_world_3d().direct_space_state
+	for i in PIECES:
+		if i == TORSO and cuts & GIB:
+			continue
+		var top := i
+		while top != TORSO and not cuts & (1 << top):
+			top = PARENT[top]
+		if held.get(top, false):
+			continue
+		var at := (_now[i] * (_bodies[i].get_child(0) as Node3D).transform).origin
+		held[top] = at.y < 0.45 or not space.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3(0, 0.1, 0), at + Vector3(0, -0.5, 0), 1)).is_empty()
+	return held.values().has(false)
 
 
 ## Where the biggest part of it is.

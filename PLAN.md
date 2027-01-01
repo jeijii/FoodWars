@@ -26,13 +26,13 @@ The objective is to run a food stall, and the first to reach a certain dollar am
 
 
 
-\### Drink Stall Guy (name tentative)
+\### Taco Guy (Tito, replaces the drinks guy)
 
-* Minigame: serve simple soft drinks, or mixed drinks. start of by collecting used drinks for scraps to make drinks. have to pour drinks into a cup from a cauldron of collected drinks
-* Ability: Spray - Shake a canned soft drink and spray on enemy. the longer you shake the further they fly away.
-* Ways to get sabotaged: you can piss in his drinks to poison customers, causing them to vomit -> die and lose money. No cue at all: the only sign is customers exploding. Player has to remove its current supply and source for new supply to fix this
+* Minigame: click to put a tortilla on the griddle, wait until it is warm, then hold to carve meat onto it from the spit and let go in the green. The tortilla keeps cooking while he carves
+* Ability: Salsa shaker - Shake a bottle of hot sauce and spray on enemy. the longer you shake the further they fly away.
+* Ways to get sabotaged: pee or poo on his tacos to poison customers, causing them to vomit -> die and lose money. No cue at all: the only sign is customers exploding. Player has to remove its current supply and source for new supply to fix this
 * Uses a push cart
-* Special passive: wont over or undercook food cuz theres no food to do that, earns less money in return
+* Special passive: raised on hot sauce, curry puddles do nothing to him
 
 
 
@@ -101,17 +101,31 @@ mid-2000s shooter look, like Postal 2: full resolution, smooth detailed textures
 
 After the first playtest over Steam: too chaotic, too much fighting, not enough cooking. So this is a simpler version, and things come back one at a time. Where this differs from the decisions below, this counts.
 
-* Off for now, each with a switch at the top of `scripts/rules.gd`: abilities, disasters, inspector, bomber, power-ups. Still in: food truck, pee and poo
-* Levels: serving earns points (10 a plate, 3 more for the right order, 2 more if perfect), hurting rivals a little (about 2 a punch, 8 a kill, 6 for ruining food). Levels 2 to 5 at 75, 200, 400 and 700 points. They start over every match and are kept when you die
-* Each level opens an ability slot: attack, movement, passive, ultimate. The slots are empty until the abilities are worked out
-* It starts quiet and is at its busiest after 10 minutes: 12 to 32 customers, who get less patient (48 to 28 s), 2 to 6 cars, bots that pick more fights
+* Off for now, each with a switch at the top of `scripts/rules.gd`: disasters, inspector, bomber, power-ups. Still in: food truck, pee and poo
+* Levels: serving earns points (10 a plate, 4 more for every cent it sold for, 3 more for the right order, 2 more if perfect), sabotage too (15 for ruining food, 12 for every customer who explodes from it, 6 for a hit on a cart that costs money, about 2 a punch, 8 a kill). Levels 2 to 4 at 110, 300 and 560 points, meant to be done at about half the money it takes to win. Points come with money as well, or good food wins before the last level. They start over every match and are kept when you die
+* Each of the three level-ups is a choice of three augments, each of which can be rerolled once. What was shown at one level does not come back at the next. They replace the abilities below; `AUGMENTS.md` has the list, `scripts/augments.gd` the table, `scripts/rules.gd` the numbers
+  * Tiers are rolled once per match and are the same for everyone. Bronze, silver, gold: 60/30/10% at the first level-up, 35/45/20% at the second, 15/45/40% at the third
+  * The ones you use go on right click, C or V: each has a favourite, and takes another if that is in use. There is no ultimate meter any more, everything has a cooldown
+  * Choosing does not stop the match: B shows the cards and frees the mouse, and you can keep walking
+  * Party Popper: the key takes the bomb in hand and a see-through one shows where it would stand. Click places it (3.2 m), R throws it, the key puts it away, holding the key blows you up with it. Once it lies there, the key takes out the remote and a click sets it off
+  * Every choice has at least one augment for sabotage, unless somebody has swapped so much that there is no new one left
+  * Bots choose at random, but are never offered what they cannot use: repo man, party popper, plain clothes, dumpster fire and rat
+* Sabotage pays: whatever a rival loses goes to whoever did it, food (2¢ or 4¢ a customer) and carts (1.5¢, also for stealing one) alike. Only the culprit is told, so ruined food still gives nothing away. Fighting itself pays nothing
+* The richest player, from 10¢ on, has a target on them that everybody sees (head, cart, score, map). Sabotage on them pays double; the extra comes from nowhere, they lose the usual amount. It moves on when somebody else is 2¢ ahead
+* At 80% of the goal, everybody is told who is about to win. Again only after they dropped below 70%
+* Bots go for the target, and more so when it is about to win
+* It starts quiet and is at its busiest after 10 minutes: 12 to 32 customers, half of whom ever want food, who get less patient (48 to 28 s), 2 to 6 cars, bots that pick more fights
 * Map: one block of Stomach Street, New York. Two-way street, parked cars to hide behind, wide pavements, shops, brownstones with stoops, three alleys and two yards. Six places that pay differently
 * Customers come up from two subway stations or round the corners, and leave the same way
 * Rubbish: 21 fixed spots (dumpsters in the alleys, bags on the kerb, baskets at the crossings, boxes outside shops), and only players + 1 of them have anything in them. A dumpster is good for 3 crates, bags for 2, the rest for 1. You can see what is left. 16 s after one runs out, another one fills up somewhere else, away from the players. The map shows the spots, not which are full
 * The dead come back out of the subway or round a corner, at least 18 m from their own cart and as far from the others as possible
 * Guns: none for 6 minutes, then one every 80 s, hidden in an alley or yard and not announced. Never more than 2 lying about. Mines from 8:30, rocket launchers from 11:00
 * Traffic brakes for people and carts and honks. A cart left in the road gets shoved aside after 5 s, free of charge
-* Food truck: first after 90 s, then every 75 s. Drives up and down the street and stops twice
+* Food truck: first after 90 s, then every 75 s. Drives up and down the street and stops twice, 20 s each. It cannot be driven any more (the street is too short for it): while it stands, hold E behind it to open the doors, then E per crate. 4 crates for everybody together
+* People on foot walk round parked carts and the truck, queues bend round walls, and nobody stands still because of somebody else
+* The street has a life of its own (`scripts/life.gd`): people chat in twos and threes, fall out until one of them is on the ground, dance with others watching, sit on the benches, phone, look in shop windows, take selfies and film bodies. All for show, and a scare ends it
+* Drivers honk once (one horn per 5 s in the whole street), wait 4 s and then run over whoever is in the way, players too. The food truck does the same. 15% of drivers go faster and stop for nobody; a player in front of one hears the horn. Carts are pushed off the road as before
+* Unhappy customers say what was wrong (raw, burnt, bad, wrong order, too slow) and act it out: spit, throw it at the cart, stamp on it, kick the cart, rant. So-so food gets a shrug. No fines. Ruined food never sets this off by itself
 * Ducking (Ctrl or C): lower, slower, quieter, no name tag
 * Cooking works as it always did: aim at the grill, the toppings and the plates, and click. Easier keys and looser aim were tried and taken out again. What stayed: no punching your own queue, and one press unloads every crate
 
@@ -125,25 +139,25 @@ After the first playtest over Steam: too chaotic, too much fighting, not enough 
 * Powerups: faster cooking, bigger storage, better price
 * Sabotage: done in person, animated for everyone to see. Pee (E, 3 s) or poo (F, 4.2 s, double fine per victim). Owner fixes it by looking at the food and holding R, which throws the batch away (or swaps it for the crate in hand)
 * Ruined food looks completely normal. No tint, smell, flies, stains or message: the only indicator is customers exploding. Bots only suspect after one does
-* Stock is visible on the cart: sausages and dough run out of the tub, broth and drink levels sink in the pots (sight glass on the side), same level on the HUD pot
+* Stock is visible on the cart: sausages, dough and tortillas run out of the tub, the broth sinks in the pots (sight glass on the side), same level on the HUD pot
 * Multiplayer: Steam lobbies through GodotSteam, test app 480 with our own lobby key, join by 5-letter code
 * Look: Postal 2 era, normal-sized people. Angular low-poly shapes, nothing smoothly round
 * Models: GoldSrc style, few polygons but a recognisable shape and soft shading. No plain balls or boxes standing in for food, hands, weapons or body parts
-* Hands: one model with real fingers, in five grips (tool, can, pistol, fist, flat), used in first person and on everyone's body
+* Hands: one model with real fingers, in five grips (tool, bottle, pistol, fist, flat), used in first person and on everyone's body
 * Every trade has its own cart, recognisable from across the plaza, with the player colour on the roof or curtains. Where things are cooked, stored and served is the same on all four
   * Hot Dog: New York street cart, rusty steel, gas bottle, tilted umbrella, giant hot dog on top
   * Noodles: dark lacquer with drawers, curved tiled roof, curtains, two glowing lanterns
   * Naan: painted barrow on bicycle wheels, clay tandoor on the end, peaked tent with tassels and marigolds
-  * Drinks: chrome and enamel soda bar, light bulbs round the roof, giant cup on top
+  * Tacos: green and tiled trailer on car wheels, arched striped awning, cut-paper flags and chilli lights, meat on a spit at the end, giant taco on top
 * Bins, crates and market stalls hold real things (fish bones, banana peel, pizza, a rat, fruit), only drawn within 24 m
 * Skins: a separate developer tool (`tools/skin_editor`) puts our own pictures on any asset, or on every asset that shares a texture. Not part of the game. Skins live in `skins/` and ship with the project; without one the built-in texture is used
 * Everyone starts on a different part of the street
 * Reason to move: every district has an appetite. Each plate sold there lowers what people pay (120% down to 50%), and it takes a while to recover. A lunch rush moves around and pays 30% extra
 * Three kinds of food: scraps (bins), fresh (1.9x, only from the food truck), mystery meat (2.2x, Lee only). Fresh food never lies about in the street or in bins
-* Food truck: jack it by holding E, drive it, park, unload 4 crates. Rivals can throw you out. Run-over customers count as murder. Towed away 100 s after being jacked. Hitting it drops nothing, but the driver gives up after enough damage
+* Food truck: ~~jack it and drive it~~ open the back while it stands still (see above). Hitting it does nothing
 * Tab shows a map with what each district pays, the bins and the carts
 * Orders: every cart has two toppings, customers want none, either or both. Wrong order pays 65%
-* Drink Guy: sells for about half as much; pouring over the rim spills the serving
+* Taco Guy: tortillas are ready soonest (1.8 s), but carving takes about a second and the heat does not wait. Sells for a little less than hot dogs
 * Poisoned customers vomit and poop, swell up and explode. The mess stays all match. Owner is fined 2¢, or 4¢ if it was poo
 * Money is only lost to rivals: a cart they hit, throw or blow up costs its owner 1.5¢, at most every 10 s. Not for storms, and killing customers is free
 * When a customer is hurt, everyone nearby runs away. The first two punches in a row only annoy a customer (forgotten after 4 s), as stray clicks happen while serving
@@ -153,13 +167,13 @@ After the first playtest over Steam: too chaotic, too much fighting, not enough 
 * Lobby before every game, solo too: four seats, character cards with an ability sheet, ready-up, bot settings. One player per character. Late joiners pick first, then replace a bot
 * Opening hours: customers only come from 9:00 to 21:00 (165 s), then everyone goes home. Night is 65 s, for stocking up and sabotage. The clock at the top counts down to the change
 * Pockets: slot 1 is the character's tool, slots 2 to 4 hold crates or weapons. Number keys or mouse wheel to swap, Q drops what is in hand. Every crate after the first slows you a little. Dying drops everything
-* Everyone has three abilities: an attack (right click), a movement or block (C) and an ultimate (V, fills by itself in 150 s, faster by serving and hitting). They replace the abilities under Characters above
+* (Before augments) Everyone has three abilities: an attack (right click), a movement or block (C) and an ultimate (V, fills by itself in 150 s, faster by serving and hitting). They replace the abilities under Characters above
   * Hot Dog: glizzy slap (3 s) / hulk smash, a leap to where he looks that hurts and throws everyone within 4.5 m (8 s) / Glizzy Airlines, a giant hot dog with wings that lands where he looks, 3.4 s of warning, hurts him too
   * Noodles: noodle hook, 18 m, pulls people in or pulls him to walls, roofs and the ground, from behind it ties up for 2.5 s (5 s) / noodle spin, 1.4 s, blocks everything and sends it back (7 s) / boil over, steam 14 m around for 12 s in which rivals see only through a thin gap and he sees everything
   * Naan: curry spray, a puddle for 8 s that slows to 45% and does 9 damage a second (5 s) / bean based diet, a gas jetpack with 3 s of fuel that leaves the old poison cloud behind / projectile vomit, a 20 m line for 4 s through everyone
-  * Drinks: shaken can, no limit on shaking. 2 m without, never more than 28 m, two thirds of it after 4 s (2.5 s) / water dash, 9 m through people, free again if anyone he dashed into dies within 4 s, customers too (6 s) / relieve, a 15 m jet for 5 s that hurts and pushes
+  * Tacos: salsa shaker, no limit on shaking. 2 m without, never more than 28 m, two thirds of it after 4 s (2.5 s) / grease slide, 9 m through people, free again if anyone he slid into dies within 4 s, customers too (6 s) / relieve, a 15 m jet for 5 s that hurts and pushes
 * Nobody can be thrown out of town: walls stop them, and the edge of the map holds above the roofs
-* Hot Dog passive: pushed half as far. The noon and midnight plane is gone, because the flying hot dog is his ultimate now
+* Hot Dog passive: pushed half as far. The noon and midnight plane is gone, because the flying hot dog is an augment now
 * The dead are ragdolls (Jolt physics). The host decides who dies, which way they fly and what comes off; each computer lets them fall by itself, nudged to where the host has them
   * Killed by a hit: up to two limbs, more likely the harder it was. Bullets: what they hit. Explosions and bad food: nothing but bits. Burned, peed or puked on: all in one piece
   * At most 8 tumble at once for at most 5 s, then they leave the physics world. At most 14 lie around, for 25 s. A killing every 0.2 s costs about 1 ms per frame
@@ -180,7 +194,7 @@ All four characters, bots (3 levels), ingredient tiers, power-ups, weapons, sabo
 
 ## Still open
 
-* Playtest the simpler version, then bring abilities back through the levels
+* Playtest the augments: which ones are fun, and whether a tier is worth its name
 * A body thrown against a parked car can bend an arm or leg the wrong way
 * More maps with different themes
 * Try the Windows build on a real Windows PC

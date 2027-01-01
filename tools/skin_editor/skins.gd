@@ -5,7 +5,7 @@ extends Control
 const SkinMixer := preload("skin_mixer.gd")
 ## First every asset with the parts it is made of, then the textures themselves, which change everything that uses them.
 const ASSETS: Array[Array] = [
-	["Characters and customers", ["person_"]], ["Carts and dishes", ["cart_", "dish_", "bottle", "bowl", "sausage", "noodles", "dough", "ball", "cup", "tongs", "ladle", "peel", "can"]],
+	["Characters and customers", ["person_"]], ["Carts and dishes", ["cart_", "dish_", "bottle", "bowl", "sausage", "noodles", "dough", "ball", "tortilla", "tongs", "ladle", "peel", "knife", "sauce"]],
 	["Vehicles", ["truck", "car", "plane"]], ["Weapons and pickups", ["pistol", "rocket", "mine", "shell", "bomb", "crate", "fast", "storage", "price", "bigsausage", "noodlelink", "gaspipe", "clipboard"]],
 	["Buildings and places", ["house", "subway", "fence", "far_towers", "washing", "ground", "road_lines"]],
 	["Street furniture", ["trash_bin", "trash_bags", "trash_basket", "trash_boxes", "lamp_post", "traffic_light", "hydrant", "mailbox", "news_boxes", "bench", "planter", "tree", "street_crates", "fruit_stand"]], ["Gore", ["giblet", "heap", "log"]]]
@@ -15,13 +15,13 @@ const GROUPS: Array[Array] = [
 	["Everywhere: faces", ["head_"]], ["Everywhere: clothes", ["torso_", "pants_", "boxers", "skin", "cloth"]], ["Everywhere: signs and posters", ["sign_", "poster"]],
 	["Everywhere: buildings", ["brick", "plaster", "stone", "roof", "window_", "shopfront", "shutter", "door_", "corrugated"]], ["Everywhere: ground", ["asphalt", "cobble", "dirt", "grass", "paving", "sidewalk", "water"]],
 	["Everywhere: materials", ["wood", "stripes", "metal", "food", "broth", "coals", "crate", "trash", "rubber", "grain", "leaf", "rug"]], ["Mess, smoke and icons", ["splat", "puff", "blob", "icon_"]]]
-const NAMES := {"head_naan": "Raj's face", "head_noodle": "Lee's face", "head_frank": "Frank's face", "head_fizz": "Fizz's face", "head_inspector": "Inspector's face", "head_bomber": "Bomber's face",
-	"torso_naan": "Raj's shirt", "torso_noodle": "Lee's shirt", "torso_frank": "Frank's shirt", "torso_fizz": "Fizz's shirt", "torso_inspector": "Inspector's suit", "torso_bomber": "Bomber's coat",
-	"sign_hotdog": "Frank's sign", "sign_noodle": "Lee's sign", "sign_naan": "Raj's sign", "sign_drink": "Fizz's sign", "sign_scraps": "Trash bin sign", "sign_truck": "Premium truck side", "sign_closed": "Closed by inspector sign",
-	"cloth": "Sleeves, awning edges, flags", "grain": "Plain surfaces, lamps, bowls", "metal": "Metal, cars", "rubber": "Tyres, bin bags, car windows", "food": "All food", "broth": "Broth and drinks", "stripes": "Awnings", "skin": "Skin: hands, arms, legs"}
+const NAMES := {"head_naan": "Raj's face", "head_noodle": "Lee's face", "head_frank": "Frank's face", "head_tito": "Tito's face", "head_inspector": "Inspector's face", "head_bomber": "Bomber's face",
+	"torso_naan": "Raj's shirt", "torso_noodle": "Lee's shirt", "torso_frank": "Frank's shirt", "torso_tito": "Tito's shirt", "torso_inspector": "Inspector's suit", "torso_bomber": "Bomber's coat",
+	"sign_hotdog": "Frank's sign", "sign_noodle": "Lee's sign", "sign_naan": "Raj's sign", "sign_taco": "Tito's sign", "sign_scraps": "Trash bin sign", "sign_truck": "Premium truck side", "sign_closed": "Closed by inspector sign",
+	"cloth": "Sleeves, awning edges, flags", "grain": "Plain surfaces, lamps, bowls", "metal": "Metal, cars", "rubber": "Tyres, bin bags, car windows", "food": "All food", "broth": "Broth", "stripes": "Awnings", "skin": "Skin: hands, arms, legs"}
 ## The same materials when they are part of one asset.
 const PARTS := {"metal": "metal", "rubber": "rubber and glass", "cloth": "cloth", "grain": "plain parts", "food": "food", "broth": "liquid", "skin": "skin", "stripes": "stripes", "sign_truck": "sign", "sign_scraps": "sign",
-	"sign_hotdog": "sign", "sign_noodle": "sign", "sign_naan": "sign", "sign_drink": "sign"}
+	"sign_hotdog": "sign", "sign_noodle": "sign", "sign_naan": "sign", "sign_taco": "sign"}
 const MAX_PICTURE := 2048
 
 var recipe := {}
@@ -696,12 +696,12 @@ func _dress() -> void:
 		_person.drop_trousers(n == "boxers")
 		_look_at = Vector3(0, 1.62 if n.begins_with("head_") else (1.2 if n.begins_with("torso_") else 0.9), 0)
 		_far = 0.9 if n.begins_with("head_") else (1.6 if n.begins_with("torso_") else 2.4)
-	elif n in ["sign_hotdog", "sign_noodle", "sign_naan", "sign_drink", "wood", "stripes", "coals", "broth", "cloth"]:
-		var who := maxi(["sign_hotdog", "sign_noodle", "sign_naan", "sign_drink"].find(n), 0)
+	elif n in ["sign_hotdog", "sign_noodle", "sign_naan", "sign_taco", "wood", "stripes", "coals", "broth", "cloth"]:
+		var who := maxi(["sign_hotdog", "sign_noodle", "sign_naan", "sign_taco"].find(n), 0)
 		if n == "broth":
 			who = Rules.LEE
 			for i in Rules.SLOTS:
-				var full := Geo.put(_stage, Props.mesh("liquid"), Props.liquid(who, i)[1])
+				var full := Geo.put(_stage, Props.mesh("liquid"), Props.liquid(i)[1])
 				full.scale = Vector3(0.16, 1, 0.16)
 		Geo.put(_stage, Props.cart(who, Rules.COLORS[who]))
 		_look_at = Vector3(0, 1.45, 0)

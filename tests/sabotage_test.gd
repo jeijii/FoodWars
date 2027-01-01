@@ -24,7 +24,7 @@ func _ready() -> void:
 	for i in 4:
 		game.stalls[i].supply[1] = 14
 	var turn := 0
-	for who: int in [Rules.LEE, Rules.FIZZ, Rules.FRANK, Rules.RAJ]:
+	for who: int in [Rules.LEE, Rules.TITO, Rules.FRANK, Rules.RAJ]:
 		var victim: Stall = game.stalls[1]
 		victim.reset(who)
 		victim.in_use = true
@@ -65,7 +65,8 @@ func _ready() -> void:
 		n.state = Npc.OFF
 	me.swing_cooldown = 0.0
 	game._attack(0)
-	_check("a rival's punch costs the cart's owner", cart.flying and cart.money == 100 - Rules.CART_FINE and game.stalls[0].money == 100)
+	_check("a rival's punch costs the cart's owner", cart.flying and cart.money == 100 - Rules.CART_FINE)
+	_check("and pays the rival", game.stalls[0].money == 100 + Rules.CART_FINE)
 	game._wrecked(cart, 0)
 	_check("but not twice in a row", cart.money == 100 - Rules.CART_FINE)
 	cart.spared = 0.0
