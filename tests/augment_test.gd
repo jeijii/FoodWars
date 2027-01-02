@@ -108,7 +108,9 @@ func _choosing() -> void:
 	game.tiers.assign([Augments.SILVER, Augments.SILVER, Augments.GOLD])
 	rival.xp = Rules.LEVELS[1] + 5.0
 	game._learn(0, Rules.LEVELS[1] + 5.0)
-	await _wait(0.1)
+	await _wait(0.5)
+	_check("a new level leaves the middle of the screen alone", game.hud._banner[2] <= 0.0 and game.hud._heard == 2)
+	await _shot("level_up")
 	var tier := func(p: Player) -> bool: return p.offer.size() == 3 and p.offer.all(func(i: int) -> bool: return Augments.ALL[i].tier == Augments.SILVER)
 	_check("level 2: three of the same tier for both", tier.call(me) and tier.call(rival))
 	_check("no duplicates, nothing of somebody else's", me.offer[0] != me.offer[1] and me.offer[1] != me.offer[2] and me.offer[0] != me.offer[2] and me.offer.all(func(i: int) -> bool: return Augments.ALL[i].get("who", Rules.FRANK) == Rules.FRANK))
@@ -266,17 +268,18 @@ func _money() -> void:
 	rival.place(SPOT + Vector3(0, 0, -1.4))
 	await _wait(0.1)
 	game.act(0, "attack")
-	_check("sticky fingers", theirs.money == 40 and cart.money == 10)
+	_check("sticky fingers", theirs.money == 40 and cart.money == 0)
 	_reset()
 	cart.money = 50
 	theirs.money = 50
 	_give(me, ["till"])
 	game.clock = 100.0
+	var learned := rival.xp
 	game._wrecked(cart, 1)
-	_check("whoever hits a cart gets what its owner loses", cart.money == 50 - Rules.CART_FINE and theirs.money == 50 + Rules.CART_FINE)
+	_check("whoever hits a cart gets nothing for it", cart.money == 50 - Rules.CART_FINE and theirs.money == 50 and rival.xp == learned)
 	var had := theirs.money
 	game._wrecked(theirs, 0)
-	_check("smash and grab takes twice as much", theirs.money == had - 2 * Rules.CART_FINE and cart.money == 50 + Rules.CART_FINE)
+	_check("smash and grab costs twice as much", theirs.money == had - 2 * Rules.CART_FINE and cart.money == 50 - Rules.CART_FINE)
 	_reset()
 
 
@@ -308,7 +311,7 @@ func _sabotage() -> void:
 	me.rotation.y = -PI / 2
 	theirs.money = 60
 	await _wait(0.2)
-	_check("the prompt says what it pays (%s)" % game.focus.get("text", ""), game.focus.get("hold", "") == "pee" and Rules.cash(Rules.POO_FINE) in game.focus.text)
+	_check("the prompt says what it costs them (%s)" % game.focus.get("text", ""), game.focus.get("hold", "") == "pee" and Rules.cash(Rules.POO_FINE) in game.focus.text)
 	await _shot("range_prompt")
 	game.act(0, "hold", 1, 0.0, "pee")
 	await _wait(1.5)
@@ -324,15 +327,14 @@ func _sabotage() -> void:
 	var n := _victim(theirs, 0, 2)
 	var had := theirs.money
 	game._tick_customer(n, 0.01)
-	_check("when they explode, you get what the cook loses", n.state == Npc.DEAD and theirs.money == had - Rules.POO_FINE and cart.money == before + Rules.POO_FINE and me.xp > xp)
+	_check("when they explode, the cook loses money and you get none", n.state == Npc.DEAD and theirs.money == had - Rules.POO_FINE and cart.money == before and me.xp == xp)
 	await _wait(0.1)
-	_check("and only you are told", game.hud._looted[0] == Rules.POO_FINE)
 	await _shot("paid")
 	_reset()
 	n = _victim(cart, -1, 1)
 	had = cart.money
 	game._tick_customer(n, 0.01)
-	_check("nobody to pay, the cook still loses", cart.money == maxi(had - Rules.POISON_FINE, 0))
+	_check("with nobody to blame, the cook still loses", cart.money == maxi(had - Rules.POISON_FINE, 0))
 	_reset()
 	_give(me, ["outbreak"])
 	theirs.money = 90
@@ -346,7 +348,7 @@ func _sabotage() -> void:
 	ill[0].timer = 0.0
 	had = theirs.money
 	game._tick_customer(ill[0], 0.01)
-	_check("which pays too, but goes no further", theirs.money == had - Rules.POISON_FINE and crowd.filter(func(o: Npc) -> bool: return o.state == Npc.SICK).size() == 1)
+	_check("which costs them too, but goes no further", theirs.money == had - Rules.POISON_FINE and crowd.filter(func(o: Npc) -> bool: return o.state == Npc.SICK).size() == 1)
 	_reset()
 	theirs.money = 90
 	_give(me, ["review"])
@@ -376,7 +378,7 @@ func _race() -> void:
 	var had := cart.money
 	theirs.spared = 0.0
 	game._wrecked(theirs, 0)
-	_check("getting at the target pays double, but costs them no more than usual", theirs.money == Rules.TARGET_FROM - Rules.CART_FINE and cart.money == had + 2 * Rules.CART_FINE)
+	_check("getting at the target costs them double", theirs.money == Rules.TARGET_FROM - 2 * Rules.CART_FINE and cart.money == had)
 	theirs.money = 420
 	cart.money = 150
 	game._tick_race()
@@ -488,7 +490,7 @@ func _carts() -> void:
 	await _wait(0.1)
 	await _shot("steal_prompt")
 	game.act(0, "cart")
-	_check("stealing it pays", theirs.money == 30 - Rules.CART_FINE and cart.money == Rules.CART_FINE)
+	_check("stealing it costs them", theirs.money == 30 - Rules.CART_FINE and cart.money == 0)
 	_check("unless you are the repo man", theirs.pusher == 0 and not cart.carried and game.pushed_by(0) == theirs)
 	me.rotation.y = -PI / 2
 	await _wait(0.2)
@@ -655,6 +657,42 @@ func _trap() -> void:
 	rival.hold_index = bin
 	game._hold_done(1)
 	_check("surprise (%d hp)" % rival.hp, rival.hp < 60.0 and rival.carry == 0 and me.trap < 0 and game.bins[bin] == 1)
+	# Any of them will do, whatever is left in it.
+	var refused := []
+	rival.place(SPOT + Vector3(20, 0, 0))
+	for left in 4:
+		for i in Town.BINS.size():
+			game.bins[i] = mini(left, Town.FULL[Town.BINS[i].kind])
+		await _wait(0.1)
+		for i in Town.BINS.size():
+			game._traps.clear()
+			me.trap = -1
+			me.waits.fill(0.0)
+			me.place(game.town.nearest_free(Town.BINS[i].at + Vector3(0, 0, -1.2 * signf(Town.BINS[i].at.z))))
+			game.act(0, "power", 0)
+			if me.trap != i:
+				refused.append([i, Town.BINS[i].kind, left])
+	_check("every bin takes one, full or not %s" % [refused], refused.is_empty())
+	game.bins.fill(0)
+	game._traps.clear()
+	me.waits.fill(0.0)
+	me.place(there)
+	game.act(0, "power", 0)
+	me.waits.fill(0.0)
+	game.act(0, "power", 0)
+	_check("a second one in the same place costs nothing", me.trap == bin and me.waits[0] <= 0.0)
+	for p: Player in [me, rival]:  # nothing turns up with somebody watching
+		p.place(Vector3(-30.0 * signf(there.x), 0, 9))
+	await _wait(0.1)
+	game._emptied = -1
+	game._fill_a_bin()
+	_check("an empty one with a bomb in it is the next to fill up", game.bins[bin] > 0 and game._traps.get(bin, -1) == 0)
+	rival.respawn(there)
+	rival.hold_kind = "bin"
+	rival.hold_index = bin
+	game._hold_done(1)
+	_check("and goes off too", rival.hp < 60.0 and me.trap < 0)
+	rival.respawn(SPOT)
 	_reset()
 
 
@@ -712,9 +750,39 @@ func _rat() -> void:
 	game.act(1, "attack")
 	_check("bitten customers run", n.state == Npc.FLEE and n.hp > 20.0)
 	n.state = Npc.OFF
-	game.hurt(rival, 1.0, 0)
-	_check("one hit is enough", rival.state == Player.DEAD)
-	await _wait(0.1)
+	game.hurt(rival, 90.0, 0)
+	_check("a hit only turns them back", rival.state == Player.OK and not rival.rat and rival.hp >= Rules.HP and rival.waits[1] > 11.0)
+	game.hurt(rival, 10.0, 0)
+	_check("the next one hurts as usual", rival.hp < Rules.HP)
+	# At somebody's cart.
+	rival.waits.fill(0.0)
+	game.act(1, "power", 1)
+	cart.supply.assign([0, 6, 2, 0])
+	cart.filth = 0
+	rival.place(cart.position - cart.basis.z * 1.3)
+	rival.swing_cooldown = 0.0
+	var way := cart.position - rival.position
+	rival.rotation.y = atan2(-way.x, -way.z)
+	me.place(SPOT + Vector3(8, 0, 0))
+	game.act(1, "attack")
+	_check("bites the stock out of a cart, the best first %s" % [cart.supply], cart.total() == 8 - Rules.GNAW and cart.supply[Rules.T_FRESH] == 0)
+	game.act(1, "hold", 0, 0.0, "nest")
+	await _wait(0.4)
+	_check("climbing in is no business of a person's", rival.hold_kind == "nest" and game._hold_seconds(1, "poo", 0) == 0.0 and not rival._person.visible)
+	await _wait(Rules.NEST_SECONDS)
+	_check("and ruins the food", cart.filth == 1 and cart.spoiler == 1 and rival.rat)
+	_reset()
+	_give(me, ["rat"])
+	game.act(0, "power", 1)
+	theirs.supply.assign([0, 8, 0, 0])
+	theirs.money = 60
+	me.place(theirs.position - theirs.basis.z * 1.5)
+	way = theirs.position - me.position
+	me.rotation.y = atan2(-way.x, -way.z)
+	me.pitch = 0.3
+	await _wait(0.3)
+	_check("a rat is told what it can do (%s)" % game.focus.get("text", ""), game.focus.get("hold", "") == "nest")
+	await _shot("rat_cart")
 	rival.respawn(SPOT)
 	_reset()
 	_give(me, ["rat", "bomb"])
@@ -727,7 +795,7 @@ func _rat() -> void:
 	_check("rats can plant bombs", me.armed and game.flat(game.pickups[0].at, me.position) <= Rules.BOMB_REACH + 0.1)
 	await _use(KEY_C, 0.05)
 	await _wait(0.2)
-	_check("and back", not me.rat and me.waits[1] > 14.0 and me.camera.position.y > 1.4)
+	_check("and back", not me.rat and me.waits[1] > 11.0 and me.camera.position.y > 1.4)
 	_reset()
 	var from := rival.position
 	rival.unpack(me.pack())

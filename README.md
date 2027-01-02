@@ -9,10 +9,10 @@ Open the folder in Godot 4.8 and press F5. On Windows, `play.cmd` does it for yo
     godot --headless --path . --import    (once, and again after pulling changes)
     godot --path .
 
-Your cart starts empty, so look for trash worth digging in first: only some of it is, and it runs out. The pot at the bottom right, and the food on the cart itself, show what is left.
+There is no time limit: the match goes on until somebody has the money. Your cart starts empty, so look for trash worth digging in first: only some of it is, and it runs out. The pot at the bottom right, and the food on the cart itself, show what is left.
 Ruined food looks normal: if your customers start exploding, look at your food, hold R and restock.
 
-The more you serve and sabotage, the higher your level. Every level up is a choice of three augments.
+The more you serve, the higher your level. Every level up is a choice of three augments.
 
 Each part of the street gets tired of your food and pays less, so push the cart (G) somewhere hungrier. Tab shows the map and what each place pays.
 Trash is always in the same 21 spots, but which of them have food changes. Dumpsters in the alleys hold the most.
@@ -52,7 +52,7 @@ Look both ways. Drivers honk once, wait four seconds and then drive on over whoe
 
 ## Levels and augments
 
-Serving customers earns levels, and so does sabotage: ruining somebody's food is worth as much as a perfect plate, and so is nearly every customer it blows up. You can level up three times a match. Each time you choose one of three augments:
+Serving customers earns levels, and nothing else does. You can level up three times a match. Each time you choose one of three augments, and a pulsing line at the bottom left says so until you do:
 press B, then click a card or press 1, 2 or 3. Every card can be rerolled once. The match goes on meanwhile, and you can keep walking.
 
 Augments are bronze, silver or gold. Which one is up to chance, with better odds at every level, but it is the same for everyone. Some work by
@@ -64,13 +64,12 @@ Augments work on customers too, and hurting them costs you nothing.
 
 ## Sabotage
 
-What your rivals lose to sabotage is yours:
+Sabotage costs your rivals money. It does not make you any: for that you have to sell food.
 
-* 1.5¢ when you hit, throw, splash, steal or blow up their cart (at most once every 10 seconds)
-* 2¢ for every customer who explodes from food you peed in, 4¢ if it was poo. Only you are told that it was your work
+* 1¢ when you hit, throw, splash, steal or blow up their cart (at most once every 10 seconds)
+* 1¢ for every customer who explodes from food you peed in, 2¢ if it was poo. Only you are told that it was your work
 
-Whoever has the most money, from 10¢ on, has a target on them: over their head, on their cart and on the map. Sabotage on the target pays double,
-but costs them no more than usual. When somebody reaches 80¢, everybody hears that they are about to win.
+Whoever has the most money, from 10¢ on, has a target on them: over their head, on their cart and on the map. Sabotage costs the target double. When somebody reaches 80¢, everybody hears that they are about to win.
 
 Customers put up with two plain punches in a row, so a stray click while serving does no harm. The third one hurts.
 

@@ -13,7 +13,7 @@ const VARIANTS := {"bowl": 6, "bottle": 2, "giblet": 6, "car": 7}  # models that
 
 const GROUPS: Array[Array] = [
 	["Everywhere: faces", ["head_"]], ["Everywhere: clothes", ["torso_", "pants_", "boxers", "skin", "cloth"]], ["Everywhere: signs and posters", ["sign_", "poster"]],
-	["Everywhere: buildings", ["brick", "plaster", "stone", "roof", "window_", "shopfront", "shutter", "door_", "corrugated"]], ["Everywhere: ground", ["asphalt", "cobble", "dirt", "grass", "paving", "sidewalk", "water"]],
+	["Everywhere: buildings", ["brick", "plaster", "stone", "roof", "window_", "shopfront", "shutter", "door_", "corrugated"]], ["Everywhere: ground", ["asphalt", "dirt", "grass", "paving", "sidewalk", "water"]],
 	["Everywhere: materials", ["wood", "stripes", "metal", "food", "broth", "coals", "crate", "trash", "rubber", "grain", "leaf", "rug"]], ["Mess, smoke and icons", ["splat", "puff", "blob", "icon_"]]]
 const NAMES := {"head_naan": "Raj's face", "head_noodle": "Lee's face", "head_frank": "Frank's face", "head_tito": "Tito's face", "head_inspector": "Inspector's face", "head_bomber": "Bomber's face",
 	"torso_naan": "Raj's shirt", "torso_noodle": "Lee's shirt", "torso_frank": "Frank's shirt", "torso_tito": "Tito's shirt", "torso_inspector": "Inspector's suit", "torso_bomber": "Bomber's coat",

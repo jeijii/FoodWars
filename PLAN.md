@@ -102,22 +102,25 @@ mid-2000s shooter look, like Postal 2: full resolution, smooth detailed textures
 After the first playtest over Steam: too chaotic, too much fighting, not enough cooking. So this is a simpler version, and things come back one at a time. Where this differs from the decisions below, this counts.
 
 * Off for now, each with a switch at the top of `scripts/rules.gd`: disasters, inspector, bomber, power-ups. Still in: food truck, pee and poo
-* Levels: serving earns points (10 a plate, 4 more for every cent it sold for, 3 more for the right order, 2 more if perfect), sabotage too (15 for ruining food, 12 for every customer who explodes from it, 6 for a hit on a cart that costs money, about 2 a punch, 8 a kill). Levels 2 to 4 at 110, 300 and 560 points, meant to be done at about half the money it takes to win. Points come with money as well, or good food wins before the last level. They start over every match and are kept when you die
+* Levels: serving earns points (10 a plate, 4 more for every cent it sold for, 3 more for the right order, 2 more if perfect). Sabotage and fighting earn none. Levels 2 to 4 at 110, 300 and 560 points, meant to be done at about half the money it takes to win. Points come with money as well, or good food wins before the last level. They start over every match and are kept when you die
 * Each of the three level-ups is a choice of three augments, each of which can be rerolled once. What was shown at one level does not come back at the next. They replace the abilities below; `AUGMENTS.md` has the list, `scripts/augments.gd` the table, `scripts/rules.gd` the numbers
   * Tiers are rolled once per match and are the same for everyone. Bronze, silver, gold: 60/30/10% at the first level-up, 35/45/20% at the second, 15/45/40% at the third
   * The ones you use go on right click, C or V: each has a favourite, and takes another if that is in use. There is no ultimate meter any more, everything has a cooldown
-  * Choosing does not stop the match: B shows the cards and frees the mouse, and you can keep walking
+  * Choosing does not stop the match. A level-up makes a sound, and a pulsing line over the augments at the bottom left stays until something is chosen. Nothing about it goes in the middle of the screen, that was in the way of playing. B shows the cards and frees the mouse, and you can keep walking
   * Party Popper: the key takes the bomb in hand and a see-through one shows where it would stand. Click places it (3.2 m), R throws it, the key puts it away, holding the key blows you up with it. Once it lies there, the key takes out the remote and a click sets it off
   * Every choice has at least one augment for sabotage, unless somebody has swapped so much that there is no new one left
   * Bots choose at random, but are never offered what they cannot use: repo man, party popper, plain clothes, dumpster fire and rat
-* Sabotage pays: whatever a rival loses goes to whoever did it, food (2¢ or 4¢ a customer) and carts (1.5¢, also for stealing one) alike. Only the culprit is told, so ruined food still gives nothing away. Fighting itself pays nothing
-* The richest player, from 10¢ on, has a target on them that everybody sees (head, cart, score, map). Sabotage on them pays double; the extra comes from nowhere, they lose the usual amount. It moves on when somebody else is 2¢ ahead
+  * Rat: half as fast again as a person. At a rival's cart, hold E to climb in (1.5 s, as bad as pee) or bite to eat 3 servings of the stock. A hit turns it back without hurting; only a car kills it
+  * Dumpster Fire: works on any trash, empty or not. An empty one with a bomb in it is the next to fill up
+* Sabotage only costs the victim: food (1¢ or 2¢ a customer) and carts (1¢, also for stealing one). Whoever did it gets no money and no points, because hiding the cart and hitting people was a way to win without cooking. Only the culprit is told, so ruined food still gives nothing away
+* The richest player, from 10¢ on, has a target on them that everybody sees (head, cart, score, map). Sabotage costs them double. It moves on when somebody else is 2¢ ahead
 * At 80% of the goal, everybody is told who is about to win. Again only after they dropped below 70%
-* Bots go for the target, and more so when it is about to win
-* It starts quiet and is at its busiest after 10 minutes: 12 to 32 customers, half of whom ever want food, who get less patient (48 to 28 s), 2 to 6 cars, bots that pick more fights
+* Fines are half of what they were when they went to a rival. Now that the money just disappears, they ate up to 80% of what bots earned, and nobody would have got to $1.00
+* Bots only sabotage somebody who has more money than they do, and go for the target, more so when it is about to win
+* It starts quiet and is at its busiest after 10 minutes: 12 to 32 customers, two in three of whom ever want food, who get less patient (48 to 28 s), 2 to 6 cars, bots that pick more fights
 * Map: one block of Stomach Street, New York. Two-way street, parked cars to hide behind, wide pavements, shops, brownstones with stoops, three alleys and two yards. Six places that pay differently
 * Customers come up from two subway stations or round the corners, and leave the same way
-* Rubbish: 21 fixed spots (dumpsters in the alleys, bags on the kerb, baskets at the crossings, boxes outside shops), and only players + 1 of them have anything in them. A dumpster is good for 3 crates, bags for 2, the rest for 1. You can see what is left. 16 s after one runs out, another one fills up somewhere else, away from the players. The map shows the spots, not which are full
+* Rubbish: 21 fixed spots (dumpsters in the alleys, bags on the kerb, baskets at the crossings, boxes outside shops), and only players + 1 of them have anything in them. A dumpster is good for 3 crates, bags for 2, the rest for 1. You can see what is left. 16 s after one runs out, another one fills up somewhere else, away from the players. The map shows the spots, not which are full. Empty bags and boxes lie flat, and you can walk and push a cart over them
 * The dead come back out of the subway or round a corner, at least 18 m from their own cart and as far from the others as possible
 * Guns: none for 6 minutes, then one every 80 s, hidden in an alley or yard and not announced. Never more than 2 lying about. Mines from 8:30, rocket launchers from 11:00
 * Traffic brakes for people and carts and honks. A cart left in the road gets shoved aside after 5 s, free of charge
@@ -127,11 +130,11 @@ After the first playtest over Steam: too chaotic, too much fighting, not enough 
 * Drivers honk once (one horn per 5 s in the whole street), wait 4 s and then run over whoever is in the way, players too. The food truck does the same. 15% of drivers go faster and stop for nobody; a player in front of one hears the horn. Carts are pushed off the road as before
 * Unhappy customers say what was wrong (raw, burnt, bad, wrong order, too slow) and act it out: spit, throw it at the cart, stamp on it, kick the cart, rant. So-so food gets a shrug. No fines. Ruined food never sets this off by itself
 * Ducking (Ctrl or C): lower, slower, quieter, no name tag
-* Cooking works as it always did: aim at the grill, the toppings and the plates, and click. Easier keys and looser aim were tried and taken out again. What stayed: no punching your own queue, and one press unloads every crate
+* Cooking works as it always did: aim at the grill, the toppings and the plates, and click. Easier keys and looser aim were tried and taken out again. What stayed: no punching your own queue, and loading the cart takes only the crate in hand, so others can be kept for later
 
 ## Decisions (2026-12-27)
 
-* Match: 2–4 players, about 15 minutes, first to $1.00 wins. Times are tough, so a plate sells for about 1¢ and money is counted in tenths of a cent
+* Match: 2–4 players, no time limit, first to $1.00 wins. Times are tough, so a plate sells for about 1¢ and money is counted in tenths of a cent
 * Economy: 3 ingredient quality tiers, 10 servings per restock. Everyone starts with an empty cart and has to dig for scraps first
 * Core loop: 5–10 second cooking minigame, players can be attacked while cooking
 * Combat: 100 HP, weak melee, dying drops carried ingredients
@@ -158,8 +161,8 @@ After the first playtest over Steam: too chaotic, too much fighting, not enough 
 * Tab shows a map with what each district pays, the bins and the carts
 * Orders: every cart has two toppings, customers want none, either or both. Wrong order pays 65%
 * Taco Guy: tortillas are ready soonest (1.8 s), but carving takes about a second and the heat does not wait. Sells for a little less than hot dogs
-* Poisoned customers vomit and poop, swell up and explode. The mess stays all match. Owner is fined 2¢, or 4¢ if it was poo
-* Money is only lost to rivals: a cart they hit, throw or blow up costs its owner 1.5¢, at most every 10 s. Not for storms, and killing customers is free
+* Poisoned customers vomit and poop, swell up and explode. The mess stays all match. Owner is fined 1¢, or 2¢ if it was poo
+* Money is only lost to rivals: a cart they hit, throw or blow up costs its owner 1¢, at most every 10 s. Not for storms, and killing customers is free
 * When a customer is hurt, everyone nearby runs away. The first two punches in a row only annoy a customer (forgotten after 4 s), as stray clicks happen while serving
 * Noodle Guy bodies: 8 servings that sell for 2.2x scraps
 * Inspector: shuts any cart with anything but fresh stock for 18 s. 4¢ bribe sends him to the leader

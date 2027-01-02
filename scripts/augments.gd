@@ -37,7 +37,7 @@ const ALL: Array[Dictionary] = [
 
 	{"id": "disguise", "tier": GOLD, "mean": true, "key": 1, "wait": 15.0, "bots": false},
 	{"id": "trap", "tier": GOLD, "mean": true, "key": 0, "wait": 30.0, "bots": false},
-	{"id": "rat", "tier": GOLD, "mean": true, "key": 1, "wait": 15.0, "bots": false},
+	{"id": "rat", "tier": GOLD, "mean": true, "key": 1, "wait": 12.0, "bots": false},
 	{"id": "star", "tier": GOLD},
 	{"id": "roach", "tier": GOLD},
 	{"id": "racket", "tier": GOLD},

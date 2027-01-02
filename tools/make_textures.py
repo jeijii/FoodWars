@@ -158,26 +158,6 @@ def world():
     stone = shade(stone, relief(face * 0.6 + rough * 0.45, 1.0))
     save("stone", grit(mix(stone, solid((92, 80, 62)), stains(7) * 0.4), 8, 0.08))
 
-    # Cobbles: tileable Voronoi cells with rounded tops.
-    r = rng(5)
-    cells = 9
-    pts = [((i + 0.5 + r.uniform(-.3, .3)) * S / cells, (j + 0.5 + r.uniform(-.3, .3)) * S / cells) for i in range(cells) for j in range(cells)]
-    wx, wy = x + (noise(9, 16, 2) - 0.5) * 14, y + (noise(10, 16, 2) - 0.5) * 14
-    near, second, which = np.full((S, S), 1e9), np.full((S, S), 1e9), np.zeros((S, S), int)
-    for i, (px, py) in enumerate(pts):
-        dx, dy = np.abs(wx - px), np.abs(wy - py)
-        d = np.hypot(np.minimum(dx, S - dx), np.minimum(dy, S - dy))
-        closer = d < near
-        second = np.where(closer, near, np.minimum(second, d))
-        near, which = np.where(closer, d, near), np.where(closer, i, which)
-    dome = step(3, 26, second - near)
-    tone = r.random(len(pts))[which]
-    rough = noise(11, 32, 3)
-    cob = mix(solid((138, 126, 108)), solid((112, 105, 98)), tone * 1.2)
-    cob = shade(cob, (0.8 + 0.28 * tone) * (0.85 + rough * 0.35))
-    cob = mix(shade(solid((84, 72, 56)), 0.6 + rough * 0.7), cob, step(0.05, 0.4, dome))
-    save("cobble", grit(shade(cob, relief(dome + rough * 0.25, 0.9, 3)), 12, 0.08))
-
     rough = noise(13, 12, 5)
     peb = noise(14, 64, 2)
     dirt = mix(solid((168, 138, 98)), solid((128, 102, 70)), step(0.35, 0.65, noise(15, 4, 4)))
@@ -219,7 +199,7 @@ def world():
                 d.line((px + ox, py + oy, px + ox + lean, py + oy - ln), fill=c)
     save("grass", grit(np.array(im, float), 99, 0.1))
 
-    # Plaster is near white so buildings can tint it; one version has fallen off the brick.
+    # Plaster is near white so buildings can tint it.
     trowel = noise(40, 10, 5)
     plaster = shade(solid((228, 221, 208)), 0.94 + (noise(41, 3, 4) - 0.5) * 0.3)
     plaster = shade(plaster, relief(trowel * 0.6 + noise(42, 90, 1) * 0.2, 0.9))
@@ -228,10 +208,6 @@ def world():
     crack = cracks(45, 4, 0.007)
     plaster = shade(plaster, 1 - crack * 0.4)
     save("plaster", grit(plaster, 46, 0.05))
-    hole = noise(47, 3, 4)
-    cover = 1 - step(0.585, 0.6, hole)
-    peeled = mix(brick * 1.05, plaster, cover)
-    save("plaster_peeled", grit(shade(peeled, relief(cover, 0.7, 4)), 48, 0.05))
 
     def planks(count, seed, base=(168, 122, 78)):
         pw = S // count
@@ -747,7 +723,6 @@ def icons():
     icon("angry", face((226, 82, 48), lambda d: d.arc((14, 28, 34, 42), 200, 340, fill=K, width=3), 1), False)
     icon("sick", face((126, 178, 70), lambda d: (d.ellipse((17, 27, 31, 39), fill=(70, 100, 30), outline=K))), False)
     icon("scared", face((240, 226, 190), lambda d: d.ellipse((19, 27, 29, 40), fill=K)), False)
-    icon("skull", lambda d: (d.ellipse((8, 5, 40, 34), fill=(240, 236, 224), outline=K, width=2), d.rectangle((16, 30, 32, 41), fill=(240, 236, 224), outline=K), d.ellipse((13, 15, 22, 25), fill=K), d.ellipse((26, 15, 35, 25), fill=K), d.line((21, 34, 21, 40), fill=K), d.line((27, 34, 27, 40), fill=K)), False)
     bubble = lambda d: (d.polygon([(6, 6), (42, 6), (42, 32), (24, 32), (15, 43), (15, 32), (6, 32)], fill=(250, 246, 232), outline=K, width=2))
     icon("talk", lambda d: (bubble(d), [d.ellipse((x - 3, 16, x + 3, 22), fill=K) for x in (14, 24, 34)]), False)
     icon("music", lambda d: (d.rectangle((17, 9, 21, 36), fill=(250, 200, 60), outline=K), d.rectangle((33, 6, 37, 32), fill=(250, 200, 60), outline=K), d.polygon([(17, 9), (37, 5), (37, 13), (17, 17)], fill=(250, 200, 60), outline=K), d.ellipse((8, 31, 22, 42), fill=(250, 200, 60), outline=K, width=2), d.ellipse((24, 27, 38, 38), fill=(250, 200, 60), outline=K, width=2)), False)

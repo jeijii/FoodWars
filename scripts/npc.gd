@@ -19,8 +19,8 @@ enum { IDLE, TALK, LAUGH, WAVE, QUARREL, HIT, FLOORED, CHEER, DANCE, SIT, PHONE,
 const SICK_SECONDS := 7.5
 const SICK_PURGE := 6.0  # below this it comes out of both ends
 const SICK_SWELL := 1.3
-const EMOTES: Array[String] = ["", "happy", "meh", "angry", "sick", "scared", "skull", "talk", "music"]
-enum { E_NONE, E_HAPPY, E_MEH, E_ANGRY, E_SICK, E_SCARED, E_SKULL, E_TALK, E_MUSIC }
+const EMOTES: Array[String] = ["", "happy", "meh", "angry", "sick", "scared", "talk", "music"]
+enum { E_NONE, E_HAPPY, E_MEH, E_ANGRY, E_SICK, E_SCARED, E_TALK, E_MUSIC }
 
 var index := 0
 var kind := CUSTOMER
@@ -59,7 +59,7 @@ var net_yaw := 0.0
 var corpse: Ragdoll  # what became of it
 
 var _pace := 0.0
-var _unseen := 0.0  # how long nobody has looked: people behind the camera do not move their arms and legs
+var _unseen := 0.0  # how long nobody has looked: people behind the camera do not move their arms and legs, and far away they do so less often
 var _glide := Glide.new()
 var _seen: Node3D  # everything there is to see, drawn between two steps
 
@@ -77,6 +77,7 @@ var _heap: MeshInstance3D
 var _meal: MeshInstance3D
 var _phone: MeshInstance3D
 var _acted := IDLE
+var _sign := -1  # which icons are over their head
 var _meal_of := -1
 var _last := Vector3.ZERO
 
@@ -336,7 +337,9 @@ func refresh(delta: float, server: Stall, host_side := true) -> void:
 		_meal.mesh = Props.mesh("dish:%d" % order)
 	_unseen += delta
 	var eye := get_viewport().get_camera_3d()
-	if eye == null or not eye.is_position_behind(here.origin + Vector3.UP) or eye.global_position.distance_squared_to(here.origin) < 64.0:
+	var away := eye.global_position.distance_squared_to(here.origin) if eye else 0.0
+	var every := 1 if away < 400.0 else (2 if away < 1000.0 else 3)  # frames
+	if away < 64.0 or (Engine.get_process_frames() + index) % every == 0 and not eye.is_position_behind(here.origin + Vector3.UP):
 		_person.animate(_unseen)
 		_unseen = 0.0
 	# Swell up before bursting. What is left afterwards is a heap, not a body.
@@ -351,10 +354,19 @@ func refresh(delta: float, server: Stall, host_side := true) -> void:
 	if _bar.visible:
 		var left := clampf(patience / Rules.PATIENCE_FIRST, 0.03, 1.0)
 		_bar.scale.x = left
-		_bar.global_rotation = Vector3(0, get_viewport().get_camera_3d().global_rotation.y if get_viewport().get_camera_3d() else 0.0, 0)
+		_bar.global_rotation = Vector3(0, eye.global_rotation.y if eye else 0.0, 0)
 		(_bar.get_surface_override_material(0) as ShaderMaterial).set_shader_parameter("tint", Color(0.9, 0.15, 0.1).lerp(Color(0.3, 0.85, 0.25), left))
+	var now := 100 + server.who * 10 + order + 4 * int(emote == E_ANGRY) if waiting else emote
+	if now != _sign:
+		_sign = now
+		_show_signs(server if waiting else null)
+	_bomb.visible = fuse >= 0.0
+	_bomb.scale = Vector3.ONE * (1.0 + 0.12 * sin(Time.get_ticks_msec() * 0.03))
+
+
+func _show_signs(server: Stall) -> void:
 	var names: Array[String] = []
-	if waiting:
+	if server:
 		for k in 2:
 			if order & (1 << k):
 				names.append(Rules.CHARS[server.who].tops[k])
@@ -369,6 +381,4 @@ func refresh(delta: float, server: Stall, host_side := true) -> void:
 		if k < names.size():
 			_icons[k].texture = Art.tex("icon_" + names[k])
 			_icons[k].offset.x = (k - (names.size() - 1) / 2.0) * 50.0
-	_bomb.visible = fuse >= 0.0
-	_bomb.scale = Vector3.ONE * (1.0 + 0.12 * sin(Time.get_ticks_msec() * 0.03))
 

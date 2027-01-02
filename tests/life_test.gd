@@ -30,7 +30,7 @@ func _ready() -> void:
 	for i in 20:
 		game._spawn_customer(Vector3(-20 + i, 0, 9.4))
 	var eat: int = game.npcs.filter(func(n: Npc) -> bool: return n.alive() and n.buyer).size()
-	_check("half of them want food (%d of 20)" % eat, absi(eat - 10) <= 1)
+	_check("most, but not all, want food (%d of 20)" % eat, absi(eat - 20 * Rules.BUYERS) <= 1)
 	_clear()
 
 	# Every kind of scene, with a picture.

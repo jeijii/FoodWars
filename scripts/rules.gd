@@ -5,7 +5,6 @@ const PORT := 24565
 const MAX_PLAYERS := 4
 # Times are tough. All money is counted in tenths of a cent, so 10 is 1¢ and 1000 is a whole dollar.
 const WIN_MONEY := 1000
-const MATCH_SECONDS := 900.0
 
 # Switched off while the basics are being worked out: cooking, scavenging and a street that gets busier. Everything
 # still works, so turning one on brings it back.
@@ -14,7 +13,7 @@ static var inspector := false
 static var bomber := false
 static var powerups := false
 
-# Levels come from serving, and quicker from sabotage.
+# Levels come from serving, and from nothing else.
 const LEVELS: Array[int] = [0, 110, 300, 560]  # points needed for level 1, 2, 3...
 # Each one after the first is a choice of augments, see augments.gd. The tier is the same for everybody.
 const OFFERS := 3
@@ -23,16 +22,11 @@ const XP_PLATE := 10.0
 const XP_CENT := 4.0  # on top, for every cent it sold for, so whoever is rich is learned as well
 const XP_RIGHT := 3.0  # on top, for what they asked for
 const XP_PERFECT := 2.0  # on top, for a perfect plate
-const XP_DAMAGE := 0.1  # per health point taken off a rival, so about 2 a punch
-const XP_KILL := 8.0
-const XP_RUINED := 15.0  # for a rival's food...
-const XP_EXPLODED := 12.0  # ...and for every customer who explodes from it
-const XP_WRECKED := 6.0  # for a hit on a cart that costs its owner something
 
-# Whoever has the most money has a target on them: sabotage them, and you get this many times what they lose.
+# Whoever has the most money has a target on them: sabotage costs them this many times as much.
 const TARGET_FROM := 100  # not before somebody has this much
 const TARGET_LEAD := 20  # and it only moves on to somebody who is this far ahead
-const TARGET_PAYS := 2
+const TARGET_LOSES := 2
 const ALMOST := 0.8  # of the money it takes to win: everybody is told
 const ALMOST_AGAIN := 0.7  # and told again if they dropped below this in between
 
@@ -81,7 +75,7 @@ const PRICE_BONUS := 0.12
 const POWERUP_MAX := 3
 
 const CUSTOMERS := 32
-const BUYERS := 0.5  # share of them who ever want to eat. The others are only out for a walk
+const BUYERS := 0.66  # share of them who ever want to eat. The others are only out for a walk
 const NPC_POOL := 42
 
 # The dead. These decide what fights cost to draw: see tests/speed.gd.
@@ -100,10 +94,10 @@ const APPETITE_LOW := 0.5  # price multiplier when nobody is hungry
 const APPETITE_HIGH := 1.2
 const RUSH := 1.3  # on top, where the crowd is
 const HOTSPOT_SECONDS := 70.0
-# What sabotage costs the victim. It goes to whoever did it.
-const POISON_FINE := 20
-const POO_FINE := 40
-const CART_FINE := 15  # for the owner, when a rival hits, throws or blows up the cart...
+# What sabotage costs the victim. Nobody gets it: the only way to make money is to sell food.
+const POISON_FINE := 10
+const POO_FINE := 20
+const CART_FINE := 10  # for the owner, when a rival hits, throws or blows up the cart...
 const CART_FINE_SECONDS := 10.0  # ...but not more often than this
 
 const HP := 100.0
@@ -178,11 +172,11 @@ const DIGGER := 0.5  # times as long, digging and unloading
 const SLOW_FOOD := 2.0  # times the time on the heat, and the pay
 const BLADDER := 0.5  # times as long, ruining food
 const STREAM := 8.0  # metres
-const TILL := 2  # times as much out of a cart
+const TILL := 2  # times as much lost with every hit on a cart
 const REVIEW_SECONDS := 20.0
 const OUTBREAK := 2  # how many catch it from everyone who explodes...
 const OUTBREAK_REACH := 6.0  # ...if they are this close
-const STICKY := 10  # out of a rival's pocket with every punch
+const STICKY := 10  # lost by a rival with every punch
 const MEGAPHONE := 2.0  # times as far, and as tempting
 const STAR := 1.5
 const ROACH_EVERY := 60.0
@@ -196,10 +190,12 @@ const BOMB_RADIUS := 5.5
 const BOMB_DAMAGE := 95.0
 const TRAP_RADIUS := 4.5
 const TRAP_DAMAGE := 85.0
-const RAT_SPEED := 1.25
+const RAT_SPEED := 1.5
 const RAT_EYE := 0.27
 const BITE_DAMAGE := 15.0
 const BITE_REACH := 1.7
+const GNAW := 3  # servings a rat eats with every bite out of a cart
+const NEST_SECONDS := 1.5  # for a rat to ruin the food by climbing in
 # Frank
 const SHOT_DAMAGE := 8.0
 const SHOT_SPEED := 24.0

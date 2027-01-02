@@ -21,7 +21,7 @@ var _steamed := 0.0  # 0..1
 var win_shown := 0.0
 var _messages: Array[Dictionary] = []
 var _started := false
-var _looted := [0, 0.0]  # how much, and for how long to show it
+var _heard := 1  # the level we were last told about
 var _marked: Array[Rect2] = []  # where markers have been drawn this frame
 var _dug := false  # has found something in the rubbish before
 var _pot_level := 0.0
@@ -53,6 +53,7 @@ func _ready() -> void:
 func begin() -> void:
 	_started = true
 	_dug = false
+	_heard = 1
 	message(Text.of("notes.start_1", {"money": Rules.cash(Rules.WIN_MONEY)}), -1)
 	message(Text.of("notes.start_2"), -1)
 	message(Text.of("notes.start_3"), -1)
@@ -63,7 +64,6 @@ func end() -> void:
 	_started = false
 	_messages.clear()
 	_banner = ["", "", 0.0]
-	_looted = [0, 0.0]
 	_splats.clear()
 	show_help = false
 	show_map = false
@@ -74,9 +74,20 @@ func splatter(count: int, color: Color) -> void:
 		_splats.append({"at": Vector2(randf(), randf()), "size": randf_range(0.12, 0.42), "turn": randf() * TAU, "kind": randi() % 3, "color": color.lightened(randf() * 0.15), "t": 0.0})
 
 
-## Money out of somebody else's pocket.
-func loot(amount: int) -> void:
-	_looted = [(_looted[0] if _looted[1] > 1.0 else 0) + amount, 2.2]
+## Closes the pages that cover the game. Returns false if there was nothing to close.
+func put_away() -> bool:
+	var any := show_help or show_map
+	show_help = false
+	show_map = false
+	return any
+
+
+## A sound for a new level. What there is to do about it stands over the augments, out of the way.
+func _hear_level() -> void:
+	var level: int = game.players[game.my_slot].level()
+	if level > _heard:
+		game.sfx.play_flat("powerup", -6.0)
+	_heard = level
 
 
 func message(words: String, slot: int) -> void:
@@ -89,7 +100,8 @@ func _process(delta: float) -> void:
 	hit = maxf(hit - delta * 5.0, 0.0)
 	win_shown += delta
 	_banner[2] -= delta
-	_looted[1] -= delta
+	if _started and game.playing:
+		_hear_level()
 	plane[1] -= delta
 	_steamed = move_toward(_steamed, 1.0 if game.playing and game.steamed(game.players[game.my_slot]) else 0.0, delta * 2.5)
 	for m in _messages:
@@ -188,8 +200,6 @@ func _draw_panels() -> void:
 	_score()
 	_clock()
 	_draw_banner()
-	if _looted[1] > 0.0:
-		words(Vector2(size.x / 2, size.y * 0.63 - 26 * (2.2 - _looted[1])), "+" + Rules.cash(_looted[0]), 44, Color(0.5, 1.0, 0.4, clampf(_looted[1], 0.0, 1.0)), HORIZONTAL_ALIGNMENT_CENTER)
 	_status(me, stall)
 	if me.state != Player.DEAD:
 		_bag(me)
@@ -251,7 +261,6 @@ func _score() -> void:
 func _clock() -> void:
 	var hour: float = game.hour_now()
 	var open := Rules.is_open(hour)
-	var left := maxi(int(Rules.MATCH_SECONDS - game.clock), 0)
 	var c := Vector2(size.x / 2, 0)
 	_on.draw_rect(Rect2(c.x - 130, 10, 260, 64), INK)
 	# A clock face that shows opening hours in green. It is a 24 hour clock, with noon at the top.
@@ -263,7 +272,6 @@ func _clock() -> void:
 	_on.draw_line(mid, mid + Vector2.from_angle(way.call(hour)) * 25, CREAM, 4)
 	_on.draw_circle(mid, 4, CREAM)
 	words(c + Vector2(-58, 40), "%02d:%02d" % [int(hour), int(fmod(hour, 1.0) * 6) * 10], 30, GOLD if open else Color(0.65, 0.78, 1.0))
-	words(c + Vector2(120, 38), Text.of("hud.time_left", {"minutes": left / 60, "seconds": "%02d" % (left % 60)}), 19, CREAM, HORIZONTAL_ALIGNMENT_RIGHT)
 	var change := ceili(Rules.until_change(game.clock))
 	var soon := open and change <= 15
 	words(c + Vector2(-58, 65), Text.of("hud.open" if open else "hud.closed", {"seconds": change}), 18, Color(1.0, 0.45, 0.3) if soon else (Color(0.5, 1.0, 0.4) if open else Color(0.65, 0.78, 1.0)))
@@ -509,6 +517,9 @@ func _prompts(me: Player, stall: Stall) -> void:
 			y -= 44
 		_key(Vector2(c.x, y), Settings.label("use"), game.focus.text)
 		y -= 44
+	if me.rat and game.focus.get("hold", "") == "nest" and game.stalls[game.focus.index].total() > 0:
+		_key(Vector2(c.x, y), Settings.label("click"), Text.of("prompts.gnaw"), GOLD)
+		y -= 44
 	if game.stealable(me) >= 0:
 		_key(Vector2(c.x, y), Settings.label("cart"), Text.of("prompts.steal"))
 		y -= 44
@@ -638,7 +649,7 @@ func _markers(me: Player, stall: Stall) -> void:
 	if me.position.distance_to(stall.position) > 6.0:
 		_marker(me, stall.position + Vector3(0, 2.8, 0), Text.of("hud.cart_stolen" if stall.carried and stall.pusher != game.my_slot else "hud.your_cart"), Rules.COLORS[game.my_slot].lightened(0.3), 5.0)
 	if game.target >= 0 and game.target != game.my_slot:
-		_marker(me, game.stalls[game.target].position + Vector3(0, 3.0, 0), Text.of("hud.target", {"name": game.title(game.target), "times": Rules.TARGET_PAYS}), Color(1.0, 0.36, 0.28), 5.0)
+		_marker(me, game.stalls[game.target].position + Vector3(0, 3.0, 0), Text.of("hud.target", {"name": game.title(game.target), "times": Rules.TARGET_LOSES}), Color(1.0, 0.36, 0.28), 5.0)
 	if game.tornado.on:
 		_marker(me, game.tornado.at + Vector3(0, 6.0, 0), Text.of("hud.tornado"), Color(1.0, 0.4, 0.25), 3.0)
 	if plane[1] > 0.0:
@@ -723,6 +734,7 @@ func _help(me: Player) -> void:
 		words(at + Vector2(118, 0), lines[i].get_slice("|", 0).strip_edges(), 18, GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
 		var rest := lines[i].get_slice("|", 1).strip_edges()
 		words(at + Vector2(132, 0), rest, _fit(rest, 18, 300))
+	_key(Vector2(size.x / 2, r.end.y + 40), Settings.label("help") + " / Esc", Text.of("hud.close"), GOLD)
 
 
 func _victory() -> void:

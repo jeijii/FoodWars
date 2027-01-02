@@ -71,6 +71,9 @@ func _ready() -> void:
 		_click()
 		await _wait(0.1)
 	_check("two perfect plates", cart.tray.size() == 2 and cart.tray[0][0] > 0.95)
+	var guest: Npc = game._spawn_customer(game.town.nearest_free(cart.queue_spot(3), true))  # it can take a while for one to walk by
+	guest.buyer = true
+	game._join_queue(guest, 0)
 	for i in 200:
 		if game.front_customer(0):
 			break
@@ -172,6 +175,16 @@ func _ready() -> void:
 	await _tap(KEY_Q)
 	await _wait(0.2)
 	_check("Q drops it", me.carry == 0)
+	for how in 3:
+		await _tap(KEY_H)
+		_check("H shows the help page", game.hud.show_help)
+		var hp: float = game.players[1].hp
+		if how == 2:
+			_click()
+			await _wait(0.1)
+		else:
+			await _tap([KEY_H, KEY_ESCAPE][how])
+		_check("%s closes it, and does nothing else" % ["H", "Esc", "a click"][how], not game.hud.show_help and not game.menu.visible and me.swing_cooldown <= 0.0 and hp == game.players[1].hp)
 	await _tap(KEY_ESCAPE)
 	await _wait(0.3)
 	_check("Esc opens the menu", game.menu.visible and not game.mouse_grabbed)

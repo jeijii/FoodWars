@@ -66,7 +66,7 @@ func _ready() -> void:
 	me.swing_cooldown = 0.0
 	game._attack(0)
 	_check("a rival's punch costs the cart's owner", cart.flying and cart.money == 100 - Rules.CART_FINE)
-	_check("and pays the rival", game.stalls[0].money == 100 + Rules.CART_FINE)
+	_check("and nobody gets it", game.stalls[0].money == 100 and me.xp == 0.0)
 	game._wrecked(cart, 0)
 	_check("but not twice in a row", cart.money == 100 - Rules.CART_FINE)
 	cart.spared = 0.0

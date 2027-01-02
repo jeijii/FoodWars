@@ -40,6 +40,11 @@ func _ready() -> void:
 	cart.supply[1] = 1
 	cart.use_slot(0, 0.8)
 	_check("cooking uses up a serving", cart.total() == 0)
+	# No clock to beat, only a goal.
+	game.clock = 2000.0
+	await _wait(0.2)
+	_check("nobody wins because time is up", game.winner < 0)
+	game.clock = 0.0
 	await _tacos(game, cart, me, out)
 	get_tree().quit(1 if failed else 0)
 

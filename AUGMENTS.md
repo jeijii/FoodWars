@@ -17,26 +17,26 @@ There are three tiers of augments. bronze, silver and gold. with gold being the 
 9. [NEW] Nervous Bladder - ruin food twice as fast (sabotage)
 10. [NEW] Long Range - pee in food from 8 metres away (sabotage)
 11. [NEW] Gas Station Burrito - your pee does as much damage as poo (sabotage)
-12. [NEW] Smash and Grab - hitting a rival's cart gets you twice the money (sabotage)
+12. [NEW] Smash and Grab - hitting a rival's cart costs them twice as much (sabotage)
 ### Silver Augments
 1. The ability to move other peoples carts. can be disrupted if someone attacks you
 2. Gain a bomb with long cooldown. can be planted to trigger remotely, or blow yourself up
 3. get a random gold augment
 4. double the payout, but double the cooking time
 5. [NEW] Heat Lamp - your food never burns
-6. [NEW] Sticky Fingers - every punch takes 1¢ off a rival
+6. [NEW] Sticky Fingers - every punch costs a rival 1¢
 7. [NEW] Megaphone - customers come from twice as far, and rather to you
 8. [NEW] One Star - the richest rival gets no customers for 20 s (60 s cooldown, sabotage)
 ### Gold Augments
 1. Disguise - Disguise as a customer. can be used to sabotage cart. on attack, loses disguise.
-2. Sabotage trash - medium cooldown, ability to sabotage trash, on pickup triggers a bomb and explodes
-3. Rat - medium cooldown, become a rat. can bite ankles to scare customers away, or deal damage to other players. low health (can be 1 shot). can still use abilities or weapons (so silver bomb augment should work here)
+2. Sabotage trash - medium cooldown, ability to sabotage trash, on pickup triggers a bomb and explodes. works on any trash, even empty
+3. Rat - medium cooldown, become a rat. can bite ankles to scare customers away, or deal damage to other players. fast. can climb into food to ruin it, and bite carts to eat the stock. a hit only turns you back. can still use abilities or weapons (so silver bomb augment should work here)
 4. [NEW] Michelin Star - everyone pays half as much again
 5. [NEW] Cockroach - survive what should have killed you, once a minute
 6. [NEW] Protection Racket - a tenth of everything rivals sell is yours
 7. [NEW] Snitch - send the health inspector to the richest rival (90 s cooldown)
 8. [NEW] Meal Kit - a crate of fresh food arrives at your cart every 75 s
-9. [NEW] Outbreak - whoever explodes from food you ruined infects two more, and you get paid for them too (sabotage)
+9. [NEW] Outbreak - whoever explodes from food you ruined infects two more, and they cost your rival too (sabotage)
 ## Hotdog guy 
 ### Bronze Augments
 1. Glizzy shot, throw a hotdog at someone, disrupting what they are doing, small damage

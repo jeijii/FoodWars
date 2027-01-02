@@ -77,7 +77,7 @@ func _ready() -> void:
 	await _wait(0.2)
 	_check("copied to another texture, which keeps its shape", _same_alpha(ed._baked, Art.original("window_green").get_image()))
 	await _shot("window")
-	for name: String in ["torso_frank", "sign_naan", "metal", "food", "cobble", "icon_happy", "sign_truck", "leaf", "trash", "boxers", "poster1", "truck.sign_truck", "car.metal", "house.plaster", "person_woman_05.body_woman_05", "cart_raj.wood", "tree.leaf", "fountain.stone", "pistol.metal", "dish_lee.food", "lamp_post.metal", "giblet.food", "trash_bin.corrugated"]:
+	for name: String in ["torso_frank", "sign_naan", "metal", "food", "icon_happy", "sign_truck", "leaf", "trash", "boxers", "poster1", "truck.sign_truck", "car.metal", "house.plaster", "person_woman_05.body_woman_05", "cart_raj.wood", "tree.leaf", "fountain.stone", "pistol.metal", "dish_lee.food", "lamp_post.metal", "giblet.food", "trash_bin.corrugated"]:
 		await ed.select(name)
 		await _wait(0.12)
 		await _shot("p_" + name)

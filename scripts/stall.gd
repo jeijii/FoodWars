@@ -55,7 +55,8 @@ var body: StaticBody3D
 var _collider: CollisionShape3D
 var _tag: Label3D
 var _sound: AudioStreamPlayer3D
-var _look := ""
+var _look := -1
+var _stocked := []  # what the stock was when it was last drawn
 
 
 func setup(index: int, sfx: Sfx) -> void:
@@ -153,6 +154,15 @@ func total() -> int:
 ## How full the cart is, 0..1.
 func level() -> float:
 	return clampf(float(total()) / capacity(), 0.0, 1.0)
+
+
+## Something got at the stock, the best first. Returns how many servings that were.
+func eat(servings: int) -> int:
+	var eaten := 0
+	while eaten < servings and total() > 0:
+		supply[best_tier()] -= 1
+		eaten += 1
+	return eaten
 
 
 func capacity() -> int:
@@ -349,9 +359,9 @@ func refresh(delta: float) -> void:
 	if not in_use:
 		_sound.stop()
 		return
-	var look := "%d" % who
-	if look != _look:
-		_look = look
+	if who != _look:
+		_look = who
+		_stocked = []
 		_cart.mesh = Props.cart(who, Rules.COLORS[slot])
 		for i in Rules.SLOTS:
 			_items[i].mesh = Props.slot_mesh(who)
@@ -425,7 +435,10 @@ func _draw_stock(delta: float) -> void:
 	_level = lerpf(_level, level(), 1.0 - exp(-delta * 5.0))
 	var piled := who != Rules.LEE
 	_pile.visible = piled
-	if piled:
+	var now := [supply.duplicate(), capacity()]
+	var changed := now != _stocked
+	_stocked = now
+	if piled and changed:
 		var shown := ceili(level() * PILE)
 		_pile.multimesh.visible_instance_count = shown
 		var below := 0.0
@@ -436,10 +449,10 @@ func _draw_stock(delta: float) -> void:
 				var c := stock_color(who, t).darkened(0.12 * absf(sin(i * 7.3)))
 				_pile.multimesh.set_instance_color(i, c)
 				i += 1
-	var mixed := Color(0, 0, 0)
-	for t: int in [1, 2, 3]:
-		mixed += stock_color(who, t) * (float(supply[t]) / maxi(total(), 1))
-	if total() > 0:
+	if changed and total() > 0:
+		var mixed := Color(0, 0, 0)
+		for t: int in [1, 2, 3]:
+			mixed += stock_color(who, t) * (float(supply[t]) / total())
 		for m: ShaderMaterial in [_liquid, _fill]:
 			m.set_shader_parameter("tint", mixed)
 	for i in Rules.SLOTS:

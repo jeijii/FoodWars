@@ -23,6 +23,9 @@ var peers := {}  # peer id -> slot, host only
 var my_slot := -1
 var playing := false
 var winner := -1
+const POWERUPS: Array[String] = ["fast", "storage", "price"]
+const PICKUPS: Array[String] = ["crate", "weapon", "fast", "storage", "price", "mine", "bomb"]  # by number, for snapshots
+
 var clock := 0.0
 var hotspots: Array[Vector3] = []
 var hotspot_ids: Array[int] = [0, 1]
@@ -634,6 +637,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			if picker.visible:
 				picker.close()
 				grab_mouse(true)
+			elif not menu.visible and hud.put_away():
+				pass
 			else:
 				menu.pause()
 	elif not (event.is_pressed() and menu.visible):  # with the menu open, keys can only be let go
@@ -643,7 +648,11 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _do(what: String, down: bool) -> void:
 	match what:
-		"click": primary(down)
+		"click":
+			if down and (hud.show_help or hud.show_map):  # whoever clicks wants to go on playing
+				hud.put_away()
+			else:
+				primary(down)
 		"attack", "move", "ult": _power_key(Augments.KEYS.find(what), down)
 	if not down:
 		if what in ["use", "use_2", "throw", "dump"]:
@@ -863,22 +872,21 @@ func act(slot: int, action: String, index := 0, value := 1.0, kind := "") -> voi
 			_power(slot, index)
 
 
-## Every crate they have goes on the cart, as far as it fits. What does not fit goes back in a pocket, to have both hands free.
+## The crate in hand goes on the cart, as far as it fits. The ones in their pockets are theirs to keep for later.
 func _load(slot: int) -> void:
 	var p := players[slot]
 	var stall := stalls[slot]
 	if stall.total() >= stall.capacity():
 		note(slot, Text.of("notes.cart_full"))
-	while p.carry > 0 and stall.total() < stall.capacity():
+	else:
 		var fits := mini(p.carry_count + Rules.STORAGE_BONUS * stall.ups[1] + (Rules.BULK if p.got("bulk") else 0), stall.capacity() - stall.total())
 		stall.supply[p.carry] += fits
 		if fits < p.carry_count:
 			p.carry_count -= fits
-			break
-		p.carry = 0
-		p.held = p.find(Player.CRATE)
+		else:
+			p.carry = 0
 		fx("place", stall.position + Vector3.UP)
-	p.held = 0
+	p.held = 0  # both hands free, to cook
 
 
 func _use_slot(slot: int, index: int, value: float) -> void:
@@ -959,9 +967,9 @@ func _serve(slot: int) -> void:
 			var share := roundi(pay * Rules.RACKET)
 			pay -= share
 			if share > 0:
-				_gain(other.slot, share)
+				_earn(other.slot, share)
 				fx("cash", stalls[other.slot].position, share)
-	stall.money += pay
+	_earn(slot, pay)
 	_learn(slot, Rules.XP_PLATE + pay / 10.0 * Rules.XP_CENT + (Rules.XP_RIGHT if right else 0.0) + (Rules.XP_PERFECT if dish[0] > 0.95 else 0.0))
 	var before := appetite[here]
 	appetite[here] = maxf(before - Rules.APPETITE_PER_PLATE, 0.0)
@@ -983,7 +991,11 @@ func _serve(slot: int) -> void:
 	fx("cash", customer.position, pay)
 	if customer.kind == Npc.BOMBER:
 		_bomber_fed(customer, slot, right and dish[0] > 0.7)
-	if stall.money >= Rules.WIN_MONEY and winner < 0:
+
+
+func _earn(slot: int, amount: int) -> void:
+	stalls[slot].money += amount
+	if stalls[slot].money >= Rules.WIN_MONEY and winner < 0:
 		_win(slot)
 
 
@@ -1077,9 +1089,9 @@ func _hold_seconds(slot: int, kind: String, index: int) -> float:
 		"bin":
 			if p.has_room() and index >= 0 and index < bins.size() and bins[index] > 0 and flat(p.position, Town.BINS[index].at) < 2.8:
 				return Rules.GRAB_SECONDS * haste
-		"pee", "poo":
-			if not p.rat and index >= 0 and index < stalls.size() and index != slot and stalls[index].usable() and flat(p.position, stalls[index].position) < _ruin_reach(p, kind):
-				return (Rules.PEE_SECONDS if kind == "pee" else Rules.POO_SECONDS) * (Rules.LID if players[index].got("lid") else 1.0) * (Rules.BLADDER if p.got("bladder") else 1.0)
+		"pee", "poo", "nest":
+			if p.rat == (kind == "nest") and index >= 0 and index < stalls.size() and index != slot and stalls[index].usable() and flat(p.position, stalls[index].position) < _ruin_reach(p, kind):
+				return {"pee": Rules.PEE_SECONDS, "poo": Rules.POO_SECONDS, "nest": Rules.NEST_SECONDS}[kind] * (Rules.LID if players[index].got("lid") else 1.0) * (Rules.BLADDER if p.got("bladder") else 1.0)
 		"open":
 			if _behind_truck(p) and not truck.open:
 				return Rules.DOOR_SECONDS * haste
@@ -1096,10 +1108,14 @@ func _ruin_reach(p: Player, kind: String) -> float:
 	return Rules.STREAM if kind == "pee" and p.got("stream") else Rules.REACH + 0.3
 
 
-## What one ruined meal at this cart would bring this player in.
-func ruin_pays(p: Player, kind: String, s: Stall) -> int:
-	var fine := Rules.POO_FINE if kind == "poo" or p.got("burrito") else Rules.POISON_FINE
-	return mini(fine, s.money) * (Rules.TARGET_PAYS if s.slot == target else 1)
+## What one meal ruined by this player would cost the owner of this cart.
+func ruin_costs(p: Player, kind: String, s: Stall) -> int:
+	return _fine(s, Rules.POO_FINE if kind == "poo" or p.got("burrito") else Rules.POISON_FINE)
+
+
+## What sabotage costs somebody: more for whoever has the target on them, and never more than they have.
+func _fine(s: Stall, amount: int) -> int:
+	return mini(amount * (Rules.TARGET_LOSES if s.slot == target else 1), s.money)
 
 
 func _hold_done(slot: int) -> void:
@@ -1112,20 +1128,18 @@ func _hold_done(slot: int) -> void:
 			if _spring_trap(p, p.hold_index):
 				p.hold_kind = ""
 				return
-			if bins[p.hold_index] == 0:
-				_disarm(p.hold_index)
 			p.carry = Rules.T_SCRAPS
 			p.carry_count = Rules.CRATE_SERVINGS
 			fx("dig", Town.BINS[p.hold_index].at + Vector3.UP)
-		"pee", "poo":
+		"pee", "poo", "nest":
 			var victim := stalls[p.hold_index]
-			if victim.filth == 0:
-				_learn(slot, Rules.XP_RUINED)
 			var filth := 2 if p.hold_kind == "poo" or p.got("burrito") else 1
 			if filth > victim.filth:
 				victim.filth = filth
 				victim.spoiler = slot
-			note(slot, Text.of("notes.peed" if p.hold_kind == "pee" else "notes.pooed"))
+			note(slot, Text.of({"pee": "notes.peed", "poo": "notes.pooed", "nest": "notes.nested"}[p.hold_kind]))
+			if p.rat:
+				_smell_a_rat(victim, slot)
 		"open":
 			truck.open = true
 			fx("door", truck_back())
@@ -1305,8 +1319,9 @@ func hurt(p: Player, damage: float, by: int, push := Vector3.ZERO, how := "hit",
 	if p.block > 0.0 and by != p.slot:
 		_parry(p, damage, by, push)
 		return false
-	if p.rat:
-		damage = maxf(damage, p.hp)
+	if p.rat and not _road_kill:  # it only costs them the tail
+		damage = 0.0
+		_unrat(p)
 	p.hp -= damage
 	if p.hp <= 0.0 and p.got("roach") and p.roach <= 0.0:
 		p.hp = Rules.ROACH_HP
@@ -1325,8 +1340,6 @@ func hurt(p: Player, damage: float, by: int, push := Vector3.ZERO, how := "hit",
 	fx(how, p.position + Vector3(0, 1.3, 0), p.slot)
 	if by >= 0:
 		_hitmark(by)
-		if by != p.slot:
-			_learn(by, damage * Rules.XP_DAMAGE + (Rules.XP_KILL if p.hp <= 0.0 else 0.0))
 	if p.hp <= 0.0:
 		_kill(p, by, push, _wounds(damage, how) if cuts == DICE else cuts)
 	return true
@@ -1821,7 +1834,7 @@ func _unrat(p: Player) -> void:
 	fx("poof", p.position + Vector3(0, 0.4, 0))
 
 
-## Ankles. Customers want nothing more to do with this place.
+## Ankles. Customers want nothing more to do with this place. With nobody in the way, the food on a cart will do.
 func _bite(slot: int) -> void:
 	var p := players[slot]
 	p.swing_cooldown = Rules.MELEE_COOLDOWN
@@ -1833,50 +1846,31 @@ func _bite(slot: int) -> void:
 			_pick_pocket(slot, q.slot)
 	for n: Npc in hit.npcs:
 		hurt_npc(n, 3.0, slot, false, "annoyed")
+	if hit.players.is_empty() and hit.npcs.is_empty():
+		for s: Stall in hit.stalls:
+			if s.eat(Rules.GNAW):
+				fx("gnaw", s.position + Vector3.UP)
+				_smell_a_rat(s, slot)
+
+
+## Bots leave rats alone, until one of them notices who is at their food.
+func _smell_a_rat(s: Stall, by: int) -> void:
+	if bots.has(s.slot):
+		bots[s.slot].bitten(by)
 
 
 func _pick_pocket(slot: int, from: int) -> void:
 	if players[slot].got("sticky"):
-		var lost := _rob(stalls[from], Rules.STICKY, slot)
+		var lost := _rob(stalls[from], Rules.STICKY)
 		if lost > 0:
 			fx("cash", players[from].position, -lost)
 
 
-## Money that did not come over the counter.
-func _gain(slot: int, amount: int) -> void:
-	stalls[slot].money += amount
-	if stalls[slot].money >= Rules.WIN_MONEY and winner < 0:
-		_win(slot)
-
-
-## Money that somebody loses to sabotage goes to whoever did it, and twice as much if they were the target. Returns what is gone.
-func _rob(s: Stall, amount: int, by: int) -> int:
-	var lost := mini(amount, s.money)
-	if lost <= 0:
-		return 0
+## Money that somebody loses to sabotage is gone: it makes nobody else any richer. Returns how much.
+func _rob(s: Stall, amount: int) -> int:
+	var lost := _fine(s, amount)
 	s.money -= lost
-	if by >= 0 and by != s.slot and players[by].active:
-		var loot := lost * (Rules.TARGET_PAYS if s.slot == target else 1)
-		_gain(by, loot)
-		_tell(by, _loot, loot)
 	return lost
-
-
-## Only whoever got it is told: ruined food must not give away who did it.
-@rpc("authority", "reliable", "call_local")
-func _loot(amount: int) -> void:
-	if playing:
-		hud.loot(amount)
-		sfx.play_flat("cash", -3.0)
-
-
-## Calls something on the computer of one player. Bots have none.
-func _tell(slot: int, what: Callable, arg: Variant) -> void:
-	var id: Variant = peers.find_key(slot)
-	if slot == my_slot:
-		what.call(arg)
-	elif not players[slot].is_bot and id != null:
-		what.rpc_id(id, arg)
 
 
 ## One star. The richest of the others gets no customers for a while.
@@ -1891,18 +1885,17 @@ func _bad_review(slot: int) -> bool:
 	return true
 
 
-## Somebody who ate what a rival did to the food is no more. That costs the cook, and pays the rival.
+## Somebody who ate what a rival did to the food is no more. That costs the cook.
 func _blown_up(n: Npc) -> void:
 	var s := stalls[n.owner_slot]
 	var by := n.spoiler
-	var lost := _rob(s, Rules.POO_FINE if n.filth == 2 else Rules.POISON_FINE, by)
+	var lost := _rob(s, Rules.POO_FINE if n.filth == 2 else Rules.POISON_FINE)
 	if bots.has(s.slot):
 		bots[s.slot].suspect()
 	note(s.slot, Text.of("notes.exploded", {"fine": Rules.cash(lost)}))
 	if by < 0 or not players[by].active:
 		return
-	_learn(by, Rules.XP_EXPLODED)
-	note(by, Text.of("notes.your_work", {"name": title(s.slot)}))
+	note(by, Text.of("notes.your_work", {"name": title(s.slot), "fine": Rules.cash(lost)}))
 	if not players[by].got("outbreak") or n.caught:
 		return
 	var near := npcs.filter(func(o: Npc) -> bool: return o != n and o.kind == Npc.CUSTOMER and o.state in [Npc.WANDER, Npc.QUEUE, Npc.FLEE] and o.stairs <= 0.0 and flat(o.position, n.position) < Rules.OUTBREAK_REACH)
@@ -1950,18 +1943,29 @@ func _about_to_win(slot: int) -> void:
 		_announce(Text.of("events.almost", how), Text.of("events.almost_small", how))
 
 
-## Whoever digs in this one next is in for a surprise.
+## The trash somebody is standing next to, or -1.
+func _bin_by(p: Player) -> int:
+	var best := -1
+	for i in bins.size():
+		var far := flat(p.position, Town.BINS[i].at)
+		if far < 2.8 and (best < 0 or far < flat(p.position, Town.BINS[best].at)):
+			best = i
+	return best
+
+
+## Whoever digs in this one next is in for a surprise. An empty one will do: it goes off when there is something in it again.
 func _set_trap(slot: int) -> bool:
 	var p := players[slot]
-	for i in bins.size():
-		if bins[i] > 0 and not _traps.has(i) and flat(p.position, Town.BINS[i].at) < 2.8:
-			_traps[i] = slot
-			p.trap = i
-			note(slot, Text.of("notes.trap_set"))
-			fx("select", p.position + Vector3.UP)
-			return true
-	note(slot, Text.of("notes.trap_where"))
-	return false
+	var bin := _bin_by(p)
+	if bin < 0 or _traps.get(bin, -1) == slot:
+		note(slot, Text.of("notes.trap_where" if bin < 0 else "notes.trap_again"))
+		return false
+	_disarm(bin)  # if a rival had the same idea
+	_traps[bin] = slot
+	p.trap = bin
+	note(slot, Text.of("notes.trap_set" if bins[bin] > 0 else "notes.trap_set_empty"))
+	fx("select", p.position + Vector3.UP)
+	return true
 
 
 ## Returns true if that was the last thing they dug up for now.
@@ -2023,8 +2027,6 @@ func _tick_augments(p: Player, delta: float) -> void:
 		p.waits[k] = maxf(p.waits[k] - delta, 0.0)
 	if p.offer.is_empty() and p.chosen < mini(p.level() - 1, tiers.size()):
 		_make_offer(p)
-		if not p.offer.is_empty():
-			note(p.slot, Text.of("notes.choose"))
 	p.roach = maxf(p.roach - delta, 0.0)
 	if p.got("kit") and not stalls[p.slot].carried and not stalls[p.slot].flying:
 		p.kit += delta
@@ -2401,16 +2403,15 @@ func _leave_queue(n: Npc) -> void:
 		n.stall = -1
 
 
-## Somebody hit a cart, or walked off with it. The queue leaves, and if it was a rival, they get some of the takings.
+## Somebody hit a cart, or walked off with it. The queue leaves, and if it was a rival, some of the takings are gone.
 func _wrecked(s: Stall, by: int) -> void:
 	_send_queue_away(s.slot)
 	if by < 0 or by == s.slot or clock < s.spared:
 		return
-	var fine := _rob(s, Rules.CART_FINE * (Rules.TILL if players[by].got("till") else 1), by)
+	var fine := _rob(s, Rules.CART_FINE * (Rules.TILL if players[by].got("till") else 1))
 	if fine <= 0:
 		return
 	s.spared = clock + Rules.CART_FINE_SECONDS
-	_learn(by, Rules.XP_WRECKED)
 	fx("cash", s.position, -fine)
 	note(s.slot, Text.of("notes.cart_hit", {"name": title(by), "fine": Rules.cash(fine)}))
 
@@ -2482,9 +2483,6 @@ func _physics_process(delta: float) -> void:
 
 func _simulate(delta: float) -> void:
 	clock += delta
-	if clock >= Rules.MATCH_SECONDS:
-		_win(leader())
-		return
 	_tick_race()
 	for i in range(_later.size() - 1, -1, -1):
 		_later[i].t -= delta
@@ -2606,8 +2604,8 @@ func _tick_player(p: Player, delta: float) -> void:
 	# Power-ups are collected by walking over them.
 	for i in range(pickups.size() - 1, -1, -1):
 		var item := pickups[i]
-		if item.kind in ["fast", "storage", "price"] and flat(item.at, p.position) < 1.1:
-			var which := ["fast", "storage", "price"].find(item.kind)
+		if item.kind in POWERUPS and flat(item.at, p.position) < 1.1:
+			var which := POWERUPS.find(item.kind)
 			var ups := stalls[p.slot].ups
 			ups[which] = mini(ups[which] + 1, Rules.POWERUP_MAX)
 			note(p.slot, Text.of("notes.power_" + item.kind))
@@ -2740,8 +2738,7 @@ func _tick_people(delta: float) -> void:
 	life.tick(delta)
 
 
-## Keeps people from walking through each other, carts and players.
-## Who has to step aside for whom. A third of them at a time is often enough.
+## Keeps people from walking through each other and through carts: who has to step aside for whom. A third of them at a time is often enough.
 func _make_way() -> void:
 	var spots := PackedVector2Array()
 	for n in npcs:
@@ -3124,7 +3121,7 @@ func _spawn_pickup() -> void:
 			break
 	at = town.nearest_free(at)
 	var roll := randf()
-	var item := {"kind": ["fast", "storage", "price"].pick_random(), "arg": 0, "at": at, "owner": -1, "count": 0}
+	var item := {"kind": POWERUPS.pick_random(), "arg": 0, "at": at, "owner": -1, "count": 0}
 	if roll < 0.48:
 		item.kind = "weapon"
 		item.arg = [Rules.W_PISTOL, Rules.W_PISTOL, Rules.W_MINE, Rules.W_ROCKET].pick_random()
@@ -3271,9 +3268,20 @@ func _fill_a_bin() -> void:
 		return players.all(func(p: Player) -> bool: return not p.active or flat(p.position, Town.BINS[i].at) > Rules.RESTOCK_AWAY))
 	if far:
 		empty = far
+	empty = empty.filter(_clear_of)
+	var trapped := empty.filter(func(i: int) -> bool: return _traps.has(i))
+	if trapped:  # somebody is waiting for this
+		empty = trapped
 	if empty:
 		var i: int = empty.pick_random()
 		bins[i] = Town.FULL[Town.BINS[i].kind]
+
+
+## Nothing stands where there would suddenly be a heap of rubbish.
+func _clear_of(bin: int) -> bool:
+	var at: Vector3 = Town.BINS[bin].at
+	return Town.BINS[bin].kind not in Town.SOFT or stalls.all(func(s: Stall) -> bool: return not s.in_use or flat(s.position, at) > 2.9) \
+		and players.all(func(p: Player) -> bool: return not p.active or flat(p.position, at) > 1.8) and pickups.all(func(p: Dictionary) -> bool: return flat(p.at, at) > 1.5)
 
 
 func _tick_bins(delta: float) -> void:
@@ -3633,7 +3641,7 @@ func _send_snapshot() -> void:
 		world.append(c.kind * 2 + c.lane if c.kind >= 0 else -1)
 		world.append(c.s)
 	for p in pickups:
-		world.append_array(PackedFloat32Array([["crate", "weapon", "fast", "storage", "price", "mine", "bomb"].find(p.kind), p.arg, p.at.x, p.at.y, p.at.z]))
+		world.append_array(PackedFloat32Array([PICKUPS.find(p.kind), p.arg, p.at.x, p.at.y, p.at.z]))
 	_apply_players.rpc(people)
 	_apply_world.rpc(world)
 	for s in stalls:
@@ -3685,7 +3693,7 @@ func _apply_world(d: PackedFloat32Array) -> void:
 		k += 2
 	pickups.clear()
 	while k + 4 < d.size():
-		pickups.append({"kind": ["crate", "weapon", "fast", "storage", "price", "mine", "bomb"][int(d[k])], "arg": int(d[k + 1]), "at": Vector3(d[k + 2], d[k + 3], d[k + 4]), "owner": -1, "count": 0})
+		pickups.append({"kind": PICKUPS[int(d[k])], "arg": int(d[k + 1]), "at": Vector3(d[k + 2], d[k + 3], d[k + 4]), "owner": -1, "count": 0})
 		k += 5
 
 
@@ -3715,7 +3723,7 @@ func _knock(push: Vector3) -> void:
 	players[my_slot].knock(push)
 
 
-## Puts a player somewhere else, on their own computer too. With a direction, it is behind the wheel.
+## Puts a player somewhere else, on their own computer too.
 func _move(p: Player, at: Vector3) -> void:
 	p.place(at)
 	var id: Variant = peers.find_key(p.slot)
@@ -3856,6 +3864,9 @@ func _fx(what: String, at: Vector3, arg: float) -> void:
 		"bite":
 			players[n].show_swing(false)
 			sfx.play("squelch", at, -2.0, 3.0)
+		"gnaw":
+			sfx.play("squelch", at, -2.0, 3.0)
+			sfx.burst(at, Color(0.6, 0.45, 0.3), 14, 2.6, 0.11, 0.7)
 		"poof":
 			sfx.play("splat", at, -8.0)
 			sfx.burst(at, Color(0.9, 0.9, 0.88), 22, 2.2, 0.4, 0.7, -0.5)
@@ -4255,6 +4266,10 @@ func _draw_ghost(me: Player) -> void:
 		_ghost.rotation.y = beat * 0.35
 
 
+func _with_cost(what: String, money: int) -> String:
+	return Text.of("prompts.ruin_costs", {"what": what, "money": Rules.cash(money)}) if money > 0 else what
+
+
 ## Works out what the two buttons would do from where we stand and look.
 func _find_focus(me: Player) -> void:
 	focus = {}
@@ -4307,7 +4322,7 @@ func _find_focus(me: Player) -> void:
 		if to.length() < reach:
 			options.append([to.length() + Vector3(dir.x, 0, dir.z).angle_to(to) * 1.5 - bonus, what])
 	if me.carry > 0 and not stall.carried:
-		offer.call(stall.position, Rules.REACH + 0.2, {"act": "deposit", "index": 0, "text": Text.of("prompts.load")}, 20.0)
+		offer.call(stall.position, Rules.REACH + 0.2, {"act": "deposit", "index": 0, "text": Text.of("prompts.load", {"food": Rules.tier_name(me.carry)})}, 20.0)
 	if not me.pushing:
 		if not stall.tray.is_empty() and front_customer(my_slot):
 			offer.call(stall.position, Rules.REACH, {"act": "serve", "index": 0, "text": Text.of("prompts.serve")}, 10.0)
@@ -4315,12 +4330,12 @@ func _find_focus(me: Player) -> void:
 			if bins[i] > 0 and me.has_room():
 				offer.call(Town.BINS[i].at, 2.6, {"hold": "bin", "index": i, "text": Text.of("prompts.dig", {"count": bins[i]})})
 		for i in stalls.size():
-			if i != my_slot and stalls[i].usable() and not me.rat:
+			if i != my_slot and stalls[i].usable() and me.rat:
+				offer.call(stalls[i].position, Rules.REACH, {"hold": "nest", "index": i, "text": _with_cost(Text.of("prompts.nest"), ruin_costs(me, "nest", stalls[i]))})
+			elif i != my_slot and stalls[i].usable():
 				var whose: String = Rules.CHARS[stalls[i].who].id
 				var says := func(kind: String) -> String:
-					var pays := ruin_pays(me, kind, stalls[i])
-					var what := Text.of(("prompts.pee_" if kind == "pee" else "prompts.poo_") + whose)
-					return Text.of("prompts.ruin_pays", {"what": what, "money": Rules.cash(pays)}) if pays > 0 else what
+					return _with_cost(Text.of(("prompts.pee_" if kind == "pee" else "prompts.poo_") + whose), ruin_costs(me, kind, stalls[i]))
 				var to := Vector3(stalls[i].position.x - me.position.x, 0, stalls[i].position.z - me.position.z)
 				if to.length() < Rules.REACH:
 					offer.call(stalls[i].position, Rules.REACH, {"hold": "pee", "index": i, "text": says.call("pee"), "alt": says.call("poo"), "alt_hold": "poo"})

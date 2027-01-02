@@ -696,7 +696,7 @@ func pack() -> PackedFloat32Array:
 	var three := func(list: Array[int]) -> Array:
 		return [list[0] if list.size() > 0 else -1, list[1] if list.size() > 1 else -1, list[2] if list.size() > 2 else -1]
 	return PackedFloat32Array([active, who, position.x, position.y, position.z, rotation.y, pitch, hp, state, state_time, held, spew, charging, fuel, charge, rerolled,
-		pushing, cooking, hold_time / hold_need if not hold_kind.is_empty() else -1.0, relieving() + hold_index * 4, ducking] + bag[1] + bag[2] + bag[3] + [block, slow, jet, xp, guise, int(rat) + 2 * int(armed) + 4 * gadget, trap] + waits + three.call(augs) + three.call(offer))
+		pushing, cooking, hold_time / hold_need if not hold_kind.is_empty() else -1.0, (3 if hold_kind == "nest" else relieving()) + hold_index * 4, ducking] + bag[1] + bag[2] + bag[3] + [block, slow, jet, xp, guise, int(rat) + 2 * int(armed) + 4 * gadget, trap] + waits + three.call(augs) + three.call(offer))
 
 
 func unpack(d: PackedFloat32Array) -> void:
@@ -744,7 +744,7 @@ func unpack(d: PackedFloat32Array) -> void:
 	rerolled = int(d[15])
 	pushing = d[16] > 0.5
 	cooking = d[17] > 0.5
-	hold_kind = ["busy", "pee", "poo"][int(d[19]) % 4] if d[18] >= 0.0 else ""
+	hold_kind = ["busy", "pee", "poo", "nest"][int(d[19]) % 4] if d[18] >= 0.0 else ""
 	hold_index = int(d[19]) / 4 if int(d[19]) % 4 else 0
 	hold_need = 1.0
 	hold_time = maxf(d[18], 0.0)

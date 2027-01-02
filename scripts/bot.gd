@@ -17,6 +17,7 @@ var _side := 0.0
 var _until := 0.0
 var _targets: Array[float] = [0.0, 0.0, 0.0]
 var _noticed := false
+var _vermin := -1  # the rat they are after
 var _errand := 6.0
 var _quiet := 0.0
 var _parked := 0.0
@@ -116,9 +117,16 @@ func _use_big(me: Player, id: String) -> void:
 			return
 
 
-## Somebody to pick a fight with? A customer or a rat is none of our business.
+## Somebody to pick a fight with? A customer is none of our business, and nor is a rat that did nothing.
 func _knows(p: Player) -> bool:
-	return p.active and p.slot != slot and p.state != Player.DEAD and p.guise == 0 and not p.rat
+	return p.active and p.slot != slot and p.state != Player.DEAD and p.guise == 0 and (not p.rat or p.slot == _vermin)
+
+
+## A rat has been at our food.
+func bitten(by: int) -> void:
+	if randf() < level.notice * 0.5:
+		_vermin = by
+		_start("fight", 6.0, by)
 
 
 ## There goes our cart.
@@ -160,6 +168,7 @@ func _choose(me: Player, stall: Stall) -> void:
 	if stall.carried:
 		_start("park", 25.0, -1, _spot if _job == "park" and _spot != Vector3.INF else _pitch(stall))
 		return
+	_vermin = -1
 	if me.carry > 0:
 		_start("deposit", 30.0)
 		return
@@ -168,7 +177,7 @@ func _choose(me: Player, stall: Stall) -> void:
 		if foe.active and foe.state != Player.DEAD and foe.position.distance_to(me.position) < 12.0:
 			_start("fight", 5.0, me.attacker)
 			return
-	if stall.poisoned and _noticed:
+	if stall.poisoned and _noticed and stall.total() + stall.tray.size() > 0:
 		_start("dump", 12.0)
 		return
 	if stall.ban > 3.0 and randf() < _nerve() + 0.05:
@@ -216,6 +225,9 @@ func _choose(me: Player, stall: Stall) -> void:
 
 
 func _source(me: Player) -> void:
+	if not me.has_room():  # food goes before guns
+		me.held = me.find(Player.WEAPON)
+		game.act(slot, "drop")
 	var best := -1
 	var best_score := -INF
 	for i: int in game.pickups.size():
@@ -261,13 +273,14 @@ func _nearest_pickup(me: Player, reach: float) -> int:
 	return best
 
 
-## Pick on whoever has the target on them, whoever is winning, or whoever is close. There has to be something to get.
+## Pick on whoever has the target on them, whoever is winning, or whoever is close. It earns nothing, so it is only worth it
+## for somebody who is ahead. Otherwise, back to work.
 func _start_mischief(me: Player) -> void:
 	var best := -1
 	var best_score := -INF
 	for i in Rules.MAX_PLAYERS:
 		var s: Stall = game.stalls[i]
-		if i == slot or not s.in_use:
+		if i == slot or not s.in_use or s.money <= game.stalls[slot].money:
 			continue
 		var score := s.money * 0.05 - s.position.distance_to(me.position) + randf() * 25.0 + (18.0 if i == game.target else 0.0)
 		if score > best_score:
@@ -405,13 +418,14 @@ func _do_deposit(me: Player, stall: Stall, delta: float) -> void:
 		_job = ""
 	elif _at_cart(me, stall, delta):
 		game.act(slot, "deposit")
-		if me.carry > 0:  # no room for it
+		if stall.total() >= stall.capacity() and me.find(Player.CRATE):  # no room for the rest
+			me.held = me.find(Player.CRATE)
 			game.act(slot, "drop")
 		_job = ""
 
 
 func _do_dump(me: Player, stall: Stall, delta: float) -> void:
-	if not stall.poisoned:
+	if not stall.poisoned or stall.total() + stall.tray.size() == 0:
 		_job = ""
 	elif _at_cart(me, stall, delta) and me.hold_kind.is_empty():
 		game.act(slot, "hold", 0, 0.0, "dump")
@@ -491,7 +505,7 @@ func _do_sabotage(me: Player, _stall: Stall, delta: float) -> void:
 			game.act(slot, "hold", _index, 0.0, "pee" if far or randf() < 0.55 else "poo")
 
 
-## One good punch at the cart, and off with the money.
+## One good punch at the cart, which costs them.
 func _do_wreck(me: Player, _stall: Stall, delta: float) -> void:
 	var victim: Stall = game.stalls[_index]
 	if not victim.in_use or victim.carried or victim.flying or game.clock < victim.spared:

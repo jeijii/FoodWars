@@ -11,7 +11,6 @@ const KERB := 6.2  # where the road ends and the pavement starts
 const FRONT := 12.5  # where the pavement ends and the houses start
 const CORNER := 46.0  # where the houses end
 const END := 15.6  # how far you can walk round the corner
-const LANE := 1.9
 const SQUARE := 24.0  # how much town is drawn in one go
 const TRIFLES_SEEN := 26.0  # metres
 const ROAD_COST := 4.0  # people would rather walk this much further than cross where they should not
@@ -27,6 +26,7 @@ const BINS: Array[Dictionary] = [
 	{"kind": "basket", "at": Vector3(44.6, 0, 7.4), "yaw": PI}, {"kind": "basket", "at": Vector3(-3.4, 0, -7.2), "yaw": 0.0}, {"kind": "basket", "at": Vector3(-3.4, 0, 7.2), "yaw": PI},
 	{"kind": "boxes", "at": Vector3(-8, 0, -11.85), "yaw": 0.0}, {"kind": "boxes", "at": Vector3(23, 0, -11.85), "yaw": 0.0}, {"kind": "boxes", "at": Vector3(-28, 0, 11.85), "yaw": PI}, {"kind": "boxes", "at": Vector3(39, 0, 11.85), "yaw": PI}]
 const FULL := {"dumpster": 3, "bags": 2, "basket": 1, "boxes": 1}
+const SOFT: Array[String] = ["bags", "boxes"]  # nothing is left standing of these when they are empty, so you can walk over them
 const BIN_SIZE := {"dumpster": Vector3(1.7, 1.3, 1.05), "bags": Vector3(1.9, 0.7, 0.9), "basket": Vector3(0.62, 0.95, 0.62), "boxes": Vector3(1.5, 0.8, 0.7)}
 ## The districts. Each one has its own appetite, see Rules. West to east, the north side first.
 const HOTSPOTS: Array[Dictionary] = [
@@ -60,7 +60,8 @@ static var _lane: Curve3D
 var grid := AStarGrid2D.new()
 var crowd := AStarGrid2D.new()  # the same, less whatever is parked on it: this is what people on foot go by
 var layout := 0  # goes up when something is parked or taken away
-var _parked := {}  # what is parked -> the squares it takes up
+var _parked := {}  # what is parked -> the squares it takes up...
+var _parked_at := {}  # ...and how it stands there
 var footprints: Array[Rect2] = []  # for the map
 var sun: DirectionalLight3D
 var env: Environment
@@ -74,6 +75,7 @@ var _random := RandomNumberGenerator.new()
 var _heaps: Array[MeshInstance3D] = []  # what each bin looks like now...
 var _scraps: Array[MeshInstance3D] = []  # ...and the small things in it
 var _shown: Array[int] = []
+var _bulk := {}  # the ones that come and go -> [what you bump into, which squares they take up]
 
 
 func _ready() -> void:
@@ -97,6 +99,7 @@ func _ready() -> void:
 	for bin in BINS:
 		_bin(bin)
 	_close_off()
+	_soft_bins()
 	for y in grid.region.size.y:
 		for x in grid.region.size.x:
 			crowd.set_point_solid(Vector2i(x, y), grid.is_point_solid(Vector2i(x, y)))
@@ -195,6 +198,10 @@ func is_free(at: Vector3, on_foot := false) -> bool:
 
 ## Something this big is parked here now, so people walk round it.
 func park(what: Object, at: Vector3, yaw: float, half: Vector2) -> void:
+	var stands := [at, yaw]
+	if _parked_at.get(what) == stands:  # it has not moved
+		return
+	_parked_at[what] = stands
 	var taken: Array[Vector2i] = []
 	var middle := _cell(at)
 	var far := ceili(half.length() / CELL) + 1
@@ -209,6 +216,7 @@ func park(what: Object, at: Vector3, yaw: float, half: Vector2) -> void:
 	if _parked.get(what) == taken:
 		return
 	unpark(what)
+	_parked_at[what] = stands
 	_parked[what] = taken
 	layout += 1
 	for c in taken:
@@ -220,6 +228,7 @@ func unpark(what: Object) -> void:
 		return
 	var left: Array = _parked[what]
 	_parked.erase(what)
+	_parked_at.erase(what)
 	layout += 1
 	for c: Vector2i in left:
 		crowd.set_point_solid(c, grid.is_point_solid(c) or _parked.values().any(func(t: Array) -> bool: return c in t))
@@ -340,7 +349,7 @@ func _close_off() -> void:
 				grid.set_point_solid(Vector2i(x, y), true)
 
 
-func _collider(size: Vector3, at: Vector3, yaw := 0.0, walk := true) -> void:
+func _collider(size: Vector3, at: Vector3, yaw := 0.0, walk := true) -> CollisionShape3D:
 	var body := StaticBody3D.new()
 	body.position = at
 	body.rotation.y = yaw
@@ -356,6 +365,7 @@ func _collider(size: Vector3, at: Vector3, yaw := 0.0, walk := true) -> void:
 		var hx := (size.x * c + size.z * s) / 2
 		var hz := (size.x * s + size.z * c) / 2
 		_block(at.x - hx, at.z - hz, at.x + hx, at.z + hz)
+	return shape
 
 
 # --- Time of day ---------------------------------------------------------
@@ -1079,7 +1089,10 @@ func _goods(g: Geo, at: Vector3, yaw: float) -> void:
 
 func _bin(bin: Dictionary) -> void:
 	var size: Vector3 = BIN_SIZE[bin.kind]
-	_collider(size, bin.at + Vector3(0, size.y / 2, 0), bin.yaw)
+	var shape := _collider(size, bin.at + Vector3(0, size.y / 2, 0), bin.yaw, bin.kind not in SOFT)
+	if bin.kind in SOFT:
+		shape.disabled = true
+		_bulk[_shown.size()] = [shape, []]
 	for list: Array in [_heaps, _scraps]:
 		var node := MeshInstance3D.new()
 		node.position = bin.at
@@ -1095,6 +1108,42 @@ func _bin(bin: Dictionary) -> void:
 	show_bin(_shown.size() - 1, 0)
 
 
+## Works out which squares each heap of bags or boxes takes up when it is there, with any gap behind it that nobody could get into.
+func _soft_bins() -> void:
+	var was := PackedByteArray()
+	var size := grid.region.size
+	for y in size.y:
+		for x in size.x:
+			was.append(int(grid.is_point_solid(Vector2i(x, y))))
+	for i: int in _bulk:
+		var half: Vector3 = BIN_SIZE[BINS[i].kind] / 2
+		_block(BINS[i].at.x - half.x, BINS[i].at.z - half.z, BINS[i].at.x + half.x, BINS[i].at.z + half.z)
+	_close_off()
+	for y in size.y:
+		for x in size.x:
+			var c := Vector2i(x, y)
+			if was[y * size.x + x] or not grid.is_point_solid(c):
+				continue
+			grid.set_point_solid(c, false)  # they are all empty to begin with
+			var nearest := -1
+			for i: int in _bulk:
+				if nearest < 0 or _center(c).distance_squared_to(BINS[i].at) < _center(c).distance_squared_to(BINS[nearest].at):
+					nearest = i
+			_bulk[nearest][1].append(c)
+
+
+## A heap of bags or boxes is in the way for as long as it is there, and not a moment longer.
+func _stand_in_the_way(i: int, there: bool) -> void:
+	var shape: CollisionShape3D = _bulk[i][0]
+	if shape.disabled != there:
+		return
+	shape.set_deferred("disabled", not there)
+	for c: Vector2i in _bulk[i][1]:
+		grid.set_point_solid(c, there)
+		crowd.set_point_solid(c, there or _parked.values().any(func(t: Array) -> bool: return c in t))
+	layout += 1
+
+
 static var _models := {}  # what every kind looks like when so much is left
 
 
@@ -1105,6 +1154,8 @@ func show_bin(i: int, left: int) -> void:
 	_shown[i] = left
 	var kind: String = BINS[i].kind
 	var models := _bin_meshes(kind, left)
+	if _bulk.has(i):
+		_stand_in_the_way(i, left > 0)
 	_heaps[i].mesh = models[0]
 	_scraps[i].mesh = models[1]
 

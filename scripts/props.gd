@@ -150,9 +150,6 @@ static func _build(g: Geo, name: String, n: int) -> void:
 			g.loft("food", [[0.0, 0.05, 0.05], [0.08, 0.066, 0.066], [0.7, 0.07, 0.07, 0.05], [1.3, 0.066, 0.066, 0.16], [1.45, 0.03, 0.03, 0.2]], 8, Vector3.ZERO, Color(0.85, 0.32, 0.18), Vector2(1, 6), Vector3(-PI / 2, 0, 0))
 		"noodlelink":
 			g.loft("food", [[0.0, 0.018, 0.018], [0.26, 0.018, 0.018]], 6, Vector3.ZERO, Color(1.0, 0.88, 0.55), Vector2(1, 3), Vector3(-PI / 2, 0, 0))
-		"gaspipe":
-			g.ball("metal", Vector3(0.07, 0.09, 0.07), Vector3(0, -0.02, -0.06), Color(0.95, 0.6, 0.2))
-			g.cylinder("metal", 0.02, 0.12, Vector3(0, 0.09, -0.06), STEEL)
 		"pistol":
 			g.crease = 1.0
 			var side := g.place(Vector3.ZERO, Vector3(0, PI / 2, 0))  # x runs forwards from here

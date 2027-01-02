@@ -43,6 +43,7 @@ func _ready() -> void:
 		game._hold_done(0)
 		me.empty_bag()
 	_check("it runs out", game.bins.size() - game.bins.count(0) == full - 1)
+	await _heaps(game, me, cart)
 	game._restock_timer = 0.1
 	await _wait(0.4)
 	_check("some turns up somewhere else", game.bins.size() - game.bins.count(0) == full and game.bins[spot] == 0)
@@ -69,14 +70,19 @@ func _ready() -> void:
 	_check("Q and F leave the plate alone", int(cart.tray[0][2]) == 0)
 	cart.tray.clear()
 
-	# Every crate at once.
+	# One crate at a time.
 	cart.supply.fill(0)
-	for i in 2:
+	for tier: int in [Rules.T_FRESH, Rules.T_SCRAPS]:
 		me.held = me.find(0)
-		me.carry = Rules.T_SCRAPS
+		me.carry = tier
 		me.carry_count = Rules.CRATE_SERVINGS
 	game.act(0, "deposit")
-	_check("one press unloads all crates (%d)" % cart.total(), cart.total() == 2 * Rules.CRATE_SERVINGS and me.crates() == 0)
+	_check("only the crate in hand goes on the cart (%s)" % [cart.supply], cart.supply[Rules.T_SCRAPS] == Rules.CRATE_SERVINGS and cart.total() == Rules.CRATE_SERVINGS and me.crates() == 1 and me.held == 0)
+	game.act(0, "deposit")
+	_check("the other stays in the pocket until it is taken in hand", cart.total() == Rules.CRATE_SERVINGS and me.crates() == 1)
+	game.act(0, "select", me.find(Player.CRATE))
+	game.act(0, "deposit")
+	_check("and then it goes on too", cart.supply[Rules.T_FRESH] == Rules.CRATE_SERVINGS and me.crates() == 0)
 
 	# Ducking.
 	me.place(Vector3(0, 0, 9))
@@ -152,6 +158,44 @@ func _key(code: Key, down: bool) -> void:
 	e.keycode = code
 	e.pressed = down
 	Input.parse_input_event(e)
+
+
+## Bags and boxes are in the way while they are there. Where they were, you can walk and park.
+func _heaps(game: Node, me: Player, cart: Stall) -> void:
+	var keep: Array = game.bins.duplicate()
+	var home := cart.position
+	var bad := []
+	for there: bool in [true, false, true, false]:
+		for i in Town.BINS.size():
+			game.bins[i] = Town.FULL[Town.BINS[i].kind] if there else 0
+		await _wait(0.15)
+		for i in Town.BINS.size():
+			var at: Vector3 = Town.BINS[i].at
+			var ray := PhysicsRayQueryParameters3D.create(at + Vector3(0, 3, 0), at + Vector3(0, 0.3, 0), 1)
+			var bump: bool = not game.get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
+			var wanted: bool = there or Town.BINS[i].kind not in Town.SOFT
+			if game.town.is_free(at) == wanted or game.town.is_free(at, true) == wanted or bump != wanted:
+				bad.append([i, Town.BINS[i].kind, there])
+	_check("heaps of rubbish are in the way, flat ones are not %s" % [bad], bad.is_empty())
+	# Right over where the bags were, with the cart.
+	var spot: Vector3 = Town.BINS[5].at
+	cart.position = spot + Vector3(-1.8, 0, 0)
+	me.place(spot + Vector3(-3.4, 0, 0))
+	me.rotation.y = -PI / 2
+	cart.pusher = 0
+	_key(KEY_W, true)
+	var start := me.position.x
+	await _wait(1.3)
+	_key(KEY_W, false)
+	_check("the cart goes over them (%.1f m)" % (me.position.x - start), me.position.x > spot.x)
+	cart.pusher = -1
+	cart.position = spot
+	_check("nothing is thrown away on top of a cart", not game._clear_of(5) and game._clear_of(6))
+	cart.position = home
+	for i in keep.size():
+		game.bins[i] = keep[i]
+	me.place(game.town.nearest_free(Town.BINS[5].at))
+	await _wait(0.1)
 
 
 func _check(what: String, ok: bool) -> void:
