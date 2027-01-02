@@ -1,6 +1,6 @@
 # Food Wars
 
-Design is in `PLAN.md`, how to run everything is in `README.md`. Words belong in `text.cfg`, numbers in `scripts/rules.gd`.
+Design is in `docs/PLAN.md`, how to run everything is in `README.md`. Words belong in `text.cfg`, numbers in `scripts/rules.gd`.
 
 ## Commit and push
 

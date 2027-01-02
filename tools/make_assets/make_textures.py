@@ -1,6 +1,6 @@
 """Paints every texture in assets/textures. Needs numpy and pillow.
 
-Run: python tools/make_textures.py
+Run: python tools/make_assets/make_textures.py
 The look is a mid-2000s shooter: photo-like surfaces with the light, dirt and wear painted in.
 Drawn shapes use small coordinates (a 128-unit tile) and are painted U times larger.
 In window textures, alpha 0.5 marks the glass that lights up at night.
@@ -10,7 +10,7 @@ from multiprocessing import Pool
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 
-OUT = os.path.join(os.path.dirname(__file__), "..", "assets", "textures")
+OUT = os.path.join(os.path.dirname(__file__), "..", "..", "assets", "textures")
 os.makedirs(OUT, exist_ok=True)
 U = 4
 S = 128 * U
@@ -738,7 +738,7 @@ def icons():
 
 
 def ability_icons():
-    """Dark tiles for the augments, in the colour of their tier. Which tier that is comes from scripts/augments.gd."""
+    """Dark tiles for the augments, in the colour of their tier. Which tier that is comes from scripts/game/augments.gd."""
     K = (24, 18, 16); W = (250, 244, 226); SK = (240, 196, 160); BR = (112, 70, 42); RED = (206, 44, 34); NOOD = (250, 214, 120)
     BACK = {"BRONZE": ((92, 52, 28), (224, 142, 84)), "SILVER": ((66, 76, 92), (206, 218, 236)), "GOLD": ((116, 78, 12), (255, 206, 66)), "cook": ((84, 40, 20), (222, 116, 62))}
     def icon(name, kind, draw):
@@ -971,7 +971,7 @@ def ability_icons():
         "shot": shot, "boned": fat, "oneflip": oneflip, "slap": slap, "smash": smash, "plane": plane, "footlong": footlong,
         "notdog": notdog, "meat": broth, "hook": hook, "spin": spin, "steam": steam, "broth": endless, "raise": rise, "elastic": elastic, "curry": curry, "moreish": moreish, "jet": jet, "vomit": vomit,
         "stomach": spicy, "tuesday": tuesday, "shaker": shaker, "slide": slide, "relieve": relieve, "mariachi": mariachi}
-    table = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts", "augments.gd")).read()
+    table = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "scripts", "game", "augments.gd")).read()
     for name, tier in re.findall(r'"id": "(\w+)", "tier": (\w+)', table): icon("aug_" + name, tier, pictures[name])
     icon("all_cook", "cook", pan)
     # The icon of the finished app: the flying hot dog, larger. Not a texture of the game, so it lives elsewhere.

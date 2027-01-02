@@ -58,7 +58,7 @@ press B, then click a card or press 1, 2 or 3. Every card can be rerolled once. 
 Augments are bronze, silver or gold. Which one is up to chance, with better odds at every level, but it is the same for everyone. Some work by
 themselves, others go on the right mouse button, C or V. Nearly every
 choice has something for sabotage in it. Everybody can get the common ones, and each character has a few of their own; the lobby
-shows those. `AUGMENTS.md` lists them all. You keep them when you die, and a new match starts without.
+shows those. `docs/AUGMENTS.md` lists them all. You keep them when you die, and a new match starts without.
 
 Augments work on customers too, and hurting them costs you nothing.
 
@@ -95,8 +95,8 @@ How much of it there is, and for how long, is at the "The dead" part of `scripts
 | `BODIES_MAX` | 14 | lying around. The oldest makes room |
 | `BODY_SECONDS` | 25 | how long a body stays. Also how long Lee has to collect it |
 
-`DROPS_MAX` and `GIBLETS_EACH` in `scripts/mess.gd` do the same for blood in the air and giblets on the ground.
-`godot --path . res://tests/speed.tscn -- gore` shows what a change costs.
+`DROPS_MAX` and `GIBLETS_EACH` in `scripts/effects/mess.gd` do the same for blood in the air and giblets on the ground.
+`godot --path . res://tests/measure/speed.tscn -- gore` shows what a change costs.
 
 ## Changing the words
 
@@ -156,7 +156,7 @@ No port forwarding or VPN: Steam relays the traffic. Anyone who arrives after th
 After a match the host can press R to play again, or L to bring everyone back to the lobby.
 
 The game uses Valve's public test app (480, so Steam shows "Spacewar"). Lobbies carry a key of our own
-(`GAME_KEY` in `scripts/online.gd`), so only Food Wars finds them. Lobbies are public to anyone with this game.
+(`GAME_KEY` in `scripts/system/online.gd`), so only Food Wars finds them. Lobbies are public to anyone with this game.
 Steam invites only reach friends who already have the game open, and the overlay may not appear when running from Godot; the code always works.
 Raise `VERSION` in the same file whenever network messages change.
 
@@ -184,21 +184,35 @@ and the sound. It is kept on your own computer, in `user://settings.cfg`.
 
 ## Code
 
-`rules.gd` has every number worth tuning, and `text.cfg` every word. `main.gd` is the host's simulation and the networking. `props.gd`, `food.gd`, `hands.gd`, `person.gd`
-and `town.gd` build all the models in code through `geo.gd`. `tools/` paints the textures (`python tools/make_textures.py`, needs numpy and pillow)
-and makes the sounds (`python tools/make_sounds.py`, needs numpy, ffmpeg and the sound pack in `online_resources/`).
+| Folder | What is in it |
+| --- | --- |
+| `scripts/` | `main.gd`, the host's simulation and the networking, and `rules.gd`, every number worth tuning |
+| `scripts/game/` | who and what takes part: players, bots, carts, people, the town, the lobby, augments |
+| `scripts/ui/` | what is drawn over the game, menus and settings |
+| `scripts/models/` | everything that is modelled in code, and its textures |
+| `scripts/effects/` | sounds, particles, blood and ragdolls |
+| `scripts/system/` | Steam, saved settings, reading `text.cfg`, smooth movement |
+| `assets/` | finished textures, sounds and people. Most are made by `tools/make_assets/` |
+| `skins/`, `models/` | our own pictures and models, from the skin editor and the model maker |
+| `tools/` | the skin editor, the model maker, and making assets and builds. Not part of the game |
+| `tests/` | tests, and in `tests/measure/` what shows or measures instead: bot matches, frame times, pictures |
+| `docs/` | the design (`PLAN.md`) and the list of augments (`AUGMENTS.md`) |
+
+`text.cfg` has every word on screen. `props.gd`, `food.gd`, `hands.gd`, `person.gd`
+and `town.gd` build all the models in code through `geo.gd`. `tools/` paints the textures (`python tools/make_assets/make_textures.py`, needs numpy and pillow)
+and makes the sounds (`python tools/make_assets/make_sounds.py`, needs numpy, ffmpeg and the sound pack in `online_resources/`).
 
 The sounds are mixed from the Essentials Series by NOX SOUND, which is CC0. Every sound has several takes: `gun_1.wav`, `gun_2.wav` and so on. Add
-another number to add a take. `python tools/make_sounds.py gun` makes only that one again. Names with `m1`, `m2`, `f1` and `f2` are the four voices.
+another number to add a take. `python tools/make_assets/make_sounds.py gun` makes only that one again. Names with `m1`, `m2`, `f1` and `f2` are the four voices.
 
-The customers are downloaded models. They are CC0 (public domain). `tools/make_people.gd` turns the ones listed in it into `assets/people` and
+The customers are downloaded models. They are CC0 (public domain). `tools/make_assets/make_people.gd` turns the ones listed in it into `assets/people` and
 `assets/textures/body_*.webp`, which is all the game needs. The downloads themselves stay in `online_resources/`, which git and Godot ignore.
 
 ## Tests
 
     godot --headless --path . res://tests/net_test.tscn -- host      (and `-- client` in a second terminal)
     godot --headless --path . res://tests/lobby_test.tscn -- host .  (and `-- guest .` and `-- late .` in two more)
-    godot --headless --path . res://tests/soak.tscn -- 1 900         four bots play a whole match
+    godot --headless --path . res://tests/measure/soak.tscn -- 1 900 four bots play a whole match
     tests/quiet/run.sh res://tests/street_test.tscn -- <folder>      any test on a Mac, behind your windows: takes neither focus nor mouse
     tests/quiet/run.sh res://tests/settings_test.tscn -- <folder>    settings: keys, mouse, picture, sound, and keeping them
     godot --headless --path . res://tests/sound_test.tscn            sounds, takes and voices
@@ -217,7 +231,7 @@ The customers are downloaded models. They are CC0 (public domain). `tools/make_p
     godot --path . res://tests/augment_test.tscn -- <folder>         choosing augments, and all the other ones
     godot --path . res://tests/gore_test.tscn -- <folder>            ragdolls, lost limbs and how long bodies stay
     python3 tests/models_test.py                                     the model maker
-    godot --path . res://tests/speed.tscn                            frame times
-    godot --path . res://tests/playtest.tscn -- <folder> <0-3>       pictures of each character's game
+    godot --path . res://tests/measure/speed.tscn                    frame times
+    godot --path . res://tests/measure/playtest.tscn -- <folder> <0-3> pictures of each character's game
 
 GodotSteam (MIT) is in `addons/godotsteam`.

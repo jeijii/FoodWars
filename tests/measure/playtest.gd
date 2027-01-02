@@ -1,6 +1,6 @@
 extends Node
 ## Plays through the main moments with a real camera and saves pictures:
-## godot --path . res://tests/playtest.tscn -- <folder> [character]
+## godot --path . res://tests/measure/playtest.tscn -- <folder> [character]
 
 var game: Node
 var out := ""

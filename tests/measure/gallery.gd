@@ -1,5 +1,5 @@
 extends Node3D
-## Saves pictures of the models and town to a folder: godot --path . res://tests/gallery.tscn -- <folder>
+## Saves pictures of the models and town to a folder: godot --path . res://tests/measure/gallery.tscn -- <folder>
 
 var out := "user://"
 

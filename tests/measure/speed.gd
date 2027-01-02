@@ -1,5 +1,5 @@
 extends Node
-## Measures frame time in a busy match with vsync off: godot --path . res://tests/speed.tscn
+## Measures frame time in a busy match with vsync off: godot --path . res://tests/measure/speed.tscn
 ## Add -- gore for only the worst cases: people dying all the time, and as many bodies as there can be.
 ## The view, the crowd and the random numbers are the same every run, so that runs can be compared.
 

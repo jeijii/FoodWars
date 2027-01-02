@@ -25,11 +25,10 @@ func _ready() -> void:
 	var asked := {}
 	var said := RegEx.create_from_string("(?:sfx\\.(?:play|play_flat|loop|stream)|\\t(?:play|play_flat)|[^_]stream|_ambient)\\(([^\\n]*)")
 	var word := RegEx.create_from_string("\"([a-z_]+)\"")
-	for file in DirAccess.get_files_at("res://scripts"):
-		if file.ends_with(".gd"):
-			for m in said.search_all(FileAccess.get_file_as_string("res://scripts/" + file)):
-				for w in word.search_all(m.get_string(1)):
-					asked[w.get_string(1)] = file
+	for file: String in preload("res://tests/sources.gd").all():
+		for m in said.search_all(FileAccess.get_file_as_string(file)):
+			for w in word.search_all(m.get_string(1)):
+				asked[w.get_string(1)] = file.get_file()
 	for name: String in ["splat", "dig", "dump", "strain", "fart", "relief", "boing", "gun", "beep", "squirt", "groan", "place", "flip", "pickup", "scream", "powerup", "shake", "gurgle", "alert", "clang"]:
 		asked[name] = "main.gd"  # through fx()
 	for other: String in ["puke", "puked", "spill"]:

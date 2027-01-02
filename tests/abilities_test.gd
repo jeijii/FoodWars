@@ -46,9 +46,8 @@ func _words() -> void:
 	var asked := {}
 	var find := RegEx.create_from_string("\"((?:menu|lobby|bots|connection|food|weapons|places|keys|hud|prompts|help|notes|events|settings|augments)\\.[a-z_0-9]+)\"")
 	var code := ""
-	for file in DirAccess.get_files_at("res://scripts"):
-		if file.ends_with(".gd"):
-			code += FileAccess.get_file_as_string("res://scripts/" + file)
+	for file in preload("res://tests/sources.gd").all():
+		code += FileAccess.get_file_as_string(file)
 	for m in find.search_all(code):
 		asked[m.get_string(1)] = true
 	var missing := asked.keys().filter(func(k: String) -> bool: return not Text.has(k) and not k.ends_with("_"))

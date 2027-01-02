@@ -1,6 +1,6 @@
 extends Node
 ## Four bots play whole matches with nobody watching, to check for errors and tune the length.
-## godot --headless --path . res://tests/soak.tscn -- <difficulty 0-2> <game seconds> <times as fast>
+## godot --headless --path . res://tests/measure/soak.tscn -- <difficulty 0-2> <game seconds> <times as fast>
 
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()

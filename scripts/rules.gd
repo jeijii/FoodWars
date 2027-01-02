@@ -78,7 +78,7 @@ const CUSTOMERS := 32
 const BUYERS := 0.66  # share of them who ever want to eat. The others are only out for a walk
 const NPC_POOL := 42
 
-# The dead. These decide what fights cost to draw: see tests/speed.gd.
+# The dead. These decide what fights cost to draw: see tests/measure/speed.gd.
 const RAGDOLLS_MAX := 8  # tumbling at once. Any more just fall over
 const RAGDOLL_SECONDS := 5.0  # how long one may tumble before it has to lie still
 const BODIES_MAX := 14  # lying around at once; the oldest goes first

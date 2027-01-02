@@ -1,6 +1,6 @@
 """Makes every sound in assets/sounds out of the Essentials Series by NOX SOUND (CC0, in online_resources).
 
-Run: python tools/make_sounds.py [name ...]      Needs numpy and ffmpeg.
+Run: python tools/make_assets/make_sounds.py [name ...]      Needs numpy and ffmpeg.
 
 A sound is a list of takes: gun_1.wav, gun_2.wav ... The game picks another one each time and shifts its pitch a little.
 Voices come from four people: ouch_m1_1.wav is the first man, ouch_f2_1.wav the second woman.
@@ -17,8 +17,8 @@ import wave
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PACK = os.path.join(HERE, "..", "online_resources", "Essentials_Series_NOX_SOUND")
-OUT = os.path.join(HERE, "..", "assets", "sounds")
+PACK = os.path.join(HERE, "..", "..", "online_resources", "Essentials_Series_NOX_SOUND")
+OUT = os.path.join(HERE, "..", "..", "assets", "sounds")
 R = 32000
 ONLY = sys.argv[1:]
 rnd = np.random.default_rng(3)

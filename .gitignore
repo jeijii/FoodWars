@@ -3,7 +3,7 @@
 .DS_Store
 __pycache__/
 
-# Downloads: 370 MB, and the game does not need them. tools/make_people.gd turns them into assets/people.
+# Downloads: 370 MB, and the game does not need them. tools/make_assets/make_people.gd turns them into assets/people.
 online_resources/
 
 # Finished games, made by tools/build

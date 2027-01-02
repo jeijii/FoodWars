@@ -1,6 +1,6 @@
 class_name Augments
 ## What there is to choose from on reaching a level. What each is called and does is in text.cfg under [augments], its picture is
-## painted by tools/make_textures.py, and its numbers are in rules.gd.
+## painted by tools/make_assets/make_textures.py, and its numbers are in rules.gd.
 
 enum { BRONZE, SILVER, GOLD }
 const TIERS: Array[String] = ["bronze", "silver", "gold"]

@@ -1,5 +1,5 @@
 extends SceneTree
-## Turns the downloaded characters into customers: godot --headless --path . -s res://tools/make_people.gd
+## Turns the downloaded characters into customers: godot --headless --path . -s res://tools/make_assets/make_people.gd
 ## Then import again (godot --headless --path . --import). Only needed when the list below changes.
 ## It complains that it cannot find the pictures that the models point to. That is fine, they are read separately.
 ##

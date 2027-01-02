@@ -2,7 +2,7 @@ class_name Person
 extends Node3D
 ## A jointed human, facing -Z with feet at the origin, animated in code.
 ## Players, the inspector and the bomber are built out of shapes. Customers are real models from assets/people
-## (made by tools/make_people.gd), whose bones follow the same joints.
+## (made by tools/make_assets/make_people.gd), whose bones follow the same joints.
 
 const SKIN := {"pale": Color(1.0, 0.83, 0.69), "tan": Color(0.9, 0.67, 0.49), "olive": Color(0.81, 0.61, 0.43),
 	"brown": Color(0.62, 0.42, 0.28), "dark": Color(0.43, 0.29, 0.2), "dead": Color(0.58, 0.69, 0.49)}
